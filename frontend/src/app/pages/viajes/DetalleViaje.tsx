@@ -22,7 +22,7 @@ import { toast } from 'sonner';
 import {
   viajesApi, strField, empresasTransportadorasApi, extractorasApi, ViajesErrorCodes,
   type Viaje, type ViajeDetalle, type EstadoViajeApi, type EstadoOcrDocumento,
-  type TransportadorSelect, type ExtractoraSelect,
+  type TransportadorSelect, type ExtractoraSelect, type ValidacionesCruzadas,
 } from '../../../api/viajes';
 import { formatFecha, formatHora } from '../../utils/fecha';
 import { useAuth } from '../../contexts/AuthContext';
@@ -74,6 +74,84 @@ function pesoDelDetalle(d: ViajeDetalle): number | null {
   if (promedio === null || Number.isNaN(promedio)) return null;
   const gajos = Number(d.gajos_en_viaje ?? d.cosecha?.gajos_reconteo ?? d.cosecha?.gajos_reportados ?? 0);
   return gajos * promedio;
+}
+
+/**
+ * Cross-check del OCR: el camión que llegó no es el que se planeó.
+ *
+ * Solo mira `coincide === false`. Un `null` es "Claude no lo pudo leer", que
+ * no es ni confirmación ni discrepancia, y la comparación tolerante la hace
+ * el backend (§3.3): acá nunca se comparan los textos.
+ *
+ * Vive como componente porque las dos vistas de la pantalla, el resumen y el
+ * wizard, pintan la misma alerta.
+ */
+function AlertaCamionDistinto({
+  cruzadas,
+  conNota,
+}: {
+  cruzadas: ValidacionesCruzadas | null;
+  /** El wizard agrega la nota de "puedes continuar"; el resumen no. */
+  conNota?: boolean;
+}) {
+  if (!cruzadas) return null;
+  const conductorMal = cruzadas.conductor.coincide === false;
+  const placaMal = cruzadas.placa.coincide === false;
+  if (!conductorMal && !placaMal) return null;
+
+  return (
+    <div className="flex items-start gap-3 p-3 rounded-md border border-warning/20 bg-warning-soft text-warning">
+      <AlertTriangle className="h-5 w-5 shrink-0 mt-0.5" />
+      <div className="text-sm">
+        <p className="font-semibold">El camión que llegó no coincide con el planeado</p>
+        <ul className="mt-1 space-y-0.5">
+          {conductorMal && (
+            <li>
+              Conductor: <strong>{cruzadas.conductor.extraido ?? '—'}</strong>
+              {' '}vs planeado <strong>{cruzadas.conductor.esperado}</strong>
+            </li>
+          )}
+          {placaMal && (
+            <li>
+              Placa: <strong>{cruzadas.placa.extraido ?? '—'}</strong>
+              {' '}vs planeada <strong>{cruzadas.placa.esperado}</strong>
+            </li>
+          )}
+        </ul>
+        {conNota && (
+          <p className="mt-1 text-xs">
+            Verifica antes de guardar. Puedes continuar si la diferencia es esperada.
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Cross-check del OCR: la remisión del tiquete no es la del viaje (§3.3,
+ * 2026-11-29). Casi siempre significa que se subió el papel de otro viaje.
+ *
+ * Va pegada al campo de remisión y no al bloque del camión, porque lo que
+ * hay que mirar es ese campo. No bloquea el guardado.
+ *
+ * `remision` es opcional en el contrato: un backend anterior al 2026-11-29 no
+ * manda la llave y entonces no hay nada que pintar.
+ */
+function AlertaRemisionDistinta({ cruzadas }: { cruzadas: ValidacionesCruzadas | null }) {
+  if (cruzadas?.remision?.coincide !== false) return null;
+  const { extraido, esperado } = cruzadas.remision;
+
+  return (
+    <p className="flex items-start gap-1.5 text-xs text-warning">
+      <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-px" />
+      <span>
+        La remisión del tiquete (<strong>{extraido ?? '—'}</strong>) no coincide con la de este
+        viaje (<strong>{esperado}</strong>). Verifica que subiste el tiquete correcto antes de
+        guardar.
+      </span>
+    </p>
+  );
 }
 
 export default function DetalleViaje() {
@@ -154,11 +232,13 @@ export default function DetalleViaje() {
     observaciones: '',
   });
 
-  // Alertas de cross-check del OCR (conductor/placa que llegó vs snapshot del viaje)
-  const [validacionesCruzadas, setValidacionesCruzadas] = useState<{
-    conductor: { extraido: string | null; esperado: string; coincide: boolean | null };
-    placa: { extraido: string | null; esperado: string; coincide: boolean | null };
-  } | null>(null);
+  /**
+   * Cross-check del OCR: remisión, conductor y placa leídos del tiquete
+   * contra el snapshot del viaje. Se usa el tipo del contrato en vez de
+   * repetir la forma acá, para que una llave nueva del backend no haya que
+   * agregarla en dos sitios.
+   */
+  const [validacionesCruzadas, setValidacionesCruzadas] = useState<ValidacionesCruzadas | null>(null);
 
   // ── carga
   const cargar = useCallback(async () => {
@@ -1390,36 +1470,13 @@ export default function DetalleViaje() {
                           </div>
                         </div>
 
-                        {validacionesCruzadas && (
-                          validacionesCruzadas.conductor.coincide === false ||
-                          validacionesCruzadas.placa.coincide === false
-                        ) && (
-                          <div className="flex items-start gap-3 p-3 rounded-md border border-warning/20 bg-warning-soft text-warning">
-                            <AlertTriangle className="h-5 w-5 shrink-0 mt-0.5" />
-                            <div className="text-sm">
-                              <p className="font-semibold">El camión que llegó no coincide con el planeado</p>
-                              <ul className="mt-1 space-y-0.5">
-                                {validacionesCruzadas.conductor.coincide === false && (
-                                  <li>
-                                    Conductor: <strong>{validacionesCruzadas.conductor.extraido ?? '—'}</strong>
-                                    {' '}vs planeado <strong>{validacionesCruzadas.conductor.esperado}</strong>
-                                  </li>
-                                )}
-                                {validacionesCruzadas.placa.coincide === false && (
-                                  <li>
-                                    Placa: <strong>{validacionesCruzadas.placa.extraido ?? '—'}</strong>
-                                    {' '}vs planeada <strong>{validacionesCruzadas.placa.esperado}</strong>
-                                  </li>
-                                )}
-                              </ul>
-                            </div>
-                          </div>
-                        )}
+                        <AlertaCamionDistinto cruzadas={validacionesCruzadas} />
 
                         <div className="grid gap-4 md:grid-cols-2">
                           <div className="space-y-2">
                             <Label htmlFor="detallevia-numero-de-remision">Número de remisión</Label>
                             <Input id="detallevia-numero-de-remision" value={String(viaje?.numero_remision_extractora ?? '')} disabled />
+                            <AlertaRemisionDistinta cruzadas={validacionesCruzadas} />
                           </div>
                           <div className="space-y-2">
                             <Label htmlFor="detallevia-fecha-de-llegada">Fecha de llegada</Label>
@@ -1520,38 +1577,18 @@ export default function DetalleViaje() {
                       </p>
                     </CardHeader>
                     <CardContent className="space-y-4">
-                      {validacionesCruzadas && (
-                        validacionesCruzadas.conductor.coincide === false ||
-                        validacionesCruzadas.placa.coincide === false
-                      ) && (
-                        <div className="flex items-start gap-3 p-3 rounded-md border border-warning/20 bg-warning-soft text-warning">
-                          <AlertTriangle className="h-5 w-5 shrink-0 mt-0.5" />
-                          <div className="text-sm">
-                            <p className="font-semibold">El camión que llegó no coincide con el planeado</p>
-                            <ul className="mt-1 space-y-0.5">
-                              {validacionesCruzadas.conductor.coincide === false && (
-                                <li>
-                                  Conductor: <strong>{validacionesCruzadas.conductor.extraido ?? '—'}</strong>
-                                  {' '}vs planeado <strong>{validacionesCruzadas.conductor.esperado}</strong>
-                                </li>
-                              )}
-                              {validacionesCruzadas.placa.coincide === false && (
-                                <li>
-                                  Placa: <strong>{validacionesCruzadas.placa.extraido ?? '—'}</strong>
-                                  {' '}vs planeada <strong>{validacionesCruzadas.placa.esperado}</strong>
-                                </li>
-                              )}
-                            </ul>
-                            <p className="mt-1 text-xs">Verifica antes de guardar. Puedes continuar si la diferencia es esperada.</p>
-                          </div>
-                        </div>
-                      )}
+                      <AlertaCamionDistinto cruzadas={validacionesCruzadas} conNota />
                       <div className="grid gap-4 md:grid-cols-2">
                         <div className="space-y-2">
                           <Label htmlFor="detallevia-numero-de-remision-2">Número de remisión</Label>
                           <Input id="detallevia-numero-de-remision-2" value={datosExtractora.numeroRemision}
                             onChange={(e) => setDatosExtractora({ ...datosExtractora, numeroRemision: e.target.value })}
                             disabled={procesandoIA || estadoActual === 'Finalizado'} />
+                          {/* La alerta describe lo que decía el papel, así que
+                              no se recalcula si el operador corrige el campo:
+                              el backend no vuelve a comparar y `PATCH /validar`
+                              no devuelve advertencias por la remisión. */}
+                          <AlertaRemisionDistinta cruzadas={validacionesCruzadas} />
                         </div>
                         <div className="space-y-2">
                           <Label htmlFor="detallevia-fecha-de-llegada-2">Fecha de llegada</Label>

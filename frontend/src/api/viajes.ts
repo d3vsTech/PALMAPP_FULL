@@ -9,8 +9,9 @@
  *    fecha_llegada, hora_llegada, fruto_verde, sobre_maduro, podrido,
  *    pedunculo_largo, mal_formado, observaciones_extractora.
  *  - OCR Claude Vision asíncrono: subirDocumentoBascula + getDocumentoBasculaStatus.
- *    El GET devuelve `validaciones_cruzadas` (conductor/placa extraídos vs snapshot)
- *    y `datos_extraidos` con los 10 campos persistibles + 2 auxiliares cross-check.
+ *    El GET devuelve `validaciones_cruzadas` (remisión, conductor y placa
+ *    extraídos vs snapshot del viaje) y `datos_extraidos` con los 10 campos
+ *    persistibles + 2 auxiliares cross-check.
  *  - CRUD completo de paramétricas (empresas_transportadoras, transportadores, extractoras).
  */
 import { requestConToken, fetchConToken } from './request';
@@ -696,12 +697,17 @@ export interface DatosExtraidosBascula extends ValidarViajePayload {
 }
 
 /**
- * Resultado de la comparación tolerante de un campo cross-check (conductor o placa)
- * entre lo que Claude extrajo y el snapshot guardado en el viaje.
+ * Resultado de la comparación tolerante de un campo cross-check entre lo que
+ * Claude extrajo y el snapshot guardado en el viaje.
  *
  * - `coincide: true`  → coincide después de normalizar.
  * - `coincide: false` → discrepancia → mostrar alerta no bloqueante.
  * - `coincide: null`  → Claude no pudo leerlo → no se puede verificar.
+ *
+ * La normalización la hace el backend (§3.3). **No comparar `extraido` contra
+ * `esperado` en el front**: el tiquete de la extractora casi nunca trae el
+ * prefijo del rango y maneja los ceros a su manera, así que comparar los
+ * textos tal cual daría alerta falsa en casi todos los viajes.
  */
 export interface ValidacionCruzadaCampo {
   extraido: string | null;
@@ -710,6 +716,15 @@ export interface ValidacionCruzadaCampo {
 }
 
 export interface ValidacionesCruzadas {
+  /**
+   * §3.3 (2026-11-29) — `numero_remision_extractora` leído contra
+   * `viajes.remision`. `false` casi siempre significa que se subió el tiquete
+   * de otro viaje, o que Claude tomó un número que no era la remisión (el del
+   * tiquete de báscula, un registro interno de la planta).
+   *
+   * Opcional: un backend anterior al 2026-11-29 no manda la llave.
+   */
+  remision?: ValidacionCruzadaCampo;
   conductor: ValidacionCruzadaCampo;
   placa: ValidacionCruzadaCampo;
 }
@@ -730,8 +745,10 @@ export interface DocumentoBascula {
   datos_extraidos?: DatosExtraidosBascula | null;
   /**
    * Solo presente en estados terminales con datos disponibles
-   * (COMPLETADO o REVISION_MANUAL). Comparación tolerante de conductor y placa
-   * extraídos contra el snapshot del viaje.
+   * (COMPLETADO o REVISION_MANUAL). Comparación tolerante de remisión,
+   * conductor y placa extraídos contra el snapshot del viaje. Se recalcula en
+   * cada GET y no se guarda, así que un documento procesado antes de que
+   * existiera una llave la trae igual.
    */
   validaciones_cruzadas?: ValidacionesCruzadas;
   viaje?: { id: number; remision: string; estado: EstadoViajeApi };
