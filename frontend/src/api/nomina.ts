@@ -1225,6 +1225,12 @@ export interface PreviewLiquidacion {
        * Trae `fechas[]` y `ausencias[]` en `detalle`.
        */
       | 'AUSENCIA_REMUNERADA_CON_TRABAJO_REGISTRADO'
+      /**
+       * 2026-11-28 — El colaborador tiene varias labores de jornal fijo el
+       * mismo día y solo se paga la de mayor valor. Informativa: explica una
+       * cifra menor, no pide ninguna decisión. Trae `fechas[]`.
+       */
+      | 'JORNALES_MISMO_DIA_UNIFICADOS'
       | string;
     mensaje?: string;
     /**
@@ -1313,6 +1319,62 @@ export interface PreviewLiquidacion {
     /** Fecha del domingo que esta falta hizo perder, o `null` si no lo hizo perder. */
     consecuencia_dominical?: string | null;
   }>;
+
+  /**
+   * §5.1 — Jornal único por día (2026-11-28). `null` para FIJO y operarios
+   * de tercero. `total_jornales` ya viene con la regla aplicada: este bloque
+   * solo explica la diferencia con la planilla.
+   */
+  jornal_unico_diario?: JornalUnicoPreview | null;
+}
+
+/** Modalidad de pago con la que se registró un jornal. */
+export type TipoPagoJornal = 'POR_PALMA' | 'JORNAL_FIJO';
+
+/** Un jornal dentro del detalle de un día con jornal único. */
+export interface JornalUnicoItem {
+  jornal_id: number;
+  labor: string;
+  descripcion: string | null;
+  categoria: 'PALMA' | 'FINCA';
+  /** Siempre el valor REGISTRADO, tanto en `paga` como en `absorbidos`. */
+  valor: number;
+}
+
+/** Un día con al menos un jornal absorbido. */
+export interface JornalUnicoDetalleDia {
+  fecha: string;
+  /** El jornal de mayor valor del día: el único que paga. */
+  paga: JornalUnicoItem;
+  /** Los que quedaron en 0. */
+  absorbidos: JornalUnicoItem[];
+}
+
+/**
+ * Jornal único por día — §5.1, §5.2 y §9.2 (2026-11-28).
+ *
+ * `total_jornales` ya viene con la regla aplicada; este bloque solo explica la
+ * diferencia con lo registrado en planilla. El frontend no resta nada.
+ */
+export interface JornalUnicoResumen {
+  /** La regla está vigente para algún día con jornales del período. */
+  aplica: boolean;
+  /** `tenant_config.jornal_unico_diario_desde`. `null` = regla apagada. */
+  vigente_desde: string | null;
+  dias_afectados: number;
+  jornales_absorbidos: number;
+  /** Σ de los jornales del período tal como están en planilla. */
+  valor_registrado: number;
+  /** Lo que paga la nómina. Igual a `total_jornales`. */
+  valor_pagado: number;
+  /** `valor_registrado − valor_pagado`. */
+  valor_absorbido: number;
+}
+
+/** El bloque del preview, que además trae el detalle por día. */
+export interface JornalUnicoPreview extends JornalUnicoResumen {
+  /** Solo los días con jornales absorbidos. `[]` si no hay ninguno. */
+  detalle: JornalUnicoDetalleDia[];
 }
 
 export interface FilaResumenTrabajo {
@@ -1363,12 +1425,50 @@ export interface FilaResumenTrabajo {
    *   jornal = racimos_empleado × promedio_liquidacion × precio_kg
    */
   promedio_liquidacion?: number | null;
+
+  // ─── §5.2 jornal único por día (2026-11-28) ───────────────────────────
+  // Solo en las secciones de jornal: plateo, poda, fertilizacion, sanidad,
+  // otros y finca. Las filas de `cosecha` nunca los traen.
+  /** Id del jornal, para cruzar con `jornal_unico_diario.detalle`. */
+  jornal_id?: number;
+  /**
+   * Modalidad con la que se registró, del snapshot `jornales.tipo_pago`.
+   * Es el discriminador de la regla: solo los `JORNAL_FIJO` se absorben.
+   */
+  tipo_pago?: TipoPagoJornal;
+  /** El valor que tiene el jornal en la planilla, se pague o no. */
+  jornal_registrado?: number;
+  /**
+   * Otro jornal `JORNAL_FIJO` del mismo día vale más y es el que paga.
+   * Cuando es `true`, `jornal` llega en 0 y la fila **sigue visible**: el
+   * colaborador hizo ese trabajo y el desprendible tiene que mostrarlo.
+   */
+  absorbido?: boolean;
+  /** El jornal que sí pagó ese día. `null` cuando esta fila no se absorbió. */
+  absorbido_por?: { jornal_id: number; labor: string; valor: number } | null;
+  /**
+   * Sale del snapshot `tipo_pago`, no de "tiene palmas".
+   *
+   * Un `JORNAL_FIJO` que registró palmas como dato agronómico llega con
+   * `false`, `palmas` con su número y `precio_palma` en `null`: las palmas
+   * se muestran informativas, sin precio.
+   */
+  es_por_palma?: boolean;
+  precio_palma?: number | null;
+  total_palmas?: number | null;
 }
 
 export interface CategoriaResumenTrabajo {
   filas: FilaResumenTrabajo[];
   subtotal_valor?: number;
+  /**
+   * §5.2 — Lo que la categoría PAGA. Desde el jornal único por día
+   * (2026-11-28) puede ser menor que `subtotal_registrado`. Pintar este, no
+   * sumar `filas[].jornal` en el cliente.
+   */
   subtotal_jornal: number;
+  /** §5.2 — Σ `jornal_registrado` de la categoría: lo que dice la planilla. */
+  subtotal_registrado?: number;
   subtotal_racimos?: number;
   /** §5.2 — Suma de `racimos_verificados` de todas las filas de la categoría. */
   subtotal_racimos_verificados?: number;
@@ -1386,7 +1486,16 @@ export interface ResumenTrabajo {
   sanidad: CategoriaResumenTrabajo;
   otros: CategoriaResumenTrabajo;
   finca: CategoriaResumenTrabajo;
+  /**
+   * `total_jornales + total_cosecha` de la liquidación: LO PAGADO. No
+   * recalcularlo sumando `jornal_registrado`.
+   */
   total_general: number;
+  /**
+   * §5.2 — Mismo bloque del preview, sin `detalle`. `null` para FIJO y
+   * operarios de tercero, a los que la regla no aplica.
+   */
+  jornal_unico_diario?: JornalUnicoResumen | null;
 }
 
 export interface BonificacionInput {

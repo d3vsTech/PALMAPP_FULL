@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
-import { cached } from '../../../api/cache';
+import { cached, invalidate } from '../../../api/cache';
 import { ConfigSection, ConfigActions } from './ConfigSection';
 import { Button } from '../ui/button';
+import { Input } from '../ui/input';
 import { Label } from '../ui/label';
+import { Switch } from '../ui/switch';
 import { Info, Save } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -35,6 +37,9 @@ const FORM_VACIO = {
   fechaFinQuincena2: '30',
   fechaInicioMes: '1',
   fechaFinMes: '30',
+  /** Jornal único por día: el interruptor y su fecha de vigencia. */
+  jornalUnicoActivo: false,
+  jornalUnicoDesde: '',
 };
 
 type FormState = typeof FORM_VACIO;
@@ -48,10 +53,28 @@ function apiToForm(data: ConfiguracionNomina): FormState {
     fechaFinQuincena2: String(data.dia_fin_q2),
     fechaInicioMes: String(data.dia_inicio_q1),
     fechaFinMes: String(data.dia_fin_q2),
+    jornalUnicoActivo: Boolean(data.jornal_unico_diario_desde),
+    jornalUnicoDesde: data.jornal_unico_diario_desde ?? '',
   };
 }
 
-function formToPayload(f: FormState): ConfiguracionNominaPayload {
+/**
+ * El PUT es parcial, así que la fecha del jornal único solo viaja cuando el
+ * usuario la cambió.
+ *
+ * `cargado` es lo que devolvió el GET: `undefined` cuando el backend todavía
+ * no expone el campo. Sin esa distinción, guardar un cambio de quincena
+ * mandaría `jornal_unico_diario_desde: null` y apagaría una regla que nadie
+ * pidió apagar. Cuando sí cambió va en los dos retornos: si estuviera en uno
+ * solo, guardar con la otra periodicidad la borraría.
+ */
+function formToPayload(
+  f: FormState,
+  cargado: string | null | undefined,
+): ConfiguracionNominaPayload {
+  const deseado = f.jornalUnicoActivo ? f.jornalUnicoDesde : null;
+  const jornalUnico =
+    deseado === (cargado ?? null) ? {} : { jornal_unico_diario_desde: deseado };
   if (f.periodicidad === 'MENSUAL') {
     return {
       tipo_pago_nomina: f.periodicidad,
@@ -59,6 +82,7 @@ function formToPayload(f: FormState): ConfiguracionNominaPayload {
       dia_fin_q1: Number(f.fechaFinMes),
       dia_inicio_q2: Number(f.fechaInicioMes),
       dia_fin_q2: Number(f.fechaFinMes),
+      ...jornalUnico,
     };
   }
   return {
@@ -67,6 +91,7 @@ function formToPayload(f: FormState): ConfiguracionNominaPayload {
     dia_fin_q1: Number(f.fechaFinQuincena1),
     dia_inicio_q2: Number(f.fechaInicioQuincena2),
     dia_fin_q2: Number(f.fechaFinQuincena2),
+    ...jornalUnico,
   };
 }
 
@@ -120,10 +145,18 @@ function Periodo({
 export function ParametrosNominaTab() {
   const [parametros, setParametros] = useState<FormState>(FORM_VACIO);
   const [loading, setLoading] = useState(true);
+  /**
+   * Lo que el GET trajo en `jornal_unico_diario_desde`. `undefined` = el
+   * backend todavía no expone el campo, y entonces no se manda en el PUT.
+   */
+  const [jornalUnicoCargado, setJornalUnicoCargado] = useState<string | null | undefined>(undefined);
 
   useEffect(() => {
     cached('config:parametros-nomina', () => configuracionApi.configuracionNomina.obtener())
-      .then((res) => setParametros(apiToForm(res.data)))
+      .then((res) => {
+        setParametros(apiToForm(res.data));
+        setJornalUnicoCargado(res.data.jornal_unico_diario_desde);
+      })
       .catch((e: any) => {
         toast.error(e?.message ?? 'No se pudieron cargar los parámetros de nómina');
       })
@@ -134,9 +167,28 @@ export function ParametrosNominaTab() {
     setParametros((prev) => ({ ...prev, [campo]: valor }));
 
   const handleSave = async () => {
+    if (parametros.jornalUnicoActivo && !parametros.jornalUnicoDesde) {
+      toast.error('Elige la fecha desde la que aplica el jornal único por día');
+      return;
+    }
     try {
-      const res = await configuracionApi.configuracionNomina.actualizar(formToPayload(parametros));
-      setParametros(apiToForm(res.data));
+      const res = await configuracionApi.configuracionNomina.actualizar(
+        formToPayload(parametros, jornalUnicoCargado),
+      );
+      // El PUT devuelve la configuración completa, pero si no hace eco del
+      // campo nuevo, rehidratar a secas apagaría el interruptor justo después
+      // del toast de éxito. Ahí se conserva lo que el usuario dejó puesto.
+      const eco = res.data.jornal_unico_diario_desde;
+      setParametros((prev) =>
+        eco === undefined
+          ? { ...apiToForm(res.data), jornalUnicoActivo: prev.jornalUnicoActivo, jornalUnicoDesde: prev.jornalUnicoDesde }
+          : apiToForm(res.data),
+      );
+      if (eco !== undefined) setJornalUnicoCargado(eco);
+      // Dos cachés guardan esta misma configuración. Sin invalidarlas, volver
+      // al tab dentro del TTL o abrir Horas extras muestra el valor viejo.
+      invalidate('config:parametros-nomina');
+      sessionStorage.removeItem('palmapp_cfg_configuracion_nomina_v1');
       toast.success(res.message ?? 'Parámetros de nómina guardados correctamente');
     } catch (e: any) {
       if (e?.code === ConfiguracionErrorCodes.CORTE_QUINCENA_INVALIDO) {
@@ -225,6 +277,59 @@ export function ParametrosNominaTab() {
             <p>
               Estos parámetros definen los períodos de corte para procesar la nómina.
               Revisa que las fechas coincidan con las políticas de pago de tu empresa.
+            </p>
+          </div>
+        </div>
+      </ConfigSection>
+
+      <ConfigSection
+        title="Jornal único por día"
+        description="Cuando un colaborador de producción registra varias labores de jornal el mismo día, la nómina paga solo la de mayor valor."
+      >
+        <div className="space-y-4">
+          <div className="flex items-start justify-between gap-4 rounded-lg border border-border p-4">
+            <div>
+              <p className="text-sm font-medium text-foreground">
+                Pagar un solo jornal por día
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Las demás labores de jornal del mismo día quedan registradas y pagan $0.
+              </p>
+            </div>
+            <Switch
+              checked={parametros.jornalUnicoActivo}
+              onCheckedChange={(valor) =>
+                setParametros((prev) => ({ ...prev, jornalUnicoActivo: valor }))
+              }
+            />
+          </div>
+
+          {parametros.jornalUnicoActivo && (
+            <div className="max-w-xs space-y-2">
+              <Label htmlFor="jornal-unico-desde">Aplica desde</Label>
+              <Input
+                id="jornal-unico-desde"
+                type="date"
+                value={parametros.jornalUnicoDesde}
+                onChange={(e) =>
+                  setParametros((prev) => ({ ...prev, jornalUnicoDesde: e.target.value }))
+                }
+              />
+              <p className="text-xs text-muted-foreground">
+                Los días anteriores a esta fecha se liquidan como siempre.
+              </p>
+            </div>
+          )}
+
+          <div className="flex gap-2.5 rounded-lg bg-info-soft px-4 py-3 text-sm text-info">
+            <Info className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={2} />
+            <p>
+              Aplica solo a colaboradores de producción y a labores con pago por jornal.
+              Las labores por palma se siguen sumando todas y la cosecha se paga aparte.
+              No afecta operarios de terceros, colaboradores de salario fijo ni nóminas
+              ya cerradas. Si la fecha cae dentro de una nómina abierta con colaboradores
+              ya liquidados, esas liquidaciones conservan su total hasta que se vuelvan
+              a liquidar.
             </p>
           </div>
         </div>

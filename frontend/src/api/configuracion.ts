@@ -365,6 +365,13 @@ export interface ConfiguracionNomina {
   dia_inicio_q2: number;
   /** Día (1-31) de fin de la 2ª quincena. Default 31 (clampea al último día del mes). */
   dia_fin_q2: number;
+  /**
+   * Jornal único por día (2026-11-28). Fecha ISO `YYYY-MM-DD` desde la que
+   * varias labores `JORNAL_FIJO` del mismo día pagan solo la de mayor valor.
+   * `null` = regla apagada. Opcional porque `HorasExtrasTab` rehidrata este
+   * tipo desde sessionStorage y una copia vieja no lo trae.
+   */
+  jornal_unico_diario_desde?: string | null;
   moneda: string;
   zona_horaria: string;
   pais: string;
@@ -391,6 +398,12 @@ export interface ConfiguracionNominaPayload {
   dia_fin_q1?: number;
   dia_inicio_q2?: number;
   dia_fin_q2?: number;
+  /**
+   * `null` apaga la regla del jornal único por día. Tiene que admitir `null`
+   * explícito: `undefined` lo borra `JSON.stringify` y el backend lo leería
+   * como "no cambies nada", dejando la regla encendida para siempre.
+   */
+  jornal_unico_diario_desde?: string | null;
 }
 
 // ═════════════════════════════════════════════════════════════════════════════

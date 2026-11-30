@@ -317,6 +317,14 @@ export interface Jornal {
    * sin `descripcion`.
    */
   labor_actividad_id?: number | null;
+  /**
+   * Snapshot (2026-11-28) de la modalidad con la que se calculó `valor_total`.
+   * El frontend **no lo envía**: lo resuelve el backend, como `categoria` y
+   * `tipo`. De él depende el jornal único por día: solo los `JORNAL_FIJO`
+   * compiten entre sí y solo el de mayor valor del día paga. Si llega `null`
+   * la lectura cae a `labor.tipo_pago`.
+   */
+  tipo_pago?: 'POR_PALMA' | 'JORNAL_FIJO' | null;
   descripcion?: string | null;
   nombre_trabajo?: string | null;
   ubicacion?: string | null;

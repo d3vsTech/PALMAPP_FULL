@@ -70,6 +70,10 @@ const CATALOGO: Record<string, DefinicionAdvertencia> = {
     titulo: 'Posible incapacidad partida en tramos',
     severidad: 'informativa',
   },
+  JORNALES_MISMO_DIA_UNIFICADOS: {
+    titulo: 'Varias labores de jornal el mismo día: se paga la de mayor valor',
+    severidad: 'informativa',
+  },
   COSECHA_GAJOS_SIN_DESPACHAR: {
     titulo: 'Hay gajos sin cargar a ningún camión',
     severidad: 'critica',

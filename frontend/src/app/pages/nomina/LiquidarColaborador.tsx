@@ -328,6 +328,19 @@ export default function LiquidarColaborador() {
   }, [nominaId, preview]);
 
   /**
+   * Jornal único por día (§5.1), solo cuando hay algo que explicar.
+   *
+   * Llega `null` para FIJO y operarios, con la regla apagada, y también
+   * cuando está vigente pero ningún jornal se absorbió: en los tres casos
+   * no hay diferencia contra la planilla y la UI no debe decir nada.
+   */
+  const jornalUnico = useMemo(() => {
+    const bloque = preview?.jornal_unico_diario;
+    if (!bloque || !bloque.aplica) return null;
+    return bloque.jornales_absorbidos > 0 ? bloque : null;
+  }, [preview]);
+
+  /**
    * Promedio kg/gajo del LOTE por cosecha, desde el bundle de Validar
    * Cosecha (§4.1), indexado por fecha|lote|sublote para cruzarlo con las
    * filas del Resumen de Trabajo. Es el promedio con el que se calcula el
@@ -885,7 +898,26 @@ export default function LiquidarColaborador() {
                           return toDate(a.fecha) - toDate(b.fecha);
                         }).map((f, i) => (
                           <tr key={i}>
-                            <td className="whitespace-nowrap px-4 py-2.5 pl-6 text-muted-foreground">{f.fecha}</td>
+                            {/* El chip va en Fecha porque es la única celda
+                                que existe en todas las categorías; las demás
+                                se encienden por categoría y desaparecerían
+                                justo en plateo, poda y finca. */}
+                            <td className="whitespace-nowrap px-4 py-2.5 pl-6 text-muted-foreground">
+                              {f.fecha}
+                              {f.absorbido && (
+                                <Badge
+                                  variant="outline"
+                                  className="ml-2 align-middle text-[10px] font-normal"
+                                  title={
+                                    f.absorbido_por
+                                      ? `Paga el jornal de mayor valor del día: ${f.absorbido_por.labor} ($${Number(f.absorbido_por.valor ?? 0).toLocaleString('es-CO')})`
+                                      : 'Paga el jornal de mayor valor del día'
+                                  }
+                                >
+                                  Mismo día
+                                </Badge>
+                              )}
+                            </td>
                             <td className="whitespace-nowrap px-4 py-2.5 font-medium text-foreground">{f.lote ?? '-'}</td>
                             <td className="whitespace-nowrap px-4 py-2.5 text-muted-foreground">{f.sublote ?? '-'}</td>
                             {cat.filas.some((x) => x.cosecha) && (
@@ -965,8 +997,22 @@ export default function LiquidarColaborador() {
                             {cat.filas.some((x) => x.descripcion) && (
                               <td className="px-4 py-2.5 text-muted-foreground">{f.descripcion ?? '-'}</td>
                             )}
+                            {/* §5.2 — Una fila absorbida vale 0 y SIGUE
+                                visible: el colaborador hizo ese trabajo. Se
+                                muestra el registrado tachado y el pago en
+                                cero, dentro de la misma celda para no correr
+                                las columnas del pie. */}
                             <td className="whitespace-nowrap px-4 py-2.5 pr-6 text-right tabular-nums">
-                              ${f.jornal.toLocaleString('es-CO')}
+                              {f.absorbido ? (
+                                <>
+                                  <span className="line-through text-muted-foreground">
+                                    ${Number(f.jornal_registrado ?? 0).toLocaleString('es-CO')}
+                                  </span>{' '}
+                                  <span className="text-muted-foreground">$0</span>
+                                </>
+                              ) : (
+                                `$${f.jornal.toLocaleString('es-CO')}`
+                              )}
                             </td>
                           </tr>
                         ))}
@@ -1002,6 +1048,18 @@ export default function LiquidarColaborador() {
                           {cat.filas.some((x) => x.descripcion) && <td className={cf}></td>}
                           <td className={`${cf} pr-6 text-right tabular-nums`}>
                             ${cat.subtotal_jornal.toLocaleString('es-CO')}
+                            {/* §5.2 — Las dos cifras solo cuando la categoría
+                                de verdad absorbió algo. Comparar los importes
+                                a secas imprimiría un segundo total por un
+                                centavo de redondeo, o bajo cosecha, que no
+                                tiene filas absorbibles. */}
+                            {cat.subtotal_registrado != null
+                              && cat.filas.some((x) => x.absorbido) && (
+                              <span className="block text-xs font-normal text-muted-foreground">
+                                Registrado $
+                                {Number(cat.subtotal_registrado).toLocaleString('es-CO')}
+                              </span>
+                            )}
                           </td>
                         </tr>
                       </tfoot>
@@ -1197,10 +1255,48 @@ export default function LiquidarColaborador() {
                   ).toLocaleString('es-CO')}
                 </span>
               </div>
-              {(preview.total_jornales > 0 && empleado.salario_tipo !== 'FIJO') && (
-                <div className="flex items-baseline justify-between gap-4 text-sm">
-                  <span className="text-muted-foreground">Jornales</span>
-                  <span className="font-medium tabular-nums text-foreground">${preview.total_jornales.toLocaleString('es-CO')}</span>
+              {/* La condición mira también los absorbidos: si el único jornal
+                  que paga quedara en cero, esconder la línea dejaría el
+                  devengado sin explicación. */}
+              {((preview.total_jornales > 0 || jornalUnico !== null)
+                && empleado.salario_tipo !== 'FIJO') && (
+                <div className="text-sm">
+                  <div className="flex items-baseline justify-between gap-4">
+                    <span className="text-muted-foreground">Jornales</span>
+                    <span className="font-medium tabular-nums text-foreground">${preview.total_jornales.toLocaleString('es-CO')}</span>
+                  </div>
+                  {jornalUnico && (
+                    <details className="mt-1">
+                      <summary className="cursor-pointer text-xs text-muted-foreground hover:text-foreground">
+                        Incluye {jornalUnico.jornales_absorbidos}{' '}
+                        {jornalUnico.jornales_absorbidos === 1 ? 'jornal' : 'jornales'} del mismo
+                        día que no suman (−$
+                        {Number(jornalUnico.valor_absorbido ?? 0).toLocaleString('es-CO')})
+                      </summary>
+                      {/* El bloque del resumen de trabajo trae la misma forma
+                          SIN `detalle`; si el preview llegara así, mapear a
+                          secas tumbaría la pantalla entera. */}
+                      <div className="mt-2 space-y-2 rounded-md bg-muted/50 p-3">
+                        {(jornalUnico.detalle ?? []).map((dia) => (
+                          <div key={dia.fecha} className="text-xs">
+                            <p className="font-medium text-foreground">{dia.fecha}</p>
+                            <p className="text-muted-foreground">
+                              Paga {dia.paga?.labor ?? 'jornal del día'} · $
+                              {Number(dia.paga?.valor ?? 0).toLocaleString('es-CO')}
+                            </p>
+                            {(dia.absorbidos ?? []).map((ab) => (
+                              <p key={ab.jornal_id} className="text-muted-foreground">
+                                No suma {ab.labor} ·{' '}
+                                <span className="line-through">
+                                  ${Number(ab.valor ?? 0).toLocaleString('es-CO')}
+                                </span>
+                              </p>
+                            ))}
+                          </div>
+                        ))}
+                      </div>
+                    </details>
+                  )}
                 </div>
               )}
               {preview.total_cosecha > 0 && (
