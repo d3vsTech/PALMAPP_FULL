@@ -114,33 +114,6 @@ const MODULOS: Modulo[] = [
           { id: 'operaciones.desaprobar', nombre: 'Devolver a borrador', descripcion: 'Devolver una planilla aprobada a borrador para corregirla' },
         ],
       },
-      {
-        titulo: 'Cosecha',
-        permisos: [
-          { id: 'cosecha.ver',      nombre: 'Ver',      descripcion: 'Visualizar cosechas' },
-          { id: 'cosecha.crear',    nombre: 'Crear',    descripcion: 'Registrar cosechas' },
-          { id: 'cosecha.editar',   nombre: 'Editar',   descripcion: 'Modificar cosechas' },
-          { id: 'cosecha.eliminar', nombre: 'Eliminar', descripcion: 'Eliminar cosechas' },
-        ],
-      },
-      {
-        titulo: 'Jornales',
-        permisos: [
-          { id: 'jornales.ver',      nombre: 'Ver',      descripcion: 'Visualizar jornales' },
-          { id: 'jornales.crear',    nombre: 'Crear',    descripcion: 'Registrar jornales' },
-          { id: 'jornales.editar',   nombre: 'Editar',   descripcion: 'Modificar jornales' },
-          { id: 'jornales.eliminar', nombre: 'Eliminar', descripcion: 'Eliminar jornales' },
-        ],
-      },
-      {
-        titulo: 'Auxiliares',
-        permisos: [
-          { id: 'auxiliares.ver',      nombre: 'Ver',      descripcion: 'Visualizar auxiliares' },
-          { id: 'auxiliares.crear',    nombre: 'Crear',    descripcion: 'Registrar auxiliares' },
-          { id: 'auxiliares.editar',   nombre: 'Editar',   descripcion: 'Modificar auxiliares' },
-          { id: 'auxiliares.eliminar', nombre: 'Eliminar', descripcion: 'Eliminar auxiliares' },
-        ],
-      },
     ],
   },
   {
