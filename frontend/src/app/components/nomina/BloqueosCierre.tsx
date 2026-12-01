@@ -12,18 +12,29 @@
  *   (CST art. 188), o la planilla está mal. Es el único bloqueo forzable, y
  *   hay que resolverlo antes de cerrar: después, los días devueltos quedan en
  *   una nómina inmutable y la interrupción ya no es posible.
+ * - `NOMINA_CON_PLANILLAS_EN_BORRADOR` (2026-12-01) trae a los colaboradores
+ *   registrados en una planilla sin aprobar de un día que ya tiene otra
+ *   aprobada: su fila se liquidó con una falta que no existe. Se resuelve
+ *   aprobando esa planilla y volviendo a liquidarlos; es forzable con motivo.
+ * - `NOMINA_BAJO_MINIMO_MENSUAL` (2026-12-01) trae el mes de cada colaborador
+ *   que quedó bajo el mínimo proporcional: la salida normal es volver a
+ *   liquidar su fila con el complemento encendido. También es forzable, y a
+ *   diferencia del de la vacación no exige motivo.
  */
 import { Link } from 'react-router';
 import { Ban } from 'lucide-react';
 import { Button } from '../ui/button';
 import type {
   BloqueoCierre,
+  ColaboradorBajoMinimoMensual,
+  ColaboradorEnPlanillaBorrador,
   ColaboradorConNovedadesPendientes,
   ColaboradorConVacacionTrabajada,
   VacacionTrabajadaEnNomina,
 } from '../../../api/nomina';
 import { NominaErrorCodes } from '../../../api/nomina';
 import { formatFecha } from '../../utils/fecha';
+import { nombrePredio, rutaPlanilla } from '../../utils/planillasEnBorrador';
 
 /** Un rango de un solo día se lee mejor sin repetir la fecha. */
 function rango(desde: string, hasta: string): string {
@@ -119,13 +130,99 @@ function FilaVacacionTrabajada({
   );
 }
 
+/**
+ * El mes de un colaborador que quedó bajo el mínimo (2026-12-01).
+ *
+ * Las tres cifras son el argumento: lo que ganó en el mes, el mínimo que le
+ * corresponde por sus días y la diferencia que nadie pagó.
+ */
+function FilaBajoMinimo({
+  col,
+  rutaReliquidar,
+}: {
+  col: ColaboradorBajoMinimoMensual;
+  rutaReliquidar?: (nominaEmpleadoId: number) => string;
+}) {
+  const pesos = (n: number) => `$${n.toLocaleString('es-CO')}`;
+
+  return (
+    <li className="rounded-md bg-card p-3">
+      <p className="text-sm font-medium text-foreground">{col.nombre_completo}</p>
+      <p className="text-xs text-muted-foreground">{col.documento}</p>
+      <p className="mt-1.5 text-xs text-muted-foreground">
+        {col.dias_mes} día{col.dias_mes !== 1 ? 's' : ''} en el mes · devengado
+        {' '}{pesos(col.devengado_mes)} · mínimo {pesos(col.piso_mes)} · faltan
+        {' '}<span className="font-medium text-foreground">{pesos(col.faltante)}</span>
+      </p>
+      {rutaReliquidar && (
+        <Link
+          to={rutaReliquidar(col.nomina_empleado_id)}
+          className="mt-1 inline-block text-xs underline underline-offset-2"
+        >
+          Volver a liquidar con el complemento
+        </Link>
+      )}
+    </li>
+  );
+}
+
+/**
+ * Un colaborador al que la nómina le puso una falta porque su planilla sigue
+ * sin aprobar (2026-12-01). Lo que hay que hacer está en los dos enlaces:
+ * abrir la planilla y, después de aprobarla, volver a liquidar la fila.
+ */
+function FilaEnPlanillaBorrador({
+  col,
+  rutaReliquidar,
+}: {
+  col: ColaboradorEnPlanillaBorrador;
+  rutaReliquidar?: (nominaEmpleadoId: number) => string;
+}) {
+  return (
+    <li className="rounded-md bg-card p-3">
+      <p className="text-sm font-medium text-foreground">{col.nombre_completo}</p>
+      <p className="text-xs text-muted-foreground">{col.documento}</p>
+      <ul className="mt-1.5 space-y-1">
+        {(col.planillas ?? []).map((planilla) => (
+          <li key={planilla.operacion_id} className="flex flex-wrap items-baseline gap-x-2 text-xs">
+            <span className="text-foreground">
+              {planilla.fecha ? formatFecha(planilla.fecha) : 'Planilla'}
+            </span>
+            <span className="text-muted-foreground">{nombrePredio(planilla)}</span>
+            <Link
+              to={rutaPlanilla(planilla.operacion_id)}
+              className="underline underline-offset-2"
+            >
+              Abrir planilla
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {rutaReliquidar && (
+        <Link
+          to={rutaReliquidar(col.nomina_empleado_id)}
+          className="mt-1 inline-block text-xs underline underline-offset-2"
+        >
+          Volver a liquidar
+        </Link>
+      )}
+    </li>
+  );
+}
+
 export function BloqueosCierre({
   bloqueos,
   onInterrumpir,
+  rutaReliquidar,
 }: {
   bloqueos: BloqueoCierre[];
   /** PR-V2 — Abre el modal de interrupción con la fecha que sugiere la planilla. */
   onInterrumpir?: (v: VacacionTrabajadaEnNomina) => void;
+  /**
+   * 2026-12-01 — Ruta para volver a liquidar una fila. La arma el consumidor
+   * porque este componente no conoce el id de la nómina.
+   */
+  rutaReliquidar?: (nominaEmpleadoId: number) => string;
 }) {
   if (bloqueos.length === 0) return null;
 
@@ -141,6 +238,8 @@ export function BloqueosCierre({
         <ul className="mt-2 space-y-2">
           {bloqueos.map((b) => {
             const esVacacionTrabajada = b.code === NominaErrorCodes.NOMINA_CON_VACACION_TRABAJADA;
+            const esBajoMinimo = b.code === NominaErrorCodes.NOMINA_BAJO_MINIMO_MENSUAL;
+            const esPlanillaBorrador = b.code === NominaErrorCodes.NOMINA_CON_PLANILLAS_EN_BORRADOR;
             const colaboradores = b.colaboradores ?? [];
             return (
               <li key={b.code}>
@@ -148,15 +247,29 @@ export function BloqueosCierre({
                 {colaboradores.length > 0 && (
                   <>
                     <ul className="mt-2 space-y-2">
-                      {esVacacionTrabajada
-                        ? (colaboradores as ColaboradorConVacacionTrabajada[]).map((c) => (
-                          <FilaVacacionTrabajada
-                            key={c.nomina_empleado_id}
-                            col={c}
-                            onInterrumpir={onInterrumpir}
-                          />
-                        ))
-                        : (colaboradores as ColaboradorConNovedadesPendientes[]).map((c) => (
+                      {esVacacionTrabajada && (colaboradores as ColaboradorConVacacionTrabajada[]).map((c) => (
+                        <FilaVacacionTrabajada
+                          key={c.nomina_empleado_id}
+                          col={c}
+                          onInterrumpir={onInterrumpir}
+                        />
+                      ))}
+                      {esBajoMinimo && (colaboradores as ColaboradorBajoMinimoMensual[]).map((c) => (
+                        <FilaBajoMinimo
+                          key={c.nomina_empleado_id}
+                          col={c}
+                          rutaReliquidar={rutaReliquidar}
+                        />
+                      ))}
+                      {esPlanillaBorrador && (colaboradores as ColaboradorEnPlanillaBorrador[]).map((c) => (
+                        <FilaEnPlanillaBorrador
+                          key={c.nomina_empleado_id}
+                          col={c}
+                          rutaReliquidar={rutaReliquidar}
+                        />
+                      ))}
+                      {!esVacacionTrabajada && !esBajoMinimo && !esPlanillaBorrador
+                        && (colaboradores as ColaboradorConNovedadesPendientes[]).map((c) => (
                           <FilaColaborador key={c.nomina_empleado_id} col={c} />
                         ))}
                     </ul>
@@ -164,8 +277,13 @@ export function BloqueosCierre({
                         o interrumpir la vacación no la recalcula. */}
                     <p className="mt-2 text-muted-foreground">
                       {esVacacionTrabajada
-                        ? 'Después de interrumpir la vacación o corregir la planilla, vuelva a liquidar a esos colaboradores.'
-                        : 'Después de decidir cada novedad, vuelva a liquidar a esos colaboradores.'}
+                        && 'Después de interrumpir la vacación o corregir la planilla, vuelva a liquidar a esos colaboradores.'}
+                      {esBajoMinimo
+                        && 'Encienda el complemento de salario mínimo al volver a liquidar, o cierre aceptando pagar por debajo del mínimo.'}
+                      {esPlanillaBorrador
+                        && 'Apruebe esas planillas y vuelva a liquidar a esos colaboradores: al liquidar al último, la nómina se cierra sola.'}
+                      {!esVacacionTrabajada && !esBajoMinimo && !esPlanillaBorrador
+                        && 'Después de decidir cada novedad, vuelva a liquidar a esos colaboradores.'}
                     </p>
                   </>
                 )}

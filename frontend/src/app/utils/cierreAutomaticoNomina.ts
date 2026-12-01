@@ -23,6 +23,14 @@ const QUE_HACER: Record<string, string> = {
     'Vuelva a liquidar los colaboradores con vacaciones; eso reintenta el cierre.',
   NOMINA_CON_PENDIENTES:
     'Todavía quedan colaboradores por liquidar.',
+  // 2026-12-01 — Los dos de abajo los deja el cierre automático, que nunca
+  // fuerza: la decisión se toma a mano en el diálogo de cerrar.
+  NOMINA_CON_PLANILLAS_EN_BORRADOR:
+    'Hay colaboradores registrados en una planilla sin aprobar de un día que ya tiene '
+    + 'otra aprobada. Apruebe esa planilla en Operaciones y vuelva a liquidarlos.',
+  NOMINA_BAJO_MINIMO_MENSUAL:
+    'El mes de algún colaborador quedó bajo el salario mínimo. Vuelva a liquidar '
+    + 'con el complemento encendido, o cierre la nómina desde el detalle aceptándolo.',
 };
 
 /**

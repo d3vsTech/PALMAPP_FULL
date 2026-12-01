@@ -244,6 +244,19 @@ export default function NominaDetalle() {
    * y ofrecer interrumpir, corregir la planilla o cerrar forzando.
    */
   const [vacacionTrabajada, setVacacionTrabajada] = useState<BloqueoCierre | null>(null);
+  /**
+   * 2026-12-01 — El 409 `NOMINA_BAJO_MINIMO_MENSUAL`: la nómina cierra el mes
+   * y algún colaborador de producción quedó bajo el mínimo proporcional. Se
+   * guarda el cuerpo para decir de quién y cuánto falta. Forzable **sin**
+   * motivo, a diferencia del de la vacación trabajada.
+   */
+  const [bajoMinimoMensual, setBajoMinimoMensual] = useState<BloqueoCierre | null>(null);
+  /**
+   * 2026-12-01 — El 409 `NOMINA_CON_PLANILLAS_EN_BORRADOR`: hay colaboradores
+   * en una planilla sin aprobar de un día que ya tiene otra aprobada, así que
+   * su fila se liquidó con una falta que no existe. Forzable **con** motivo.
+   */
+  const [planillasEnBorrador, setPlanillasEnBorrador] = useState<BloqueoCierre | null>(null);
   const [motivoForzado, setMotivoForzado] = useState('');
   const [vacacionAInterrumpir, setVacacionAInterrumpir] = useState<VacacionTrabajadaEnNomina | null>(null);
 
@@ -276,6 +289,18 @@ export default function NominaDetalle() {
    * los demás hay que resolverlos antes.
    */
   const bloqueosForzablesCierre = bloqueosCierre.filter((b) => b.forzable);
+  /**
+   * 2026-12-01 — El motivo dejó de ser obligatorio siempre: lo exige la
+   * vacación trabajada y no el mínimo mensual. El backend lo dice en
+   * `motivo_requerido`, y **ausente significa obligatorio**, que es como
+   * llega el de la vacación.
+   */
+  const exigeMotivo = (bloqueos: BloqueoCierre[]) =>
+    bloqueos.some((b) => b.motivo_requerido !== false);
+  const motivoObligatorioCierre = exigeMotivo(bloqueosForzablesCierre);
+  /** Dónde se vuelve a liquidar una fila que el cierre señaló. */
+  const rutaReliquidar = (nominaEmpleadoId: number) =>
+    `/nomina/${nominaId}/liquidar/${nominaEmpleadoId}?reliquidar=1`;
   const bloqueosDurosCierre = bloqueosCierre.filter((b) => !b.forzable);
   const [descansosHuerfanosPreCierre, setDescansosHuerfanosPreCierre] = useState<
     Array<{ fecha: string; tipo: 'DOMINICAL' | 'FESTIVO'; nombre: string }>
@@ -390,7 +415,7 @@ export default function NominaDetalle() {
       await Promise.all(
         batch.map((id) =>
           nominaApi
-            .preview(id, signal)
+            .preview(id, { signal })
             .then((r) => {
               if (signal.aborted) return;
               const total = Number(r.data.total_neto_propuesto ?? 0);
@@ -675,27 +700,38 @@ export default function NominaDetalle() {
     }
   };
 
-  const cerrarNomina = async (forzar = false) => {
+  const cerrarNomina = async (forzar = false, motivoRequerido = true) => {
     if (!nominaId) return;
-    if (forzar && motivoForzado.trim().length < 5) {
+    if (forzar && motivoRequerido && motivoForzado.trim().length < 5) {
       toast.error('Escriba el motivo para cerrar de todas formas');
       return;
     }
     setAccionando(true);
     try {
+      const motivo = motivoForzado.trim();
       const res = await nominaApi.cerrar(
         nominaId,
-        forzar ? { forzar: true, motivo_forzado: motivoForzado.trim() } : undefined,
+        forzar
+          ? { forzar: true, ...(motivo ? { motivo_forzado: motivo } : {}) }
+          : undefined,
       );
       toast.success(res.message ?? 'Nómina cerrada');
       // PR-V2 — Lo forzado queda en la auditoría; decirlo también acá.
       if (res.forzado) {
+        // 2026-12-01 — El motivo puede venir vacío: el del mínimo mensual no
+        // lo exige. Sin esto el aviso salía con la descripción en blanco.
+        const forzados = (res.forzado.bloqueos ?? [])
+          .map((b) => b.mensaje ?? b.message)
+          .filter(Boolean)
+          .join(' · ');
         toast.warning('Se cerró forzando un bloqueo', {
           duration: 10000,
-          description: res.forzado.motivo,
+          description: res.forzado.motivo?.trim() || forzados || undefined,
         });
       }
       setVacacionTrabajada(null);
+      setBajoMinimoMensual(null);
+      setPlanillasEnBorrador(null);
       setMotivoForzado('');
       // §4.4 — advertencia post-cierre si había cosechas con gajos sin
       // despachar. Cierre irreversible: aviso importante.
@@ -759,6 +795,41 @@ export default function NominaDetalle() {
           message: e.message ?? 'Hay trabajo registrado en días de vacaciones',
           colaboradores: cuerpo.colaboradores,
           forzable: cuerpo.forzable ?? true,
+        });
+      } else if (e.code === NominaErrorCodes.NOMINA_CON_PLANILLAS_EN_BORRADOR) {
+        /*
+         * 2026-12-01 — La planilla del otro predio sigue en borrador y la
+         * nómina ya le cobró la falta a esa gente. Se corrige aprobando la
+         * planilla y volviendo a liquidar; forzar exige motivo, porque el
+         * borrador puede ser un duplicado.
+         */
+        const cuerpo = e as unknown as Pick<BloqueoCierre, 'colaboradores' | 'forzable' | 'motivo_requerido' | 'fechas'>;
+        setConfirmarCerrar(false);
+        setMotivoForzado('');
+        setPlanillasEnBorrador({
+          code: NominaErrorCodes.NOMINA_CON_PLANILLAS_EN_BORRADOR,
+          message: e.message ?? 'Hay colaboradores en una planilla sin aprobar',
+          colaboradores: cuerpo.colaboradores,
+          fechas: cuerpo.fechas,
+          forzable: cuerpo.forzable ?? true,
+          motivo_requerido: cuerpo.motivo_requerido ?? true,
+        });
+      } else if (e.code === NominaErrorCodes.NOMINA_BAJO_MINIMO_MENSUAL) {
+        /*
+         * 2026-12-01 — La nómina cierra el mes y el mes de alguien quedó bajo
+         * el mínimo: o se apagó su complemento, o una nómina anterior del mes
+         * se volvió a liquidar después. La salida normal es reliquidar la
+         * fila; cerrar así queda auditado y no pide motivo.
+         */
+        const cuerpo = e as unknown as Pick<BloqueoCierre, 'colaboradores' | 'forzable' | 'motivo_requerido'>;
+        setConfirmarCerrar(false);
+        setMotivoForzado('');
+        setBajoMinimoMensual({
+          code: NominaErrorCodes.NOMINA_BAJO_MINIMO_MENSUAL,
+          message: e.message ?? 'Hay colaboradores bajo el salario mínimo del mes',
+          colaboradores: cuerpo.colaboradores,
+          forzable: cuerpo.forzable ?? true,
+          motivo_requerido: cuerpo.motivo_requerido ?? false,
         });
       } else if (e.code === NominaErrorCodes.VACACIONES_DESACTUALIZADAS_EN_NOMINA) {
         // PR-L15 — Alguna fila liquidó un tramo que ya no coincide con la
@@ -1964,13 +2035,20 @@ export default function NominaDetalle() {
           {/* §3.6 — Lo que el backend va a rechazar. Con la lista vacía el
               cierre manual pasa; con algo aquí, el 409 ya está anunciado.
               PR-V2: el de la vacación trabajada sí se puede forzar. */}
-          <BloqueosCierre bloqueos={bloqueosCierre} onInterrumpir={setVacacionAInterrumpir} />
+          <BloqueosCierre
+            bloqueos={bloqueosCierre}
+            onInterrumpir={setVacacionAInterrumpir}
+            rutaReliquidar={rutaReliquidar}
+          />
           {/* El motivo del forzado queda en la auditoría, así que se pide
               aquí y no después. */}
           {bloqueosDurosCierre.length === 0 && bloqueosForzablesCierre.length > 0 && (
             <div className="space-y-1.5">
               <Label htmlFor="motivo-forzar-cierre">
                 Motivo para cerrar de todas formas
+                {!motivoObligatorioCierre && (
+                  <span className="ml-1 font-normal text-muted-foreground">(opcional)</span>
+                )}
               </Label>
               <Textarea
                 id="motivo-forzar-cierre"
@@ -1981,14 +2059,19 @@ export default function NominaDetalle() {
                 placeholder="Por ejemplo: el 19 vino a recoger herramienta; las vacaciones sí terminaron el 22"
               />
               <p className="text-xs text-muted-foreground">
-                Después de cerrar, esa vacación ya no se podrá interrumpir.
+                {motivoObligatorioCierre
+                  ? 'Después de cerrar, esa vacación ya no se podrá interrumpir.'
+                  : 'Queda en la auditoría junto con quién cerró y cuándo.'}
               </p>
             </div>
           )}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={accionando}>Cancelar</AlertDialogCancel>
             <AlertDialogAction
-              onClick={() => cerrarNomina(bloqueosForzablesCierre.length > 0)}
+              onClick={() => cerrarNomina(
+                bloqueosForzablesCierre.length > 0,
+                motivoObligatorioCierre,
+              )}
               disabled={accionando || bloqueosDurosCierre.length > 0}
               className={alertaGajosPreCierre || bloqueosForzablesCierre.length > 0
                 ? 'bg-warning hover:bg-warning/90'
@@ -2024,6 +2107,7 @@ export default function NominaDetalle() {
             <BloqueosCierre
               bloqueos={[vacacionTrabajada]}
               onInterrumpir={setVacacionAInterrumpir}
+              rutaReliquidar={rutaReliquidar}
             />
           )}
           <div className="space-y-1.5">
@@ -2042,6 +2126,102 @@ export default function NominaDetalle() {
             <AlertDialogAction
               onClick={() => cerrarNomina(true)}
               disabled={accionando || motivoForzado.trim().length < 5}
+              className="bg-warning hover:bg-warning/90"
+            >
+              {accionando ? 'Cerrando...' : 'Cerrar de todas formas'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* 2026-12-01 — El cierre encontró gente en una planilla sin aprobar de
+          un día que ya tiene otra aprobada. Se arregla en Operaciones y se
+          vuelve a liquidar; forzar pide motivo. */}
+      <AlertDialog
+        open={planillasEnBorrador != null}
+        onOpenChange={(abierto) => { if (!abierto) setPlanillasEnBorrador(null); }}
+      >
+        <AlertDialogContent className="max-h-[85vh] overflow-y-auto">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Hay planillas del día sin aprobar</AlertDialogTitle>
+            <AlertDialogDescription>
+              Esos días ya tienen otra planilla aprobada, así que cuentan como laborables
+              y a quien solo aparece en la que sigue en borrador le quedó una falta que no
+              existe. Apruebe la planilla y vuelva a liquidar a esos colaboradores. Después
+              de cerrar ya no se puede corregir.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {planillasEnBorrador && (
+            <BloqueosCierre
+              bloqueos={[planillasEnBorrador]}
+              rutaReliquidar={rutaReliquidar}
+            />
+          )}
+          <div className="space-y-1.5">
+            <Label htmlFor="motivo-forzar-borrador">Motivo para cerrar de todas formas</Label>
+            <Textarea
+              id="motivo-forzar-borrador"
+              value={motivoForzado}
+              onChange={(e) => setMotivoForzado(e.target.value)}
+              maxLength={500}
+              rows={2}
+              placeholder="Por ejemplo: esa planilla es un duplicado mal digitado"
+            />
+          </div>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={accionando}>Volver</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => cerrarNomina(true, true)}
+              disabled={accionando || motivoForzado.trim().length < 5}
+              className="bg-warning hover:bg-warning/90"
+            >
+              {accionando ? 'Cerrando...' : 'Cerrar de todas formas'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* 2026-12-01 — El cierre del mes encontró gente bajo el mínimo. Se
+          resuelve reliquidando con el complemento encendido; cerrar así es
+          una decisión del usuario y queda auditada. El motivo es opcional. */}
+      <AlertDialog
+        open={bajoMinimoMensual != null}
+        onOpenChange={(abierto) => { if (!abierto) setBajoMinimoMensual(null); }}
+      >
+        <AlertDialogContent className="max-h-[85vh] overflow-y-auto">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Hay colaboradores bajo el salario mínimo del mes</AlertDialogTitle>
+            <AlertDialogDescription>
+              Esta nómina cierra el mes. Vuelva a liquidar esas filas con el complemento
+              de salario mínimo encendido, o cierre aceptando pagar por debajo del
+              mínimo. Después de cerrar, la nómina ya no se puede modificar.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {bajoMinimoMensual && (
+            <BloqueosCierre
+              bloqueos={[bajoMinimoMensual]}
+              rutaReliquidar={rutaReliquidar}
+            />
+          )}
+          <div className="space-y-1.5">
+            <Label htmlFor="motivo-forzar-minimo">
+              Motivo para cerrar de todas formas
+              <span className="ml-1 font-normal text-muted-foreground">(opcional)</span>
+            </Label>
+            <Textarea
+              id="motivo-forzar-minimo"
+              value={motivoForzado}
+              onChange={(e) => setMotivoForzado(e.target.value)}
+              maxLength={500}
+              rows={2}
+              placeholder="Por qué se cierra pagando por debajo del mínimo"
+            />
+          </div>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={accionando}>Volver</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => cerrarNomina(true, false)}
+              disabled={accionando}
               className="bg-warning hover:bg-warning/90"
             >
               {accionando ? 'Cerrando...' : 'Cerrar de todas formas'}

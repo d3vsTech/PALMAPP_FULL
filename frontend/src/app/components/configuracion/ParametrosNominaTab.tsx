@@ -19,6 +19,7 @@ import {
   ConfiguracionErrorCodes,
   type ConfiguracionNomina,
   type ConfiguracionNominaPayload,
+  type ComplementoSmlvModo,
   type TipoPagoNomina,
 } from '../../../api/configuracion';
 import { TabLoadingGate } from './TabLoadingGate';
@@ -40,6 +41,8 @@ const FORM_VACIO = {
   /** Jornal único por día: el interruptor y su fecha de vigencia. */
   jornalUnicoActivo: false,
   jornalUnicoDesde: '',
+  /** Cómo nace el interruptor del complemento de salario mínimo. */
+  complementoSmlvModo: 'POR_PERIODO' as ComplementoSmlvModo,
 };
 
 type FormState = typeof FORM_VACIO;
@@ -55,6 +58,7 @@ function apiToForm(data: ConfiguracionNomina): FormState {
     fechaFinMes: String(data.dia_fin_q2),
     jornalUnicoActivo: Boolean(data.jornal_unico_diario_desde),
     jornalUnicoDesde: data.jornal_unico_diario_desde ?? '',
+    complementoSmlvModo: data.complemento_smlv_modo ?? 'POR_PERIODO',
   };
 }
 
@@ -71,10 +75,17 @@ function apiToForm(data: ConfiguracionNomina): FormState {
 function formToPayload(
   f: FormState,
   cargado: string | null | undefined,
+  complementoCargado: ComplementoSmlvModo | undefined,
 ): ConfiguracionNominaPayload {
   const deseado = f.jornalUnicoActivo ? f.jornalUnicoDesde : null;
   const jornalUnico =
     deseado === (cargado ?? null) ? {} : { jornal_unico_diario_desde: deseado };
+  // Mismo criterio que el jornal único: con el backend sin desplegar el GET
+  // no trae el campo, y mandarlo igual pisaría un default que nadie tocó.
+  const complemento =
+    complementoCargado === undefined || f.complementoSmlvModo === complementoCargado
+      ? {}
+      : { complemento_smlv_modo: f.complementoSmlvModo };
   if (f.periodicidad === 'MENSUAL') {
     return {
       tipo_pago_nomina: f.periodicidad,
@@ -83,6 +94,7 @@ function formToPayload(
       dia_inicio_q2: Number(f.fechaInicioMes),
       dia_fin_q2: Number(f.fechaFinMes),
       ...jornalUnico,
+      ...complemento,
     };
   }
   return {
@@ -92,6 +104,7 @@ function formToPayload(
     dia_inicio_q2: Number(f.fechaInicioQuincena2),
     dia_fin_q2: Number(f.fechaFinQuincena2),
     ...jornalUnico,
+    ...complemento,
   };
 }
 
@@ -150,12 +163,15 @@ export function ParametrosNominaTab() {
    * backend todavía no expone el campo, y entonces no se manda en el PUT.
    */
   const [jornalUnicoCargado, setJornalUnicoCargado] = useState<string | null | undefined>(undefined);
+  /** Lo que el GET trajo en `complemento_smlv_modo`. `undefined` = sin desplegar. */
+  const [complementoCargado, setComplementoCargado] = useState<ComplementoSmlvModo | undefined>(undefined);
 
   useEffect(() => {
     cached('config:parametros-nomina', () => configuracionApi.configuracionNomina.obtener())
       .then((res) => {
         setParametros(apiToForm(res.data));
         setJornalUnicoCargado(res.data.jornal_unico_diario_desde);
+        setComplementoCargado(res.data.complemento_smlv_modo);
       })
       .catch((e: any) => {
         toast.error(e?.message ?? 'No se pudieron cargar los parámetros de nómina');
@@ -173,18 +189,27 @@ export function ParametrosNominaTab() {
     }
     try {
       const res = await configuracionApi.configuracionNomina.actualizar(
-        formToPayload(parametros, jornalUnicoCargado),
+        formToPayload(parametros, jornalUnicoCargado, complementoCargado),
       );
       // El PUT devuelve la configuración completa, pero si no hace eco del
       // campo nuevo, rehidratar a secas apagaría el interruptor justo después
       // del toast de éxito. Ahí se conserva lo que el usuario dejó puesto.
       const eco = res.data.jornal_unico_diario_desde;
-      setParametros((prev) =>
-        eco === undefined
-          ? { ...apiToForm(res.data), jornalUnicoActivo: prev.jornalUnicoActivo, jornalUnicoDesde: prev.jornalUnicoDesde }
-          : apiToForm(res.data),
-      );
+      const ecoComplemento = res.data.complemento_smlv_modo;
+      setParametros((prev) => {
+        const desdeApi = apiToForm(res.data);
+        return {
+          ...desdeApi,
+          ...(eco === undefined
+            ? { jornalUnicoActivo: prev.jornalUnicoActivo, jornalUnicoDesde: prev.jornalUnicoDesde }
+            : {}),
+          ...(ecoComplemento === undefined
+            ? { complementoSmlvModo: prev.complementoSmlvModo }
+            : {}),
+        };
+      });
       if (eco !== undefined) setJornalUnicoCargado(eco);
+      if (ecoComplemento !== undefined) setComplementoCargado(ecoComplemento);
       // Dos cachés guardan esta misma configuración. Sin invalidarlas, volver
       // al tab dentro del TTL o abrir Horas extras muestra el valor viejo.
       invalidate('config:parametros-nomina');
@@ -330,6 +355,46 @@ export function ParametrosNominaTab() {
               ya cerradas. Si la fecha cae dentro de una nómina abierta con colaboradores
               ya liquidados, esas liquidaciones conservan su total hasta que se vuelvan
               a liquidar.
+            </p>
+          </div>
+        </div>
+      </ConfigSection>
+
+      <ConfigSection
+        title="Complemento de salario mínimo"
+        description="A un colaborador de producción que no alcanza el salario mínimo proporcional a sus días, la nómina le paga la diferencia. Esto define cómo arranca el interruptor en cada liquidación."
+      >
+        <div className="space-y-4">
+          <div className="max-w-sm space-y-2">
+            <Label htmlFor="complemento-smlv-modo">Cuándo se aplica</Label>
+            <Select
+              value={parametros.complementoSmlvModo}
+              onValueChange={(valor: ComplementoSmlvModo) =>
+                setParametros((prev) => ({ ...prev, complementoSmlvModo: valor }))
+              }
+            >
+              <SelectTrigger id="complemento-smlv-modo">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="POR_PERIODO">Aplicar en cada nómina</SelectItem>
+                <SelectItem value="CIERRE_DE_MES">Aplicar solo al cierre de mes</SelectItem>
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">
+              {parametros.complementoSmlvModo === 'POR_PERIODO'
+                ? 'El interruptor nace encendido en toda nómina. Es el comportamiento de siempre.'
+                : 'Nace apagado en las quincenas intermedias y encendido en la nómina que termina el último día del mes, que ajusta el mes completo.'}
+            </p>
+          </div>
+
+          <div className="flex gap-2.5 rounded-lg bg-info-soft px-4 py-3 text-sm text-info">
+            <Info className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={2} />
+            <p>
+              Es solo el valor inicial: quien liquida puede cambiarlo colaborador por
+              colaborador en cualquier nómina. No modifica nóminas ya liquidadas. Aunque el
+              complemento no se pague, salud y pensión se siguen cotizando sobre el mínimo
+              proporcional.
             </p>
           </div>
         </div>

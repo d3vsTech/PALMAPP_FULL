@@ -406,6 +406,15 @@ export interface NominaEmpleado {
   total_cosecha: string;
   /** §9.2 — Garantía SMLV. String decimal en la respuesta de liquidar. */
   complemento_smlv?: string;
+  /**
+   * 2026-12-01 — La decisión con la que se liquidó la fila. `null` = nunca se
+   * decidió: fila PENDIENTE, salario fijo, operario o anterior al cambio.
+   */
+  aplica_complemento_smlv?: boolean | null;
+  /** Lo que el complemento habría pagado, se aplique o no. Auditoría. */
+  complemento_smlv_calculado?: string | null;
+  /** Con qué fórmula se midió el piso. `null` en filas anteriores. */
+  complemento_smlv_base?: 'PERIODO' | 'MES' | null;
   total_horas_extra: string;
   total_recargos: string;
   total_incapacidades: string;
@@ -889,6 +898,67 @@ export interface ColaboradorConVacacionTrabajada {
 }
 
 /**
+ * Una planilla de un día mixto, dentro del aviso
+ * `PLANILLAS_SIN_APROBAR_EN_EL_RANGO` o del 409
+ * `NOMINA_CON_PLANILLAS_EN_BORRADOR` (2026-12-01).
+ */
+export interface PlanillaDelDiaEnBorrador {
+  operacion_id: number;
+  /** `null` en una planilla histórica sin predio: mostrar "sin predio". */
+  predio?: { id: number; nombre: string } | null;
+  /** Jornales + cosechas de la planilla. `0` = borrador vacío. */
+  registros?: number;
+  fecha?: string;
+  enlaces?: { wizard?: string; aprobar?: string };
+}
+
+/** Un día del período con alguna planilla sin aprobar (2026-12-01). */
+export interface DiaConPlanillaSinAprobar {
+  fecha: string;
+  /**
+   * `MIXTO`: otra planilla del día ya está aprobada, así que el día SÍ es
+   * laborable y quien solo aparece en la sin aprobar figura como ausente.
+   * `SOLO_BORRADOR`: ninguna aprobada, el día no cuenta para nadie.
+   */
+  tipo: 'MIXTO' | 'SOLO_BORRADOR' | string;
+  aprobadas?: PlanillaDelDiaEnBorrador[];
+  en_borrador?: PlanillaDelDiaEnBorrador[];
+}
+
+/**
+ * Una fila de `colaboradores[]` del 409 `NOMINA_CON_PLANILLAS_EN_BORRADOR`
+ * (2026-12-01). Su fila se liquidó con una inasistencia que no existe.
+ */
+export interface ColaboradorEnPlanillaBorrador {
+  nomina_empleado_id: number;
+  empleado_id: number;
+  nombre_completo: string;
+  documento: string;
+  estado_fila?: string;
+  fechas?: string[];
+  planillas?: PlanillaDelDiaEnBorrador[];
+  enlaces?: { reliquidar?: string };
+}
+
+/**
+ * Una fila de `colaboradores[]` del 409 `NOMINA_BAJO_MINIMO_MENSUAL`
+ * (2026-12-01). El mes del colaborador quedó bajo el mínimo proporcional.
+ */
+export interface ColaboradorBajoMinimoMensual {
+  nomina_empleado_id: number;
+  empleado_id: number;
+  nombre_completo: string;
+  documento: string;
+  /** La decisión con la que se liquidó la fila de esta nómina. */
+  aplica_complemento_smlv?: boolean;
+  dias_mes: number;
+  devengado_mes: number;
+  piso_mes: number;
+  faltante: number;
+  enlaces?: { reliquidar?: string };
+}
+
+/**
  * Lo que impedirá el POST de liquidar, anticipado por el preview.
  *
  * No es una advertencia: con la lista no vacía, el backend responde 409 y no
@@ -922,10 +992,23 @@ export interface BloqueoCierre {
    */
   forzable?: boolean;
   /**
-   * La forma depende del `code`: novedades pendientes (PR-N8) o vacaciones
-   * con trabajo registrado (PR-V2).
+   * 2026-12-01 — `false` en `NOMINA_BAJO_MINIMO_MENSUAL`: ese bloqueo se
+   * fuerza sin escribir motivo. Ausente en `NOMINA_CON_VACACION_TRABAJADA`,
+   * que sí lo exige, así que **ausente se trata como obligatorio**.
    */
-  colaboradores?: Array<ColaboradorConNovedadesPendientes | ColaboradorConVacacionTrabajada>;
+  motivo_requerido?: boolean;
+  /**
+   * La forma depende del `code`: novedades pendientes (PR-N8), vacaciones
+   * con trabajo registrado (PR-V2) o bajo el mínimo del mes (2026-12-01).
+   */
+  colaboradores?: Array<
+    | ColaboradorConNovedadesPendientes
+    | ColaboradorConVacacionTrabajada
+    | ColaboradorBajoMinimoMensual
+    | ColaboradorEnPlanillaBorrador
+  >;
+  /** 2026-12-01 — `NOMINA_CON_PLANILLAS_EN_BORRADOR`: los días mixtos. */
+  fechas?: string[];
 }
 
 export interface PendientesPorAprobar {
@@ -953,6 +1036,80 @@ export interface PendientesPorAprobar {
   };
 }
 
+/**
+ * Una nómina anterior del mes, dentro de `garantia_smlv.mes.nominas[]`
+ * (2026-12-01). `complemento_omitido` es lo que esa nómina no pagó y esta
+ * tiene que cubrir.
+ */
+export interface GarantiaSmlvNominaDelMes {
+  nomina_id: number;
+  nomina_empleado_id: number;
+  fecha_inicio: string;
+  fecha_fin: string;
+  estado_fila?: string;
+  dias_trabajados?: number;
+  devengado?: number;
+  complemento_smlv?: number;
+  complemento_omitido?: number;
+}
+
+/** Lo que falta medido sobre un solo período o sobre el mes acumulado. */
+export interface GarantiaSmlvCorte {
+  dias: number;
+  devengado: number;
+  piso: number;
+  faltante: number;
+}
+
+/**
+ * El mes acumulado. Solo llega en la nómina que cierra el mes; con
+ * `completo: false` (una fila anterior del mes sigue PENDIENTE) los totales
+ * vienen en `null` y la base cae a `PERIODO`.
+ */
+export interface GarantiaSmlvMes extends Partial<GarantiaSmlvCorte> {
+  completo?: boolean;
+  nominas?: GarantiaSmlvNominaDelMes[];
+}
+
+/**
+ * Complemento de salario mínimo opcional (2026-12-01, API_NOMINA §5.1).
+ *
+ * El liquidador decide por fila si se paga el complemento (CST 145-146), y la
+ * nómina que cierra el mes mide el piso sobre el mes acumulado en vez de sobre
+ * la quincena. Solo PRODUCCION: en FIJO y operarios llega `null`.
+ */
+export interface GarantiaSmlv {
+  /** Posición del interruptor con la que se calculó este preview. */
+  aplica: boolean;
+  /** Lo que dicta la regla de la empresa. Si difiere de `aplica`, se cambió. */
+  aplica_por_defecto: boolean;
+  /** De dónde salió la decisión de este preview. */
+  origen_decision?: 'SOLICITUD' | 'GUARDADA' | 'POR_DEFECTO' | string;
+  modo?: 'POR_PERIODO' | 'CIERRE_DE_MES' | string;
+  /** `true` si la nómina termina el último día del mes. */
+  cierra_mes?: boolean;
+  /** `MES` solo con `cierra_mes` y el mes completo. */
+  base?: 'PERIODO' | 'MES' | string;
+  /** Lo que paga el complemento con el interruptor encendido. */
+  complemento_calculado: number;
+  /** `complemento_calculado` si `aplica`, si no 0. Es `complemento_smlv`. */
+  complemento_aplicado?: number;
+  periodo?: GarantiaSmlvCorte;
+  mes?: GarantiaSmlvMes | null;
+  /**
+   * Base de cotización. Con `cotiza_sobre_piso` el trabajador cotiza sobre el
+   * mínimo proporcional aunque se le pague menos, y hay que decirlo en
+   * pantalla o el descuento parece un error (§9.4).
+   */
+  ibc?: {
+    base: number;
+    devengado: number;
+    cotiza_sobre_piso?: boolean;
+    /** Complemento que una nómina anterior del mes ya cotizó sin pagarlo. */
+    ajuste_mes?: number;
+  };
+}
+
 export interface PreviewLiquidacion {
   dias_periodo: number;
   dias_trabajados: number;
@@ -963,8 +1120,17 @@ export interface PreviewLiquidacion {
    * §9.2 — Garantía legal CST Art. 145-146. Si la producción del período es
    * inferior a `SMLV × (dias_trabajados / 30)`, el motor eleva el devengado
    * hasta ese piso. Solo aplica a PRODUCCION (VARIABLE); en FIJO viene 0.
+   *
+   * 2026-12-01 — Es **lo que se paga**: 0 con el interruptor apagado. Lo que
+   * se habría pagado está en `garantia_smlv.complemento_calculado`. Ya está
+   * dentro de `salario_base` y de `total_devengado`.
    */
   complemento_smlv?: number;
+  /**
+   * 2026-12-01 — El interruptor del complemento, el acumulado del mes y la
+   * base de cotización. `null` en FIJO y operarios: no tienen complemento.
+   */
+  garantia_smlv?: GarantiaSmlv | null;
   total_horas_extra?: number;
   total_recargos?: number;
   total_incapacidades?: number;
@@ -1231,6 +1397,23 @@ export interface PreviewLiquidacion {
        * cifra menor, no pide ninguna decisión. Trae `fechas[]`.
        */
       | 'JORNALES_MISMO_DIA_UNIFICADOS'
+      /**
+       * 2026-12-01 — El interruptor del complemento está apagado y había
+       * complemento que pagar, en una nómina que no cierra el mes. Explica
+       * por qué salud y pensión no bajan con el bruto.
+       */
+      | 'COMPLEMENTO_SMLV_NO_APLICADO'
+      /**
+       * 2026-12-01 — La nómina cierra el mes y, con la decisión tomada, el
+       * mes queda bajo el mínimo proporcional. Es la que después detiene el
+       * cierre con 409 `NOMINA_BAJO_MINIMO_MENSUAL`.
+       */
+      | 'GARANTIA_MINIMO_MES_NO_CUMPLIDA'
+      /**
+       * 2026-12-01 — La nómina cierra el mes pero el colaborador tiene una
+       * fila sin liquidar en una nómina anterior: el mes no se pudo medir.
+       */
+      | 'GARANTIA_MINIMO_MES_INCOMPLETA'
       | string;
     mensaje?: string;
     /**
@@ -1262,8 +1445,31 @@ export interface PreviewLiquidacion {
     };
     /** Una entrada por vacación: un período puede cruzar dos. */
     vacaciones?: VacacionTrabajadaEnNomina[];
-    /** `true` ⇒ el cierre responderá 409 `NOMINA_CON_VACACION_TRABAJADA`. */
+    /**
+     * `true` ⇒ el cierre responderá 409. En
+     * `VACACIONES_CON_TRABAJO_REGISTRADO` por la vacación trabajada; en
+     * `PLANILLAS_SIN_APROBAR_EN_EL_RANGO` porque **este** colaborador está
+     * en una planilla sin aprobar de un día mixto (2026-12-01).
+     */
     bloquea_cierre?: boolean;
+    /**
+     * 2026-12-01 — Desglose de `PLANILLAS_SIN_APROBAR_EN_EL_RANGO`. Un día
+     * **mixto** es el caso grave: ya hay otra planilla aprobada ese día, así
+     * que el día cuenta como laborable y a quien solo aparece en la planilla
+     * sin aprobar le sale una falta que no existe.
+     */
+    dias_mixtos?: number;
+    dias_solo_borrador?: number;
+    fechas_mixtas?: string[];
+    /**
+     * Una entrada por fecha con las planillas aprobadas y las que no. Llega
+     * en `detalle`, que es `unknown` porque cada código manda otra forma:
+     * leerlo con `diasConPlanillaSinAprobar()` de `utils/planillasEnBorrador`.
+     */
+    /** Días mixtos de los 6 días previos: pueden costar el dominical. */
+    semana_previa?: DiaConPlanillaSinAprobar[];
+    /** Planillas sin aprobar de días mixtos donde está **este** colaborador. */
+    colaborador_en_borrador?: PlanillaDelDiaEnBorrador[];
   }>;
 
   /**
@@ -1540,6 +1746,13 @@ export interface LiquidarPayload {
   dias_trabajados?: number;
   bonificaciones?: BonificacionInput[];
   deducciones_voluntarias?: DeduccionVoluntariaInput[];
+  /**
+   * 2026-12-01 — Interruptor del complemento de salario mínimo. **Solo
+   * PRODUCCION**: en FIJO y operarios el backend responde 422, así que solo
+   * se manda cuando el preview trajo `garantia_smlv`. Ausente deja mandar lo
+   * guardado en la fila o la regla de la empresa.
+   */
+  aplicar_complemento_smlv?: boolean;
 }
 
 export interface DesprendibleData {
@@ -2588,9 +2801,12 @@ export const nominaApi = {
   cerrar: (
     id: number,
     /**
-     * PR-V2 — `forzar` salta los bloqueos forzables (hoy solo
-     * `NOMINA_CON_VACACION_TRABAJADA`). `motivo_forzado` es obligatorio con
-     * él (≤ 500) y queda en la auditoría.
+     * PR-V2 — `forzar` salta los bloqueos forzables. `motivo_forzado` (≤ 500)
+     * queda en la auditoría.
+     *
+     * 2026-12-01 — El motivo dejó de ser obligatorio siempre: lo exige
+     * `NOMINA_CON_VACACION_TRABAJADA` y no `NOMINA_BAJO_MINIMO_MENSUAL`. La
+     * respuesta del 409 lo dice en `motivo_requerido`; ausente = obligatorio.
      */
     payload?: { forzar?: boolean; motivo_forzado?: string },
   ) =>
@@ -2895,11 +3111,25 @@ export const nominaApi = {
   quitarEmpleado: (nominaEmpleadoId: number) =>
     apiClient.delete<{ message: string }>(`/v1/tenant/nomina-empleado/${nominaEmpleadoId}`, T),
 
-  preview: (nominaEmpleadoId: number, signal?: AbortSignal) =>
+  /**
+   * §5.1 — Cálculo propuesto, sin persistir.
+   *
+   * `aplicarComplementoSmlv` simula el interruptor del complemento de salario
+   * mínimo (2026-12-01): el backend devuelve todos los totales recalculados,
+   * así que el front no recalcula nada. Sin el parámetro manda lo que la fila
+   * guardó o la regla de la empresa.
+   */
+  preview: (
+    nominaEmpleadoId: number,
+    opciones?: { signal?: AbortSignal; aplicarComplementoSmlv?: boolean },
+  ) =>
     apiClient.get<{ data: PreviewLiquidacion }>(
-      `/v1/tenant/nomina-empleado/${nominaEmpleadoId}/preview`,
+      `/v1/tenant/nomina-empleado/${nominaEmpleadoId}/preview`
+      + toQuery(opciones?.aplicarComplementoSmlv === undefined
+        ? undefined
+        : { aplicar_complemento_smlv: opciones.aplicarComplementoSmlv ? 1 : 0 }),
       T,
-      signal,
+      opciones?.signal,
     ),
 
   resumenTrabajo: (nominaEmpleadoId: number) =>
@@ -3004,6 +3234,22 @@ export const NominaErrorCodes = {
    * corregir la planilla; es **forzable** con motivo.
    */
   NOMINA_CON_VACACION_TRABAJADA: 'NOMINA_CON_VACACION_TRABAJADA',
+  /**
+   * 2026-12-01 — Al cerrar la nómina que cierra el mes: algún colaborador de
+   * producción queda bajo el mínimo proporcional del mes. Trae
+   * `colaboradores[]`, `forzable: true` y `motivo_requerido: false`. Salida
+   * normal: volver a liquidar la fila con el complemento encendido.
+   */
+  NOMINA_BAJO_MINIMO_MENSUAL: 'NOMINA_BAJO_MINIMO_MENSUAL',
+  /**
+   * 2026-12-01 — Al cerrar: algún colaborador de la nómina está registrado
+   * en una planilla **sin aprobar** de un día que ya tiene otra planilla
+   * aprobada. Su fila se liquidó con una falta que no existe. Trae
+   * `colaboradores[]`, `fechas[]`, `forzable: true` y
+   * `motivo_requerido: true`. Salida normal: aprobar la planilla y volver a
+   * liquidar a esa gente.
+   */
+  NOMINA_CON_PLANILLAS_EN_BORRADOR: 'NOMINA_CON_PLANILLAS_EN_BORRADOR',
   /** `forzar: true` sin `motivo_forzado` al cerrar. */
   MOTIVO_FORZADO_REQUERIDO: 'MOTIVO_FORZADO_REQUERIDO',
   /**

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { sortByFirstName } from '../../utils/personas';
+import { avisarOtraPlanillaEnBorrador } from '../../utils/avisosAprobarPlanilla';
 import { mostrarAdvertenciasBulk, mensajeSinContratoVigente } from '../../utils/advertenciasOperaciones';
 import { Button } from '../../components/ui/button';
 import { cn } from '../../components/lib/utils';
@@ -2058,6 +2059,13 @@ export default function NuevaPlanillaWizard({ modoLectura = false }: NuevaPlanil
         toast.success('Planilla aprobada');
       }
       setEstadoPlanilla('APROBADA');
+
+      // §7.2 (2026-12-01) — Otro aviso del mismo arreglo: el día queda con
+      // otra planilla sin aprobar y la nómina le cobrará la falta a su gente.
+      avisarOtraPlanillaEnBorrador(
+        res.advertencias,
+        (operacionId) => navigate(`/operaciones/planilla/${operacionId}`),
+      );
 
       // §7.2 — La planilla queda APROBADA aunque haya faltantes. Si el backend
       // los reporta en `advertencias[]`, abrimos el diálogo de registro masivo.

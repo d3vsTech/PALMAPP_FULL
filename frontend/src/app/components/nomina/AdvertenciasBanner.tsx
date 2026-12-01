@@ -5,8 +5,10 @@ import {
   tituloAdvertencia,
   type SeveridadAdvertencia,
 } from '../../utils/advertenciasNomina';
-import type { VacacionTrabajadaEnNomina } from '../../../api/nomina';
+import { Link } from 'react-router';
+import type { PlanillaDelDiaEnBorrador, VacacionTrabajadaEnNomina } from '../../../api/nomina';
 import { formatFecha } from '../../utils/fecha';
+import { nombrePredio, planillasPorAprobar, rutaPlanilla } from '../../utils/planillasEnBorrador';
 
 /**
  * Advertencias no bloqueantes de nómina (§5.1 y §6.1). Se usa en:
@@ -43,6 +45,16 @@ export interface AdvertenciaItem {
   vacaciones?: VacacionTrabajadaEnNomina[];
   fecha_reintegro_sugerida?: string | null;
   interrumpible?: boolean;
+  /**
+   * 2026-12-01 — `PLANILLAS_SIN_APROBAR_EN_EL_RANGO`: las planillas sin
+   * aprobar de días mixtos. `detalle` trae un día por entrada y
+   * `colaborador_en_borrador` las de este colaborador.
+   */
+  detalle?: unknown;
+  colaborador_en_borrador?: PlanillaDelDiaEnBorrador[];
+  dias_mixtos?: number;
+  /** `true` ⇒ este colaborador impedirá cerrar la nómina. */
+  bloquea_cierre?: boolean;
 }
 
 const codigoDe = (a: AdvertenciaItem) => a.codigo ?? a.code ?? '';
@@ -127,6 +139,35 @@ function AccionesVacacion({
   );
 }
 
+/**
+ * Las planillas que hay que aprobar para que la falta desaparezca. Aprobar es
+ * una acción de Operaciones con su propio permiso, así que acá solo se
+ * enlaza a la planilla.
+ */
+function AccionesPlanillas({ item }: { item: AdvertenciaItem }) {
+  const planillas = planillasPorAprobar(item.detalle, item.colaborador_en_borrador);
+  if (planillas.length === 0) return null;
+
+  return (
+    <div className="mt-1.5 flex flex-wrap gap-2">
+      {planillas.map((planilla) => (
+        <Link
+          key={planilla.operacion_id}
+          to={rutaPlanilla(planilla.operacion_id)}
+          className="inline-flex h-7 items-center rounded-md border border-border px-2.5 text-xs font-medium hover:bg-muted"
+          title={planilla.registros != null
+            ? `${planilla.registros} registro(s) sin aprobar`
+            : undefined}
+        >
+          Abrir planilla
+          {planilla.fecha ? ` del ${formatFecha(planilla.fecha)}` : ''}
+          {' · '}{nombrePredio(planilla)}
+        </Link>
+      ))}
+    </div>
+  );
+}
+
 function Bloque({
   items,
   severidad,
@@ -161,6 +202,7 @@ function Bloque({
               {onInterrumpirVacacion && (a.vacaciones?.length ?? 0) > 0 && (
                 <AccionesVacacion item={a} onInterrumpir={onInterrumpirVacacion} />
               )}
+              <AccionesPlanillas item={a} />
             </div>
           </div>
         );
@@ -175,13 +217,28 @@ function Bloque({
  */
 export function NotaAntesDeConfirmar({ items }: { items?: AdvertenciaItem[] }) {
   const criticas = (items ?? []).filter((a) => severidadAdvertencia(codigoDe(a)) === 'critica');
-  if (criticas.length === 0) return null;
+  // 2026-12-01 — Con esto el liquidador sabe antes de pulsar que la nómina no
+  // va a cerrar: la fila se guarda, pero el cierre se detiene hasta aprobar la
+  // planilla y volver a liquidarla.
+  const frenaCierre = (items ?? []).some((a) => a.bloquea_cierre);
+  if (criticas.length === 0 && !frenaCierre) return null;
 
   return (
-    <p className="flex items-start gap-2 text-sm text-muted-foreground sm:justify-end">
-      <Info className="mt-0.5 h-4 w-4 shrink-0 text-destructive" strokeWidth={2} />
-      Revise {criticas.length === 1 ? 'la advertencia' : `las ${criticas.length} advertencias`} de
-      arriba antes de confirmar.
-    </p>
+    <div className="space-y-1 text-sm text-muted-foreground sm:text-right">
+      {criticas.length > 0 && (
+        <p className="flex items-start gap-2 sm:justify-end">
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-destructive" strokeWidth={2} />
+          Revise {criticas.length === 1 ? 'la advertencia' : `las ${criticas.length} advertencias`} de
+          arriba antes de confirmar.
+        </p>
+      )}
+      {frenaCierre && (
+        <p className="flex items-start gap-2 sm:justify-end">
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-destructive" strokeWidth={2} />
+          La nómina no se va a poder cerrar hasta resolverlo y volver a liquidar
+          a este colaborador.
+        </p>
+      )}
+    </div>
   );
 }

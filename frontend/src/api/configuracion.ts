@@ -345,6 +345,19 @@ export interface ModalidadContratoPayload {
 
 export type TipoPagoNomina = 'QUINCENAL' | 'MENSUAL';
 
+/**
+ * Cómo arranca el interruptor "Aplicar complemento de salario mínimo" en la
+ * liquidación de cada colaborador de producción (2026-12-01,
+ * API_PARAMETRICAS §8).
+ *
+ * `POR_PERIODO` (default): encendido en toda nómina, que es el comportamiento
+ * de siempre. `CIERRE_DE_MES`: apagado en las nóminas intermedias y encendido
+ * en la que termina el último día del mes, que ajusta el mes completo.
+ *
+ * Es solo el valor inicial: el liquidador lo cambia fila por fila.
+ */
+export type ComplementoSmlvModo = 'POR_PERIODO' | 'CIERRE_DE_MES';
+
 export interface ConfiguracionNomina {
   tipo_pago_nomina: TipoPagoNomina;
   salario_minimo_vigente: number | string;
@@ -372,6 +385,11 @@ export interface ConfiguracionNomina {
    * tipo desde sessionStorage y una copia vieja no lo trae.
    */
   jornal_unico_diario_desde?: string | null;
+  /**
+   * 2026-12-01 — Valor inicial del interruptor del complemento de salario
+   * mínimo. Opcional: un backend sin desplegar no lo trae.
+   */
+  complemento_smlv_modo?: ComplementoSmlvModo;
   moneda: string;
   zona_horaria: string;
   pais: string;
@@ -404,6 +422,8 @@ export interface ConfiguracionNominaPayload {
    * como "no cambies nada", dejando la regla encendida para siempre.
    */
   jornal_unico_diario_desde?: string | null;
+  /** 2026-12-01 — 422 con cualquier valor fuera del tipo. */
+  complemento_smlv_modo?: ComplementoSmlvModo;
 }
 
 // ═════════════════════════════════════════════════════════════════════════════

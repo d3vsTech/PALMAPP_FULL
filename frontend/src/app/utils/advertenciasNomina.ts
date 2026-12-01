@@ -52,6 +52,17 @@ const CATALOGO: Record<string, DefinicionAdvertencia> = {
     titulo: 'Trabajó en días cubiertos por una licencia o incapacidad',
     severidad: 'critica',
   },
+  // 2026-12-01 — Es el aviso que después detiene el cierre de la nómina: el
+  // mes quedó bajo el mínimo y hay que encender el complemento o cerrar
+  // aceptando pagar por debajo.
+  GARANTIA_MINIMO_MES_NO_CUMPLIDA: {
+    titulo: 'El mes queda bajo el salario mínimo',
+    severidad: 'critica',
+  },
+  GARANTIA_MINIMO_MES_INCOMPLETA: {
+    titulo: 'El mínimo del mes no se pudo verificar',
+    severidad: 'critica',
+  },
 
   // Informativas: explican una cifra, no piden una decisión ahora.
   DESCANSO_DOMINICAL_PERDIDO: {
@@ -72,6 +83,12 @@ const CATALOGO: Record<string, DefinicionAdvertencia> = {
   },
   JORNALES_MISMO_DIA_UNIFICADOS: {
     titulo: 'Varias labores de jornal el mismo día: se paga la de mayor valor',
+    severidad: 'informativa',
+  },
+  // El complemento apagado es una decisión, no un problema: explica por qué
+  // salud y pensión no bajan junto con el bruto.
+  COMPLEMENTO_SMLV_NO_APLICADO: {
+    titulo: 'No se aplica el complemento de salario mínimo',
     severidad: 'informativa',
   },
   COSECHA_GAJOS_SIN_DESPACHAR: {

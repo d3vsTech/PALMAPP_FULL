@@ -1025,17 +1025,37 @@ export const operacionesApi = {
       message: string;
       data: Planilla;
       aprobaciones_cascada?: { horas_extra: number; ausencias: number };
+      /**
+       * §7.2 — **Buscar por `code`, nunca por posición**: desde el
+       * 2026-12-01 puede traer más de una entrada.
+       */
       advertencias?: Array<{
         code:
           | 'PLANILLA_CON_PERSONAL_SIN_REGISTRAR'
+          /**
+           * 2026-12-01 — El mismo día queda otra planilla sin aprobar.
+           * Aprobar esta vuelve el día laborable para toda la empresa, así
+           * que quien solo aparece en la otra figurará como ausente en la
+           * nómina hasta que se apruebe.
+           */
+          | 'OTRA_PLANILLA_DEL_DIA_EN_BORRADOR'
           | string;
-        message: string;
+        message?: string;
+        mensaje?: string;
         detalle?: {
           colaboradores_faltantes?: Array<{
             id: number;
             nombre_completo: string;
             documento?: string;
             modalidad_pago?: string;
+          }>;
+          /** `OTRA_PLANILLA_DEL_DIA_EN_BORRADOR`: la fecha del día mixto. */
+          fecha?: string;
+          planillas?: Array<{
+            operacion_id: number;
+            predio?: { id: number; nombre: string } | null;
+            registros?: number;
+            enlaces?: { wizard?: string; aprobar?: string };
           }>;
         };
       }>;

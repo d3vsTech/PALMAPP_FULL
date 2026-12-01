@@ -42,6 +42,7 @@ import {
   type ParamsIndicadores, type Quincena,
 } from '../../../api/operaciones';
 import { prediosApi } from '../../../api/plantacion';
+import { avisarOtraPlanillaEnBorrador } from '../../utils/avisosAprobarPlanilla';
 import { num } from '../../lib/formato';
 import { formatFecha } from '../../utils/fecha';
 
@@ -216,6 +217,12 @@ export default function Operaciones() {
       } else {
         toast.success('Planilla aprobada');
       }
+      // §7.2 (2026-12-01) — Si el mismo día queda otra planilla sin aprobar,
+      // desde ahora la nómina le cobra la falta a quien solo aparece en ella.
+      avisarOtraPlanillaEnBorrador(
+        res.advertencias,
+        (operacionId) => navigate(`/operaciones/planilla/${operacionId}`),
+      );
       cargarLista();
       cargarIndicadores();
     } catch (err: any) {

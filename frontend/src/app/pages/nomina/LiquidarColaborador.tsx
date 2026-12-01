@@ -29,6 +29,10 @@ import { FaltasInjustificadas } from '../../components/nomina/FaltasInjustificad
 import { avisarCierreAutomatico } from '../../utils/cierreAutomaticoNomina';
 import { DiasVacaciones } from '../../components/nomina/DiasVacaciones';
 import { BloqueosLiquidacion } from '../../components/nomina/BloqueosLiquidacion';
+import {
+  InterruptorComplementoSmlv,
+  NotaCotizacionSmlv,
+} from '../../components/nomina/ComplementoSmlv';
 import { InterrumpirVacacionDialog } from '../../components/vacaciones/InterrumpirVacacionDialog';
 import {
   agruparPrestamos,
@@ -56,6 +60,29 @@ import { ConceptosEditables, Eyebrow, FilaMonto, thead, th } from '../../compone
 interface BonificacionLocal {
   nombre: string;
   valor: number;
+}
+
+/**
+ * Deja el neto propuesto en `sessionStorage` para que el listado del detalle
+ * de nómina pinte la misma cifra que ve el liquidador. El TTL lo maneja el
+ * listado; si `sessionStorage` está deshabilitado, no pasa nada.
+ */
+function guardarNetoEnSesion(nominaEmpleadoId: number, preview: PreviewLiquidacion): void {
+  try {
+    sessionStorage.setItem(
+      `nomina_preview_neto_${nominaEmpleadoId}`,
+      JSON.stringify({
+        total: Number(
+          preview.total_neto_propuesto_con_prestamos
+            ?? preview.total_neto_propuesto
+            ?? 0,
+        ),
+        at: Date.now(),
+      }),
+    );
+  } catch {
+    // sessionStorage puede estar deshabilitado.
+  }
 }
 
 interface DeduccionLocal {
@@ -200,6 +227,12 @@ export default function LiquidarColaborador() {
   const [vacacionAInterrumpir, setVacacionAInterrumpir] = useState<VacacionTrabajadaEnNomina | null>(null);
   /** Período de la nómina para el encabezado. Si no carga, se omite. */
   const [periodo, setPeriodo] = useState<string | null>(null);
+  /**
+   * 2026-12-01 — `true` mientras llega el preview recalculado tras mover el
+   * interruptor del complemento de salario mínimo. El backend recalcula todos
+   * los totales, así que acá no se toca ninguna cifra.
+   */
+  const [simulandoComplemento, setSimulandoComplemento] = useState(false);
 
   useEffect(() => {
     const id = Number(nominaId);
@@ -218,23 +251,10 @@ export default function LiquidarColaborador() {
       .preview(nominaEmpleadoId)
       .then(async (prev) => {
         setPreview(prev.data);
-        // Persistimos el NETO propuesto recalculado en sessionStorage — es
-        // lo que efectivamente cobra el colaborador (bruto + subsidio − ded.).
-        // El listado del detalle de nómina lo lee para pintar el mismo valor
-        // que ve el liquidador acá. TTL de 10 min lo maneja el listado.
-        try {
-          sessionStorage.setItem(
-            `nomina_preview_neto_${nominaEmpleadoId}`,
-            JSON.stringify({
-              total: Number(
-                prev.data.total_neto_propuesto_con_prestamos
-                  ?? prev.data.total_neto_propuesto
-                  ?? 0,
-              ),
-              at: Date.now(),
-            }),
-          );
-        } catch { /* sessionStorage puede estar deshabilitado */ }
+        // El neto propuesto es lo que efectivamente cobra el colaborador:
+        // bruto + subsidio menos deducciones. El listado del detalle lo lee
+        // para pintar el mismo valor que ve el liquidador.
+        guardarNetoEnSesion(nominaEmpleadoId, prev.data);
 
         // Los detalles de horas extras y ausencias (con motivo, tipo, etc.)
         // ahora vienen directamente en el preview (§5.1 nuevos campos
@@ -560,6 +580,33 @@ export default function LiquidarColaborador() {
   };
 
   /**
+   * 2026-12-01 — Mueve el interruptor del complemento de salario mínimo.
+   *
+   * Vuelve a pedir el preview con la decisión simulada: el bruto, el IBC, las
+   * deducciones y el neto vienen recalculados por el backend. Si la petición
+   * falla, el interruptor se queda como estaba y no se liquida con una cifra
+   * que nadie calculó.
+   */
+  const cambiarComplementoSmlv = async (aplica: boolean) => {
+    if (!nominaEmpleadoId) return;
+    setSimulandoComplemento(true);
+    try {
+      const prev = await nominaApi.preview(nominaEmpleadoId, {
+        aplicarComplementoSmlv: aplica,
+      });
+      setPreview(prev.data);
+      // El neto acaba de cambiar: sin esto el listado seguiría mostrando el
+      // de antes de apagar el complemento.
+      guardarNetoEnSesion(nominaEmpleadoId, prev.data);
+    } catch (err) {
+      const e = err as ApiError;
+      toast.error(e.message ?? 'No se pudo recalcular el complemento de salario mínimo');
+    } finally {
+      setSimulandoComplemento(false);
+    }
+  };
+
+  /**
    * Recarga el preview y vuelve a sembrar las filas de préstamo con los
    * valores vigentes. Es la salida del 422 por valor o cuota desactualizada:
    * las filas manuales se conservan, porque lo que cambió fue el préstamo.
@@ -602,6 +649,15 @@ export default function LiquidarColaborador() {
     const bonificacionesEfectivas = esOperario
       ? []
       : bonificaciones.filter((b) => b.nombre.trim() && b.valor > 0);
+    /*
+     * 2026-12-01 — La decisión del complemento solo viaja cuando el preview
+     * trajo el bloque: en FIJO y operarios el campo responde 422. Se manda
+     * siempre que esté visible, para que el backend guarde lo que el usuario
+     * está viendo y no la regla de la empresa.
+     */
+    const complemento = preview.garantia_smlv
+      ? { aplicar_complemento_smlv: preview.garantia_smlv.aplica }
+      : {};
     if (!esOperario) {
       // Solo validamos ítems del usuario (sin `prestamo_cuota_id`): valor > 0
       // sin concepto, o concepto sin valor. Las cuotas de préstamo se
@@ -644,6 +700,7 @@ export default function LiquidarColaborador() {
               nombre: b.nombre,
               valor: Number(b.valor),
             })),
+            ...complemento,
             deducciones_voluntarias: deduccionesEfectivas.map((d) => ({
               concepto_id: Number(d.concepto_id),
               valor: Number(d.valor),
@@ -1370,6 +1427,27 @@ export default function LiquidarColaborador() {
                   </span>
                 </div>
               )}
+              {/* 2026-12-01 — El complemento de salario mínimo cierra el
+                  desglose: jornales + cosecha + descansos + complemento es el
+                  sueldo base. Apagado se muestra atenuado, porque la pregunta
+                  del liquidador es cuánto se está dejando de pagar. */}
+              {(preview.complemento_smlv ?? 0) > 0 && (
+                <div className="flex items-baseline justify-between gap-4 text-sm">
+                  <span className="text-muted-foreground">Complemento salario mínimo</span>
+                  <span className="font-medium tabular-nums text-foreground">
+                    ${(preview.complemento_smlv ?? 0).toLocaleString('es-CO')}
+                  </span>
+                </div>
+              )}
+              {(preview.complemento_smlv ?? 0) === 0
+                && (preview.garantia_smlv?.complemento_calculado ?? 0) > 0 && (
+                <div className="flex items-baseline justify-between gap-4 text-sm text-muted-foreground/70">
+                  <span>Complemento salario mínimo · no aplicado</span>
+                  <span className="tabular-nums">
+                    ${(preview.garantia_smlv?.complemento_calculado ?? 0).toLocaleString('es-CO')}
+                  </span>
+                </div>
+              )}
               {/* Una línea por tipo de ausencia remunerada. `total_incapacidades`
                   mete en el mismo saco la incapacidad de la EPS y el permiso
                   remunerado, y escribir "INCAPACIDADES" sobre un permiso es
@@ -1479,6 +1557,15 @@ export default function LiquidarColaborador() {
               )}
             </div>
 
+          {/* 2026-12-01 — La decisión del complemento va pegada al devengado
+              que cambia. El backend recalcula todo el preview al moverla. */}
+          <InterruptorComplementoSmlv
+            garantia={preview.garantia_smlv}
+            onCambiar={(aplica) => { void cambiarComplementoSmlv(aplica); }}
+            simulando={simulandoComplemento}
+            deshabilitado={enviando}
+          />
+
           {/* §5.1 — Ausencias del período, día por día. La línea
               "INCAPACIDADES" del devengado dice cuánto, pero no qué día ni
               por qué; sin esta tabla esa cifra no se puede verificar. */}
@@ -1538,6 +1625,9 @@ export default function LiquidarColaborador() {
                       value={`$${c.valor.toLocaleString('es-CO')}`}
                     />
                   ))}
+                  {/* §9.4 — Sin el complemento el bruto baja y el descuento
+                      no: se cotiza igual sobre el mínimo proporcional. */}
+                  <NotaCotizacionSmlv garantia={preview.garantia_smlv} />
                 </div>
                 {/* Un bloque por préstamo: arriba el saldo completo y
                     abajo las cuotas que se descuentan en este período, las
