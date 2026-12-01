@@ -178,8 +178,14 @@ export default function ImportarOperacionesPage() {
           </Regla>
           <Regla n={5}>
             <strong className="text-foreground">lluvia</strong> y{' '}
-            <strong className="text-foreground">lluvia_mm</strong> son del día, no de la fila:
-            basta ponerlas en una sola fila de esa fecha. Si unas dicen SI y otras NO, gana SI.
+            <strong className="text-foreground">lluvia_mm</strong> son del día en ese predio, no de
+            la fila: basta ponerlas en una sola fila de esa fecha. Si unas dicen SI y otras NO,
+            gana SI.
+          </Regla>
+          <Regla n={6}>
+            <strong className="text-foreground">predio</strong> solo hace falta en filas sin lote
+            ni sublote, cuando la finca tiene varios predios. Con lote o sublote se deduce, y si lo
+            escribes distinto la fila queda en error.
           </Regla>
         </div>
       </PasoCard>

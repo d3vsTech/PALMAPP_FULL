@@ -204,11 +204,29 @@ export interface LiquidableCosecha {
 
 // ─── Filas ───────────────────────────────────────────────────────────────────
 
+/**
+ * El predio al que va la fila (PR-P3, 2026-12-01).
+ *
+ * `resuelto_por` dice de dónde salió: del `LOTE` (o de su sublote), de la
+ * `COLUMNA` nueva `predio`, o porque la finca tiene un predio `UNICO`.
+ */
+export interface PredioResuelto {
+  id: number;
+  nombre: string;
+  estado: boolean;
+  resuelto_por: 'LOTE' | 'COLUMNA' | 'UNICO' | null;
+}
+
 interface FilaBase {
   /** Número de fila real del archivo, no el índice del array. */
   fila: number;
   estado: EstadoFilaOperacion;
   fecha: string | null;
+  /**
+   * PR-P3 — Predio de la planilla que va a recibir la fila. `null` cuando la
+   * fila tiene error y no se llegó a resolver.
+   */
+  predio?: PredioResuelto | null;
   /** Lo que esa fila dijo de la lluvia; la planilla resuelve entre todas. */
   lluvia?: { hubo: boolean | null; mm: string | null };
   tercero: TerceroResuelto | null;
@@ -281,6 +299,14 @@ export interface FaltantesPlanilla {
 
 export interface PlanillaDelCargue {
   fecha: string;
+  /**
+   * PR-P3 (2026-12-01) — `planillas[]` puede traer **dos entradas con la misma
+   * `fecha`**, una por predio: la llave es `fecha` + `predio_id`, no la fecha
+   * sola. `null` = planilla histórica sin predio, que recibe las filas de ese
+   * día como antes.
+   */
+  predio_id?: number | null;
+  predio?: { id: number; nombre: string } | null;
   /** `null` mientras la planilla no exista: la crea `importar`. */
   operacion_id: number | null;
   estado: 'BORRADOR' | 'APROBADA' | null;
@@ -520,6 +546,11 @@ export const ERROR_FILA_OPERACION_LABEL: Record<string, string> = {
   TEXTO_INVALIDO: 'El texto se pasa del máximo',
   FILA_DUPLICADA_EN_ARCHIVO: 'Esta fila está repetida en el archivo',
   REFERENCIA_DUPLICADA: 'Esa referencia ya está usada',
+  // PR-P3 (2026-12-01): cada planilla es de un predio.
+  PREDIO_REQUERIDO: 'Falta el predio: la fila no tiene lote ni sublote',
+  PREDIO_NO_COINCIDE: 'El predio escrito no es el del lote',
+  PREDIO_NO_ENCONTRADO: 'Ese predio no existe en la finca',
+  PREDIO_AMBIGUO: 'Hay varios predios con ese nombre',
 };
 
 /** Advertencias de fila. Cargan bien y quedan guardadas. */
@@ -561,4 +592,5 @@ export const ADVERTENCIA_OPERACION_LABEL: Record<string, string> = {
   SIN_NOMINA_EN_RANGO: 'Ninguna nómina cubre estas fechas',
   PLANILLAS_NUEVAS: 'Se crearán planillas nuevas',
   PLANILLA_CON_PERSONAL_SIN_REGISTRAR: 'Quedó gente sin registrar en la planilla',
+  PREDIO_INACTIVO: 'El predio está inactivo',
 };

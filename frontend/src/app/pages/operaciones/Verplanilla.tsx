@@ -379,7 +379,14 @@ export default function Verplanilla() {
 
       <PageHeader
         backTo="/operaciones"
-        eyebrow={<span className="capitalize">{fechaLarga}</span>}
+        eyebrow={
+          <span className="capitalize">
+            {fechaLarga}
+            {/* 2026-12-01: la fecha ya no identifica la planilla; el predio sí.
+                Una histórica sin predio sigue mostrando solo la fecha. */}
+            {planilla.predio?.nombre ? ` · ${planilla.predio.nombre}` : ''}
+          </span>
+        }
         title={
           <span className="flex flex-wrap items-center gap-2">
             Planilla del día

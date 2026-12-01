@@ -274,8 +274,14 @@ export default function NuevaPlanillaWizard({ modoLectura = false }: NuevaPlanil
   const [novedadesVigentes, setNovedadesVigentes] = useState<NovedadVigente[]>([]);
   /** Descarta respuestas de fechas que el usuario ya cambió. */
   const vacacionesReqRef = useRef(0);
-  const [lotesData, setLotesData] = useState<Array<{id: string; nombre: string}>>([]);
-  const [sublotes, setSublotes] = useState<Array<{id: string; nombre: string; loteId: string; cantidadPalmas: number}>>([]);
+  /**
+   * 2026-12-01 — Los lotes y sublotes llegan de todo el tenant y el front los
+   * filtra por el predio de la planilla, así que cada uno carga su predio.
+   */
+  const [lotesData, setLotesData] = useState<Array<{id: string; nombre: string; predioId: string; predioNombre: string}>>([]);
+  const [sublotes, setSublotes] = useState<Array<{id: string; nombre: string; loteId: string; cantidadPalmas: number; predioId: string}>>([]);
+  /** Predios activos del tenant (`parametricas.predios`). */
+  const [predios, setPredios] = useState<Array<{ id: string; nombre: string }>>([]);
 
   // Mapas auxiliares para resolver nombres → IDs al guardar
   const [insumosMap, setInsumosMap] = useState<Map<string, number>>(new Map());
@@ -425,13 +431,26 @@ export default function NuevaPlanillaWizard({ modoLectura = false }: NuevaPlanil
         // Orden alfabetico por primer nombre para toda la lista mezclada.
         setColaboradores(sortByFirstName([...empleadosLista, ...operariosLista]));
 
-        setLotesData((parametricas.lotes ?? []).map((l: any) => ({ id: String(l.id), nombre: l.nombre })));
+        setLotesData((parametricas.lotes ?? []).map((l: any) => ({
+          id: String(l.id),
+          nombre: l.nombre,
+          predioId: l.predio_id != null ? String(l.predio_id) : '',
+          predioNombre: String(l.predio?.nombre ?? ''),
+        })));
 
         setSublotes((parametricas.sublotes ?? []).map((s: any) => ({
           id: String(s.id),
           nombre: s.nombre,
           loteId: String(s.lote_id),
           cantidadPalmas: Number(s.cantidad_palmas ?? (s as any).palmas ?? 0),
+          predioId: s.predio_id != null ? String(s.predio_id) : '',
+        })));
+
+        // Un bundle cacheado antes del deploy no trae `predios`: el selector
+        // queda vacío y el Paso 1 avisa en vez de dejar crear sin predio.
+        setPredios((parametricas.predios ?? []).map((pr: any) => ({
+          id: String(pr.id),
+          nombre: String(pr.nombre ?? ''),
         })));
 
         const insumos = (parametricas.insumos ?? []).map((i: any) => ({ nombre: i.nombre as string, id: i.id as number }));
@@ -464,6 +483,44 @@ export default function NuevaPlanillaWizard({ modoLectura = false }: NuevaPlanil
 
   // Información General
   const [fecha, setFecha] = useState(() => new Date().toISOString().split('T')[0]);
+  /**
+   * Predio de la planilla (§2.1, 2026-12-01). Obligatorio para crear: el
+   * backend no asume ninguno ni cuando el tenant tiene uno solo. Vacío
+   * también en una planilla histórica sin predio, que acepta lotes de
+   * cualquier predio y no se puede dejar sin él al editarla.
+   */
+  const [predioId, setPredioId] = useState('');
+
+  /**
+   * Lotes y sublotes del predio elegido. En una histórica sin predio se
+   * muestran todos, agrupados por predio: dos fincas pueden tener cada una
+   * su "Lote 1". Un catálogo cacheado antes del deploy viene sin `predio_id`
+   * y no se filtra: vale más ofrecerlo que esconderlo.
+   */
+  const lotesDelPredio = useMemo(() => {
+    if (predioId) return lotesData.filter((l) => !l.predioId || l.predioId === predioId);
+    // Histórica sin predio con varias fincas: el nombre del lote solo no
+    // alcanza, porque cada finca puede tener su "Lote 1".
+    if (predios.length < 2) return lotesData;
+    return lotesData.map((l) => (
+      l.predioNombre ? { ...l, nombre: `${l.predioNombre} › ${l.nombre}` } : l
+    ));
+  }, [lotesData, predioId, predios.length]);
+  const sublotesDelPredio = useMemo(
+    () => (predioId ? sublotes.filter((s) => !s.predioId || s.predioId === predioId) : sublotes),
+    [sublotes, predioId],
+  );
+
+  /**
+   * Con un solo predio, el usuario no debería tener que escogerlo: el front lo
+   * preselecciona (§2.1 de la entrega). Solo en creación — en edición el
+   * predio sale de la planilla, incluso cuando viene nulo.
+   */
+  useEffect(() => {
+    if (idParam) return;
+    if (predios.length !== 1) return;
+    setPredioId((prev) => prev || predios[0].id);
+  }, [predios, idParam]);
 
   /**
    * PR-L8 — Misma lista de personas, marcando a quien tenga vacaciones que
@@ -595,6 +652,11 @@ export default function NuevaPlanillaWizard({ modoLectura = false }: NuevaPlanil
 
   // Alerta de planilla duplicada (popup grande)
   const [alertaDuplicada, setAlertaDuplicada] = useState(false);
+  /**
+   * El predio de una planilla con labores de palma se cambia solo a pedido
+   * explícito: asignarle predio a una histórica es un caso real (§2.2, §3).
+   */
+  const [predioDesbloqueado, setPredioDesbloqueado] = useState(false);
 
   // ── Refs para auto-scroll a formularios inline al abrirlos ────────────────
   const formRefs = useRef<Record<string, HTMLDivElement | null>>({});
@@ -641,6 +703,9 @@ export default function NuevaPlanillaWizard({ modoLectura = false }: NuevaPlanil
           ? (fechaRaw.match(/^\d{4}-\d{2}-\d{2}/)?.[0] ?? '')
           : '';
         if (fechaNorm) setFecha(fechaNorm);
+        // Una histórica sin predio llega con `null`: el selector queda vacío
+        // y los catálogos se muestran completos, como antes del cambio.
+        setPredioId(p.predio_id != null ? String(p.predio_id) : '');
         if (p.hora_inicio) setInicioLabores(String(p.hora_inicio).slice(0, 5));
         // Hidratación defensiva: solo actualizamos el estado si el backend
         // envía un valor reconocible. Si `hubo_lluvia` viene undefined/null,
@@ -979,6 +1044,16 @@ export default function NuevaPlanillaWizard({ modoLectura = false }: NuevaPlanil
         toast.error('Selecciona una fecha para la planilla.');
         return;
       }
+      // Una planilla histórica sin predio se sigue editando sin él; lo que no
+      // se puede es crear una nueva sin predio (§2.1).
+      if (!predioId && !idParam) {
+        toast.error(
+          predios.length === 0
+            ? 'La finca no tiene predios activos. Crea uno en Plantación.'
+            : 'Escoge el predio de la planilla.',
+        );
+        return;
+      }
       if (!elaboradoPor.trim()) {
         toast.error('Indica quién elabora la planilla.');
         return;
@@ -1001,15 +1076,19 @@ export default function NuevaPlanillaWizard({ modoLectura = false }: NuevaPlanil
     }
 
     // Validar al avanzar desde la etapa 1: que no exista ya planilla para esa fecha (solo en creación nueva).
-    if (etapaActual === 1 && !isEditMode && !planillaId && fecha) {
+    if (etapaActual === 1 && !isEditMode && !planillaId && fecha && predioId) {
       try {
-        // Traemos las últimas 100 planillas y filtramos client-side por fecha exacta.
-        // (Si el filtro fecha_desde/fecha_hasta del API no es estricto, igual funciona.)
-        const dup = await operacionesApi.listar({ per_page: 100 });
-        const lista: any[] = (dup as any).data ?? [];
-        const yaExiste = lista.some((p: any) => {
-          const f = String(p.fecha ?? p.fecha_planilla ?? '').slice(0, 10);
-          return f === fecha;
+        // La fecha sola ya no identifica una planilla: puede haber una por
+        // predio ese día. Se pregunta por la fecha y el predio elegidos.
+        const dup = await operacionesApi.listar({
+          fecha_desde: fecha,
+          fecha_hasta: fecha,
+          predio_id: Number(predioId),
+          per_page: 20,
+        });
+        const yaExiste = (dup.data ?? []).some((p) => {
+          const f = String(p.fecha ?? '').slice(0, 10);
+          return f === fecha && String(p.predio_id ?? '') === predioId;
         });
         if (yaExiste) {
           setAlertaDuplicada(true);
@@ -1078,19 +1157,34 @@ export default function NuevaPlanillaWizard({ modoLectura = false }: NuevaPlanil
         hubo_lluvia: huboLluvia === 'si',
         cantidad_lluvia: huboLluvia === 'si' && lluvia ? parseFloat(lluvia) : null,
         observaciones: observaciones || null,
+        // El predio solo viaja si hay uno elegido: en una histórica sin predio
+        // mandar `null` es un 422 (se puede asignar, nunca quitar).
+        ...(predioId ? { predio_id: Number(predioId) } : {}),
       };
       let pid = planillaId;
       if (!pid) {
+        // Crear sin predio es un 422 `PREDIO_REQUERIDO` seguro (§2.1). Se
+        // ataja acá para no perder lo digitado por un error del servidor.
+        if (!predioId) {
+          if (!silent) toast.error('Escoge el predio de la planilla.');
+          setGuardando(false);
+          return;
+        }
         // Validar que no exista ya una planilla para esa fecha (solo en modo
         // interactivo — el autosave salta la verificación porque si llegó aquí
         // sin pid es porque el usuario nunca pulsó Guardar; mejor un BORRADOR
         // duplicable que perder los datos).
         if (!silent && fecha) {
           try {
-            const dup = await operacionesApi.listar({ fecha_desde: fecha, fecha_hasta: fecha, per_page: 5 });
-            const yaExiste = (dup.data ?? []).some((p: any) => {
+            const dup = await operacionesApi.listar({
+              fecha_desde: fecha,
+              fecha_hasta: fecha,
+              predio_id: Number(predioId),
+              per_page: 5,
+            });
+            const yaExiste = (dup.data ?? []).some((p) => {
               const f = String(p.fecha ?? '').slice(0, 10);
-              return f === fecha;
+              return f === fecha && String(p.predio_id ?? '') === predioId;
             });
             if (yaExiste) {
               setAlertaDuplicada(true);
@@ -1099,7 +1193,9 @@ export default function NuevaPlanillaWizard({ modoLectura = false }: NuevaPlanil
             }
           } catch { /* si la verificación falla, dejamos que el backend responda */ }
         }
-        const res = await operacionesApi.crear(headerBody);
+        // `predio_id` se repite explícito: el guard de arriba ya garantizó que
+        // hay predio, pero el tipo del payload lo exige y no se infiere.
+        const res = await operacionesApi.crear({ ...headerBody, predio_id: Number(predioId) });
         pid = res.data.id;
         setPlanillaId(pid);
       } else {
@@ -1627,7 +1723,7 @@ export default function NuevaPlanillaWizard({ modoLectura = false }: NuevaPlanil
             return null;
           }),
       );
-      const [jornalBulkRes, cosechaBulkRes, heBulkRes, ausenciaBulkRes, , , gruposRes] = (await Promise.all([
+      const [jornalBulkRes, cosechaBulkRes, heBulkRes, ausenciaBulkRes, jornalUpdateRes, updatesRes, gruposRes] = (await Promise.all([
         newJornales.length > 0
           ? jornalesApi.bulkCrear(pid!, newJornales.map(i => i.payload))
               .catch((e: any) => { erroresGuardado.push(`Jornales: ${parseErrorJornal(e)}`); return null; })
@@ -1651,19 +1747,31 @@ export default function NuevaPlanillaWizard({ modoLectura = false }: NuevaPlanil
           : Promise.resolve(null),
         Promise.allSettled(updates),
         Promise.all(gruposReqs),
-      ])) as [any, any, any, any, any, any, Array<{ data: { id: number } } | null>];
+      ])) as [any, any, any, any, any, PromiseSettledResult<any>[], Array<{ data: { id: number } } | null>];
 
       // Advertencias — §3.2 API_OPERACIONES: cada respuesta bulk (y cada
       // grupo individual) puede traer `advertencias:[{codigo,mensaje}]` con
       // avisos NO bloqueantes (precio faltante, jornal mínimo aplicado, etc.).
       // Las consolidamos por código único y las mostramos como toasts.
+      // 2026-12-01: también las de las ediciones. `COLABORADOR_CON_AUSENCIA_ESE_DIA`
+      // llega igual al editar un jornal, y callarlo deja la falta huérfana sin
+      // que nadie se entere hasta que la nómina descuente el día.
+      const advertenciasDeEdiciones = updatesRes
+        .filter((r) => r.status === 'fulfilled')
+        .map((r) => (r as PromiseFulfilledResult<any>).value);
       mostrarAdvertenciasBulk([
         jornalBulkRes,
         cosechaBulkRes,
         heBulkRes,
         ausenciaBulkRes,
+        jornalUpdateRes,
+        ...advertenciasDeEdiciones,
         ...gruposRes.filter(Boolean) as any[],
-      ]);
+      ], {
+        // El aviso de falta con trabajo el mismo día se resuelve en Novedades,
+        // no acá: el toast lleva el enlace para no obligar a buscarla a mano.
+        irANovedades: (ruta) => navigate(ruta),
+      });
 
       // ── Construir mapeos localId → backendId desde las respuestas bulk ────────
       // Posición idx en la respuesta corresponde a posición idx en el array enviado.
@@ -1863,8 +1971,15 @@ export default function NuevaPlanillaWizard({ modoLectura = false }: NuevaPlanil
       // venía cacheado con datos viejos: el mensaje tiene que decir quién es,
       // porque el nombre ya no está en la lista para buscarlo.
       const sinContrato = mensajeSinContratoVigente(err);
+      const codigo = err?.code ?? err?.error_code;
       if (sinContrato) {
         if (!silent) toast.error(sinContrato, { duration: 10000 });
+      } else if (codigo === OperacionesErrorCodes.PREDIO_REQUERIDO) {
+        if (!silent) toast.error('Escoge el predio de la planilla antes de guardar.');
+      } else if (codigo === OperacionesErrorCodes.OPERACION_DUPLICADA) {
+        // Dos usuarios creando la misma planilla a la vez. Mismo destino que
+        // el 422 de `errors.fecha`: abrir la que ya existe.
+        if (!silent) setAlertaDuplicada(true);
       } else if (!silent) {
         toast.error(err?.message ?? 'Error al guardar la planilla');
       }
@@ -1896,6 +2011,9 @@ export default function NuevaPlanillaWizard({ modoLectura = false }: NuevaPlanil
   guardarBorradorRef.current = () => {
     if (modoLectura) return;
     if (!fecha || !elaboradoPor) return;
+    // Crear sin predio sería un 422; una planilla que ya existe se guarda
+    // igual aunque sea una histórica sin predio.
+    if (!predioId && !planillaId) return;
     const hayContenido =
       trabajosCosecha.length > 0
       || trabajosPlateo.length > 0
@@ -2641,7 +2759,27 @@ export default function NuevaPlanillaWizard({ modoLectura = false }: NuevaPlanil
     setAusentes(prev => prev.filter(a => a.id !== id));
   };
 
-  const puedeAvanzarEtapa1 = fecha && elaboradoPor;
+  // Sin predio no hay POST posible; en edición manda el de la planilla, que
+  // en una histórica puede venir vacío.
+  const puedeAvanzarEtapa1 = Boolean(fecha && elaboradoPor && (predioId || idParam));
+
+  /**
+   * El predio se congela cuando la planilla ya tiene labores de palma: el
+   * backend rechaza el cambio si algún lote es de otro predio (§2.2), y
+   * reescribir el predio con tarjetas dentro solo lleva a ese 422. Las
+   * labores de finca no estorban: no tienen lote.
+   */
+  const tieneLaboresDePalma = trabajosCosecha.length > 0
+    || trabajosPlateo.length > 0
+    || trabajosPoda.length > 0
+    || trabajosFertilizacion.length > 0
+    || trabajosSanidad.length > 0
+    || trabajosOtros.length > 0;
+
+  const predioBloqueado = modoLectura || (tieneLaboresDePalma && !predioDesbloqueado);
+
+  /** Nombre del predio elegido. Va en el encabezado, el resumen y los avisos. */
+  const predioNombre = predios.find((p) => p.id === predioId)?.nombre ?? '';
 
   // Lo que muestra el acceso al resumen sin abrirlo. Solo labores: horas
   // extras y novedades se cuentan aparte y el rotulo dice "labores".
@@ -2673,8 +2811,11 @@ export default function NuevaPlanillaWizard({ modoLectura = false }: NuevaPlanil
             ? 'Editar planilla del día'
             : 'Nueva planilla'}
         description={modoLectura
-          ? `Detalle de la planilla${estadoPlanilla ? ` · estado: ${estadoPlanilla}` : ''}`
-          : 'Registra la jornada paso a paso: datos generales, labores, horas extras y novedades.'}
+          ? `Detalle de la planilla${predioNombre ? ` de ${predioNombre}` : ''}`
+            + `${estadoPlanilla ? ` · estado: ${estadoPlanilla}` : ''}`
+          : predioNombre
+            ? `Planilla de ${predioNombre}. Registra la jornada paso a paso: datos generales, labores, horas extras y novedades.`
+            : 'Registra la jornada paso a paso: datos generales, labores, horas extras y novedades.'}
       />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
@@ -2797,6 +2938,16 @@ export default function NuevaPlanillaWizard({ modoLectura = false }: NuevaPlanil
               <EtapaInfoGeneral
                 fecha={fecha}
                 setFecha={setFecha}
+                predios={predios}
+                predioId={predioId}
+                setPredioId={setPredioId}
+                predioBloqueado={predioBloqueado}
+                onCambiarPredio={
+                  !modoLectura && tieneLaboresDePalma && !predioDesbloqueado
+                    ? () => setPredioDesbloqueado(true)
+                    : undefined
+                }
+                predioDesbloqueado={predioDesbloqueado}
                 elaboradoPor={elaboradoPor}
                 setElaboradoPor={setElaboradoPor}
                 huboLluvia={huboLluvia}
@@ -2838,8 +2989,8 @@ export default function NuevaPlanillaWizard({ modoLectura = false }: NuevaPlanil
                         cosechaEnEdicion={cosechaEnEdicion}
                         setCosechaEnEdicion={setCosechaEnEdicion}
                         colaboradores={colaboradoresDisponibles}
-                        lotesData={lotesData}
-                        sublotes={sublotes}
+                        lotesData={lotesDelPredio}
+                        sublotes={sublotesDelPredio}
                         agregarCosecha={agregarCosecha}
                         cancelarCosecha={cancelarCosecha}
                         guardarCosecha={guardarCosecha}
@@ -2857,8 +3008,8 @@ export default function NuevaPlanillaWizard({ modoLectura = false }: NuevaPlanil
                         plateoEnEdicion={plateoEnEdicion}
                         setPlateoEnEdicion={setPlateoEnEdicion}
                         colaboradores={colaboradoresDisponibles}
-                        lotesData={lotesData}
-                        sublotes={sublotes}
+                        lotesData={lotesDelPredio}
+                        sublotes={sublotesDelPredio}
                         agregarPlateo={agregarPlateo}
                         cancelarPlateo={cancelarPlateo}
                         guardarPlateo={guardarPlateo}
@@ -2876,8 +3027,8 @@ export default function NuevaPlanillaWizard({ modoLectura = false }: NuevaPlanil
                         podaEnEdicion={podaEnEdicion}
                         setPodaEnEdicion={setPodaEnEdicion}
                         colaboradores={colaboradoresDisponibles}
-                        lotesData={lotesData}
-                        sublotes={sublotes}
+                        lotesData={lotesDelPredio}
+                        sublotes={sublotesDelPredio}
                         agregarPoda={agregarPoda}
                         cancelarPoda={cancelarPoda}
                         guardarPoda={guardarPoda}
@@ -2895,8 +3046,8 @@ export default function NuevaPlanillaWizard({ modoLectura = false }: NuevaPlanil
                         fertilizacionEnEdicion={fertilizacionEnEdicion}
                         setFertilizacionEnEdicion={setFertilizacionEnEdicion}
                         colaboradores={colaboradoresDisponibles}
-                        lotesData={lotesData}
-                        sublotes={sublotes}
+                        lotesData={lotesDelPredio}
+                        sublotes={sublotesDelPredio}
                         insumosLista={insumosLista}
                         agregarFertilizacion={agregarFertilizacion}
                         cancelarFertilizacion={cancelarFertilizacion}
@@ -2915,8 +3066,8 @@ export default function NuevaPlanillaWizard({ modoLectura = false }: NuevaPlanil
                         sanidadEnEdicion={sanidadEnEdicion}
                         setSanidadEnEdicion={setSanidadEnEdicion}
                         colaboradores={colaboradoresDisponibles}
-                        lotesData={lotesData}
-                        sublotes={sublotes}
+                        lotesData={lotesDelPredio}
+                        sublotes={sublotesDelPredio}
                         palmaTipoToId={palmaTipoToId}
                         actividadesPorLabor={actividadesPorLabor}
                         agregarSanidad={agregarSanidad}
@@ -2935,8 +3086,8 @@ export default function NuevaPlanillaWizard({ modoLectura = false }: NuevaPlanil
                         otrosEnEdicion={otrosEnEdicion}
                         setOtrosEnEdicion={setOtrosEnEdicion}
                         colaboradores={colaboradoresDisponibles}
-                        lotesData={lotesData}
-                        sublotes={sublotes}
+                        lotesData={lotesDelPredio}
+                        sublotes={sublotesDelPredio}
                         actividadesPorLabor={actividadesPorLabor}
                         agregarOtros={agregarOtros}
                         cancelarOtros={cancelarOtros}
@@ -3164,6 +3315,16 @@ export default function NuevaPlanillaWizard({ modoLectura = false }: NuevaPlanil
                     </div>
                   ) : (
                     <div className="space-y-1">
+                      {/* El predio va primero: identifica la planilla tanto
+                          como la fecha desde PR-P1. */}
+                      {(predioNombre || planillaId) && (
+                        <div className="flex items-start justify-between gap-3">
+                          <span className="shrink-0 text-sm">Predio</span>
+                          <span className="min-w-0 break-words text-right text-sm font-semibold">
+                            {predioNombre || 'Sin predio'}
+                          </span>
+                        </div>
+                      )}
                       {fecha && (
                         <div className="flex items-center justify-between">
                           <span className="text-sm">Fecha</span>
@@ -3676,9 +3837,17 @@ export default function NuevaPlanillaWizard({ modoLectura = false }: NuevaPlanil
       <AlertDialog open={alertaDuplicada} onOpenChange={setAlertaDuplicada}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Ya existe una planilla para esa fecha</AlertDialogTitle>
+            <AlertDialogTitle>
+              {predioNombre
+                ? `Ya existe una planilla de ese día en ${predioNombre}`
+                : 'Ya existe una planilla para esa fecha'}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              No puedes crear otra planilla para el mismo día. Cambia la fecha o edita la planilla existente desde el listado de operaciones.
+              {/* Desde la planilla por predio el día admite varias planillas:
+                  lo que no se repite es la pareja fecha + predio. */}
+              Cada predio tiene una sola planilla por día. Cambia el predio o
+              la fecha, o edita la planilla existente desde el listado de
+              operaciones.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -3820,6 +3989,33 @@ export default function NuevaPlanillaWizard({ modoLectura = false }: NuevaPlanil
                       Mientras sigan sin aprobar, la nómina no va a poder liquidar a esa gente
                       ni cerrarse. Decídalas en Novedades.
                     </p>
+                  </div>
+                )}
+                {/* PR-P2 (2026-12-01) — Trabajaron ese día, pero en la
+                    planilla del otro predio. No son faltantes y no hay nada
+                    que corregir: se listan para que nadie les registre una
+                    falta creyendo que no se presentaron. */}
+                {(coberturaFaltantes?.presentes_en_otra_planilla?.length ?? 0) > 0 && (
+                  <div className="rounded-lg border border-border bg-muted/30 p-3">
+                    <p className="mb-1.5 text-[13px] font-medium text-muted-foreground">
+                      Trabajando en otro predio ({coberturaFaltantes!.presentes_en_otra_planilla!.length})
+                    </p>
+                    <ul className="text-sm space-y-0.5 max-h-40 overflow-y-auto">
+                      {coberturaFaltantes!.presentes_en_otra_planilla!.map((c) => (
+                        <li key={`otra-${c.id}`}>
+                          {c.nombre_completo}
+                          <span className="text-xs text-muted-foreground ml-1">
+                            · {c.predio?.nombre ?? 'planilla sin predio'}
+                          </span>
+                          <a
+                            href={`/operaciones/planilla/${c.operacion_id}`}
+                            className="ml-2 text-xs underline underline-offset-2"
+                          >
+                            ver planilla
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
                 )}
                 <OperariosFaltantes

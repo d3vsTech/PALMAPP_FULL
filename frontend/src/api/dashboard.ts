@@ -38,6 +38,15 @@ export interface ParamsDashboard {
   /** Los dos, y solo en `personalizado`. */
   fecha_inicio?: string;
   fecha_fin?: string;
+  /**
+   * 2026-12-01 (PR-P2) — Calcula el bloque `lluvias` solo con las planillas de
+   * ese predio. **No afecta** a `indicadores`, `lotes` ni `viajes`.
+   *
+   * Desde que hay una planilla por predio, la lluvia de un día es el promedio
+   * de los predios que la registraron: antes se sumaban las planillas y con
+   * dos predios la lluvia salía duplicada.
+   */
+  predio_id?: number;
 }
 
 export interface DashboardData {

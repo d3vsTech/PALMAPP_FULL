@@ -33,6 +33,16 @@ export type EstadoPlanilla = 'BORRADOR' | 'APROBADA';
 export interface Planilla {
   id: number;
   fecha: string;            // YYYY-MM-DD
+  /**
+   * 2026-12-01 (PR-P1) — La planilla es "un día **en un predio**", no el día
+   * del tenant. `null` solo en las históricas que la migración no pudo
+   * asignar a un único predio: siguen aceptando lotes de cualquier predio.
+   *
+   * Dos planillas pueden compartir `fecha`, así que la fecha ya no identifica
+   * la fila: en keys de React, títulos y confirmaciones va con el predio.
+   */
+  predio_id?: number | null;
+  predio?: { id: number; nombre: string } | null;
   hora_inicio?: string | null;
   hora_fin?: string | null;
   hubo_lluvia: boolean;
@@ -99,6 +109,8 @@ export interface PlanillaDetalle extends Planilla {
  */
 export interface Resumen {
   fecha: string;
+  /** 2026-12-01 — Predio de la planilla; `null` en una histórica sin predio. */
+  predio?: { id: number; nombre: string } | null;
   elaborado_por: string;
   hubo_lluvia: boolean;
   cantidad_lluvia: string | null;
@@ -213,6 +225,27 @@ export interface CoberturaPlanilla {
   con_novedad?: CoberturaConNovedad[];
   /** Subconjunto cubierto solo por ítems PENDIENTE. No es "faltante". */
   con_novedad_pendiente?: CoberturaConNovedad[];
+  /**
+   * PR-P2 (2026-12-01), aditivo. Quien no está en esta planilla pero tiene
+   * jornal o cuadrilla en **otra planilla de la misma fecha** (la del otro
+   * predio, aunque siga en borrador). **No** sale en
+   * `colaboradores_faltantes[]`: no hay nada que corregir. Sirve para decir
+   * "trabajando en El Retiro" en vez de callar. `[]` con una sola planilla
+   * ese día; ausente en backends anteriores a PR-P2.
+   */
+  presentes_en_otra_planilla?: CoberturaPresenteEnOtraPlanilla[];
+}
+
+/** PR-P2 — Colaborador presente en la planilla de otro predio ese día. */
+export interface CoberturaPresenteEnOtraPlanilla {
+  id: number;
+  nombre_completo: string;
+  documento: string;
+  modalidad_pago: string;
+  /** La otra planilla del día. */
+  operacion_id: number;
+  /** `null` si la otra es una histórica sin predio. */
+  predio: { id: number; nombre: string } | null;
 }
 
 // ─── Entidades del módulo (cuerpo de respuestas) ──────────────────────────────
@@ -506,6 +539,18 @@ export interface SubloteWizardItem {
   lote_id: number;
   /** Usado para autofill del input "Número de Palmas" cuando POR_PALMA. */
   cantidad_palmas: number;
+  /**
+   * 2026-12-01 — El predio de su lote, para filtrar sin cruzar dos listas.
+   * Ausente en un bundle cacheado antes del deploy: tratar `undefined` como
+   * "no se puede filtrar" y mostrar el sublote.
+   */
+  predio_id?: number;
+}
+
+/** 2026-12-01 — `parametricas.predios`: predios activos, ya ordenados. */
+export interface PredioWizardItem {
+  id: number;
+  nombre: string;
 }
 
 export interface InsumoWizardItem {
@@ -677,6 +722,19 @@ export interface WizardInitBundle {
     colaboradores: ColaboradorWizardItem[];
     /** Nuevo en §1.1: operarios de terceros. Se unifican con colaboradores en el dropdown. */
     operarios: OperarioWizardItem[];
+    /**
+     * 2026-12-01 — Predios activos del tenant. Alimenta el selector
+     * obligatorio del Paso 1; con uno solo, el front lo preselecciona. Si
+     * llega vacío, el tenant no puede crear planillas. Ausente en un bundle
+     * cacheado antes del deploy.
+     */
+    predios?: PredioWizardItem[];
+    /**
+     * Todos los lotes del tenant, agrupados por predio. **El front los filtra
+     * por `planilla.predio_id`** (o por el predio elegido en el Paso 1
+     * mientras la planilla no existe); en una histórica sin predio se muestran
+     * todos, agrupados por predio.
+     */
     lotes: LoteWizardItem[];
     sublotes: SubloteWizardItem[];
     insumos: InsumoWizardItem[];
@@ -873,10 +931,18 @@ export const operacionesApi = {
     estado?: EstadoPlanilla;
     fecha_desde?: string;
     fecha_hasta?: string;
+    /** 2026-12-01 — Solo las planillas de ese predio. */
+    predio_id?: number;
+    /** 2026-12-01 — `true` = solo las históricas sin predio. */
+    sin_predio?: boolean;
     per_page?: number;
     page?: number;
   } = {}) =>
-    requestConToken<{ data: Planilla[]; meta: PaginatedMeta }>(`${BASE}/operaciones${qs(params)}`),
+    requestConToken<{ data: Planilla[]; meta: PaginatedMeta }>(
+      // `sin_predio` viaja como 1, no como "true": es el valor que documenta
+      // el backend y el único que un cast de query string lee igual siempre.
+      `${BASE}/operaciones${qs({ ...params, sin_predio: params.sin_predio ? 1 : undefined })}`,
+    ),
 
   /**
    * Trae el detalle completo de una planilla incluyendo:
@@ -893,7 +959,16 @@ export const operacionesApi = {
   detalle: (id: number) =>
     requestConToken<{ data: PlanillaDetalle }>(`${BASE}/operaciones/${id}`),
 
+  /**
+   * POST /operaciones (§2.1)
+   *
+   * `predio_id` es **obligatorio siempre** desde el 2026-12-01, tenga el
+   * tenant uno o varios predios: el backend no asigna ninguno por defecto y
+   * responde 422 `PREDIO_REQUERIDO` si falta. La fecha es única por predio,
+   * así que el 422 de duplicado nombra el predio.
+   */
   crear: (payload: {
+    predio_id: number;
     fecha: string;
     elaborado_por?: string | null;
     hora_inicio?: string | null;
@@ -907,7 +982,15 @@ export const operacionesApi = {
       body: JSON.stringify(payload),
     }),
 
+  /**
+   * PUT /operaciones/{id} (§2.2)
+   *
+   * `predio_id` se puede cambiar, o asignar a una histórica sin predio, pero
+   * no quitar (`null` → 422). Se rechaza si algún jornal o cosecha activos de
+   * la planilla está en un lote de otro predio: el mensaje lista los lotes.
+   */
   editar: (id: number, payload: Partial<{
+    predio_id: number;
     fecha: string;
     elaborado_por: string | null;
     hora_inicio: string | null;
@@ -1031,7 +1114,7 @@ export const cosechasApi = {
     peso_confirmado?: number | null;
     cuadrilla: CuadrillaPayloadItem[];
   }) =>
-    smartRequest<{ data: Cosecha; message?: string }>(
+    smartRequest<OperacionResponseConAdvertencias<Cosecha>>(
       `${BASE}/operaciones/${operacionId}/cosechas`,
       {
         method: 'POST',
@@ -1046,7 +1129,7 @@ export const cosechasApi = {
     peso_confirmado?: number | null;
     cuadrilla: CuadrillaPayloadItem[];
   }>) =>
-    smartRequest<{ data: Array<{ id: number }> }>(
+    smartRequest<OperacionResponseConAdvertencias<Array<{ id: number }>>>(
       `${BASE}/operaciones/${operacionId}/cosechas/bulk`,
       { method: 'POST', body: JSON.stringify({ items }) },
     ),
@@ -1057,7 +1140,7 @@ export const cosechasApi = {
     peso_confirmado: number | null;
     cuadrilla: CuadrillaPayloadItem[];
   }>) =>
-    smartRequest<{ data: Cosecha; message?: string }>(`${BASE}/cosechas/${id}`, {
+    smartRequest<OperacionResponseConAdvertencias<Cosecha>>(`${BASE}/cosechas/${id}`, {
       method: 'PUT',
       body: JSON.stringify(payload),
     }),
@@ -1221,8 +1304,12 @@ export interface JornalGrupo {
  * recalcula `valor_total` de todos con el nuevo N).
  */
 export const jornalGruposApi = {
+  /**
+   * 2026-12-01 — `crear` y `editar` ahora devuelven `advertencias[]` (antes no
+   * traían el arreglo); llega `[]` cuando no hay nada que avisar.
+   */
   crear: (operacionId: number, payload: CrearJornalGrupoPayload) =>
-    smartRequest<{ data: JornalGrupo; message?: string }>(
+    smartRequest<OperacionResponseConAdvertencias<JornalGrupo>>(
       `${BASE}/operaciones/${operacionId}/jornal-grupos`,
       { method: 'POST', body: JSON.stringify(payload) },
     ),
@@ -1231,7 +1318,7 @@ export const jornalGruposApi = {
     requestConToken<{ data: JornalGrupo }>(`${BASE}/jornal-grupos/${id}`),
 
   editar: (id: number, payload: CrearJornalGrupoPayload) =>
-    smartRequest<{ data: JornalGrupo; message?: string }>(
+    smartRequest<OperacionResponseConAdvertencias<JornalGrupo>>(
       `${BASE}/jornal-grupos/${id}`,
       { method: 'PUT', body: JSON.stringify(payload) },
     ),
@@ -1244,7 +1331,7 @@ export const jornalGruposApi = {
 
 export const jornalesApi = {
   crear: (operacionId: number, payload: JornalPayload) =>
-    smartRequest<{ data: Jornal; message?: string }>(
+    smartRequest<OperacionResponseConAdvertencias<Jornal>>(
       `${BASE}/operaciones/${operacionId}/jornales`,
       {
         method: 'POST',
@@ -1253,7 +1340,7 @@ export const jornalesApi = {
     ),
 
   bulkCrear: (operacionId: number, items: JornalPayload[]) =>
-    smartRequest<{ data: Array<{ id: number; sync_uuid: string | null }> }>(
+    smartRequest<OperacionResponseConAdvertencias<Array<{ id: number; sync_uuid: string | null }>>>(
       `${BASE}/operaciones/${operacionId}/jornales/bulk`,
       { method: 'POST', body: JSON.stringify({ items }) },
     ),
@@ -1276,13 +1363,13 @@ export const jornalesApi = {
     operacionId: number,
     items: Array<Partial<JornalPayload> & { id: number }>,
   ) =>
-    smartRequest<{ data: Jornal[] }>(
+    smartRequest<OperacionResponseConAdvertencias<Jornal[]>>(
       `${BASE}/operaciones/${operacionId}/jornales/bulk-update`,
       { method: 'PUT', body: JSON.stringify({ items }) },
     ),
 
   editar: (id: number, payload: Partial<JornalPayload>) =>
-    smartRequest<{ data: Jornal; message?: string }>(`${BASE}/jornales/${id}`, {
+    smartRequest<OperacionResponseConAdvertencias<Jornal>>(`${BASE}/jornales/${id}`, {
       method: 'PUT',
       body: JSON.stringify(payload),
     }),
@@ -1402,6 +1489,21 @@ export function calcularValorHoraExtra(input: {
 // 5. ausenciasApi
 // ─────────────────────────────────────────────────────────────────────────────
 
+/**
+ * Un colaborador al que `crearFaltantes` no le registró la novedad.
+ *
+ *  - `YA_TIENE_NOVEDAD_ESE_DIA`: ya tenía una ausencia de día completo no
+ *    rechazada, o vacaciones vivas, que cubren la fecha.
+ *  - `PRESENTE_EN_OTRA_PLANILLA` (PR-P2, 2026-12-01): ese día trabajó en la
+ *    planilla de otro predio. Solo ese motivo trae `operacion_id` y `predio`.
+ */
+export interface FaltanteOmitido {
+  empleado_id: number;
+  motivo: 'YA_TIENE_NOVEDAD_ESE_DIA' | 'PRESENTE_EN_OTRA_PLANILLA' | string;
+  operacion_id?: number;
+  predio?: { id: number; nombre: string } | null;
+}
+
 export const ausenciasApi = {
   /**
    * Lista ausencias con filtros. Útil para el desprendible de nómina cuando
@@ -1492,7 +1594,7 @@ export const ausenciasApi = {
       message: string;
       data: {
         creadas: Array<{ id: number; empleado_id: number }>;
-        omitidas: Array<{ empleado_id: number; motivo: string }>;
+        omitidas: FaltanteOmitido[];
       };
     }>(`${BASE}/operaciones/${operacionId}/ausencias/faltantes`, {
       method: 'POST',
@@ -1564,9 +1666,12 @@ export const selectsApi = {
       `${BASE}/operaciones/lotes/select${qs(params)}`
     ),
 
-  /** Endpoint dedicado del wizard. Trae cantidad_palmas para autofill. */
-  sublotes: (params: { lote_id?: number } = {}) =>
-    requestConToken<{ data: Array<{ id: number; nombre: string; lote_id: number; cantidad_palmas: number }> }>(
+  /**
+   * Endpoint dedicado del wizard. Trae cantidad_palmas para autofill.
+   * `predio_id` (2026-12-01) devuelve solo los sublotes de ese predio.
+   */
+  sublotes: (params: { lote_id?: number; predio_id?: number } = {}) =>
+    requestConToken<{ data: Array<{ id: number; nombre: string; lote_id: number; cantidad_palmas: number; predio_id?: number }> }>(
       `${BASE}/operaciones/sublotes/select${qs(params)}`
     ),
 
@@ -1756,6 +1861,23 @@ export const OperacionesErrorCodes = {
    * que el catálogo estaba cacheado con datos viejos o alguien forzó el envío.
    */
   COLABORADOR_SIN_CONTRATO_VIGENTE: 'COLABORADOR_SIN_CONTRATO_VIGENTE',
+  /**
+   * 422 (2026-12-01, PR-P1) — `POST /operaciones` sin `predio_id`. Obligatorio
+   * siempre, también en un tenant de un solo predio: el front lo preselecciona
+   * pero el backend no lo asume. El mensaje va bajo el selector del Paso 1.
+   */
+  PREDIO_REQUERIDO: 'PREDIO_REQUERIDO',
+  /**
+   * 422 (2026-12-01) — Ya existe planilla de esa fecha en ese predio y dos
+   * usuarios la crearon a la vez. Mismo tratamiento que el 422 de
+   * `errors.fecha`: abrir la que ya existe en vez de insistir.
+   */
+  OPERACION_DUPLICADA: 'OPERACION_DUPLICADA',
+  /**
+   * 409 (2026-12-01) — `DELETE /predios/{id}` de un predio con planillas.
+   * `data.planillas` dice cuántas. La salida es inactivarlo, no borrarlo.
+   */
+  PREDIO_CON_PLANILLAS: 'PREDIO_CON_PLANILLAS',
   /** Usuario sin permiso para la acción. */
   PERMISSION_DENIED: 'PERMISSION_DENIED',
 } as const;
@@ -1782,6 +1904,16 @@ export const OperacionesAdvertenciaCodes = {
   SIN_PRECIO_COSECHA: 'SIN_PRECIO_COSECHA',
   /** COSECHA JORNAL_FIJO sin tarifa → `valor_total = 0`. */
   SIN_TARIFA_COSECHA: 'SIN_TARIFA_COSECHA',
+  /**
+   * 2026-12-01 (§3.2) — Al colaborador al que se le registra trabajo ya le
+   * consta una ausencia de día completo no rechazada ese día, venga de donde
+   * venga. El trabajo **se guarda** y la ausencia **no se toca**: hay que
+   * anularla en Novedades antes de liquidar, porque al FIJO le descuenta el
+   * día aunque haya jornal y a las dos modalidades les puede costar el
+   * dominical. Una sola advertencia por petición, con todos los afectados en
+   * `detalle.colaboradores[]`.
+   */
+  COLABORADOR_CON_AUSENCIA_ESE_DIA: 'COLABORADOR_CON_AUSENCIA_ESE_DIA',
 } as const;
 
 export type OperacionesAdvertenciaCode =
@@ -1790,6 +1922,37 @@ export type OperacionesAdvertenciaCode =
 export interface OperacionAdvertencia {
   codigo: OperacionesAdvertenciaCode | string;
   mensaje: string;
+  /**
+   * Contexto de la advertencia. Hoy solo lo trae
+   * `COLABORADOR_CON_AUSENCIA_ESE_DIA`, con un ítem por colaborador.
+   */
+  detalle?: {
+    fecha?: string;
+    colaboradores?: ColaboradorConAusenciaEseDia[];
+    [k: string]: unknown;
+  };
+}
+
+/** Un afectado por `COLABORADOR_CON_AUSENCIA_ESE_DIA` (§3.2, 2026-12-01). */
+export interface ColaboradorConAusenciaEseDia {
+  empleado_id: number;
+  nombre_completo: string;
+  ausencia: {
+    id: number;
+    tipo: string;
+    motivo: string;
+    estado: EstadoNovedad | string;
+    es_remunerada: boolean;
+    fecha_inicio: string;
+    fecha_fin: string;
+    origen: string;
+    operacion_id: number | null;
+    /** `true` si la ausencia se reportó en la planilla que se está editando. */
+    de_esta_planilla: boolean;
+    /** Predio de la planilla donde se reportó; `null` si no viene de una. */
+    predio: { id: number; nombre: string } | null;
+    enlaces?: { detalle?: string };
+  };
 }
 
 /**

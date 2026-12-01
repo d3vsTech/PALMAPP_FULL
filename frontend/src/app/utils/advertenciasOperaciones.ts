@@ -22,17 +22,58 @@ const MENSAJES: Record<string, string> = {
     'No hay precio de cosecha configurado para el lote y año. El registro queda pendiente.',
   SIN_TARIFA_COSECHA:
     'La labor de cosecha (jornal fijo) no tiene tarifa. El registro queda en $0.',
+  COLABORADOR_CON_AUSENCIA_ESE_DIA:
+    'Hay colaboradores con una ausencia registrada ese mismo día. El trabajo quedó guardado; '
+    + 'si la ausencia no corresponde, anúlela en Novedades antes de liquidar la nómina.',
 };
+
+/**
+ * Advertencias que no alcanzan con un toast de 6 segundos porque piden una
+ * acción fuera de esta pantalla (2026-12-01, §3.2 API_OPERACIONES).
+ *
+ * Una falta huérfana le cuesta el día al colaborador FIJO aunque tenga jornal,
+ * y a las dos modalidades les puede costar el dominical de la semana.
+ */
+const CODIGOS_LARGOS = new Set(['COLABORADOR_CON_AUSENCIA_ESE_DIA']);
+
+/** Cómo llega la pantalla a resolver la advertencia, cuando se puede. */
+export interface OpcionesAdvertencia {
+  /**
+   * Navegación a Novedades para anular la falta de
+   * `COLABORADOR_CON_AUSENCIA_ESE_DIA`. Se recibe por parámetro para que este
+   * módulo no dependa del router. Sin ella, el toast solo informa.
+   */
+  irANovedades?: (ruta: string) => void;
+}
+
+/**
+ * A dónde mandar al usuario para decidir la novedad que contradice el
+ * trabajo que acaba de registrar. Con un solo afectado se abre su novedad;
+ * con varios, el listado.
+ */
+function rutaDeNovedad(adv: OperacionAdvertencia): string {
+  const afectados = adv.detalle?.colaboradores ?? [];
+  const unico = afectados.length === 1 ? afectados[0].ausencia?.id : undefined;
+  return unico != null ? `/novedades?novedad=${unico}&fuente=AUSENCIA` : '/novedades';
+}
 
 /**
  * Muestra un toast por cada advertencia recibida. Sin bloqueo — solo informa.
  * Si la respuesta no trae `advertencias`, es un no-op.
  */
-export function mostrarAdvertencias(advertencias?: OperacionAdvertencia[] | null): void {
+export function mostrarAdvertencias(
+  advertencias?: OperacionAdvertencia[] | null,
+  opciones: OpcionesAdvertencia = {},
+): void {
   if (!advertencias || advertencias.length === 0) return;
   for (const adv of advertencias) {
     const mensaje = adv.mensaje || MENSAJES[adv.codigo] || adv.codigo;
-    toast.warning(mensaje, { duration: 6000 });
+    const largo = CODIGOS_LARGOS.has(adv.codigo);
+    const irANovedades = opciones.irANovedades;
+    const accion = largo && irANovedades
+      ? { label: 'Ver en Novedades', onClick: () => irANovedades(rutaDeNovedad(adv)) }
+      : undefined;
+    toast.warning(mensaje, { duration: largo ? 12000 : 6000, action: accion });
   }
 }
 
@@ -42,6 +83,7 @@ export function mostrarAdvertencias(advertencias?: OperacionAdvertencia[] | null
  */
 export function mostrarAdvertenciasBulk(
   respuestas: Array<{ advertencias?: OperacionAdvertencia[] | null } | null | undefined>,
+  opciones: OpcionesAdvertencia = {},
 ): void {
   const porCodigo = new Map<string, OperacionAdvertencia>();
   for (const r of respuestas) {
@@ -49,7 +91,7 @@ export function mostrarAdvertenciasBulk(
       if (!porCodigo.has(adv.codigo)) porCodigo.set(adv.codigo, adv);
     }
   }
-  mostrarAdvertencias(Array.from(porCodigo.values()));
+  mostrarAdvertencias(Array.from(porCodigo.values()), opciones);
 }
 
 // ─── Errores de vinculación (§0, 2026-09-23) ─────────────────────────────────

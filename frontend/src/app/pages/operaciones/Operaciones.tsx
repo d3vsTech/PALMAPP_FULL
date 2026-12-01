@@ -41,6 +41,7 @@ import {
   type CoberturaPlanilla, type PaginatedMeta,
   type ParamsIndicadores, type Quincena,
 } from '../../../api/operaciones';
+import { prediosApi } from '../../../api/plantacion';
 import { num } from '../../lib/formato';
 import { formatFecha } from '../../utils/fecha';
 
@@ -171,6 +172,14 @@ export default function Operaciones() {
   const [planillas, setPlanillas] = useState<Planilla[]>([]);
   const [metaLista, setMetaLista] = useState<PaginatedMeta | null>(null);
   const [paginaLista, setPaginaLista] = useEstadoPersistido('operaciones.pagina', 1);
+
+  /**
+   * Filtro por predio (2026-12-01). Desde que hay una planilla por predio, un
+   * día puede traer varias filas y la lista se vuelve ruidosa en una finca con
+   * dos predios. `''` = todos, `'sin'` = las históricas sin predio.
+   */
+  const [predioLista, setPredioLista] = useEstadoPersistido('operaciones.predio', '');
+  const [prediosFiltro, setPrediosFiltro] = useState<Array<{ id: number; nombre: string }>>([]);
   const [cargandoLista, setCargandoLista] = useState(true);
 
   // ── Eliminación de planilla ────────────────────────────────────────────────
@@ -259,6 +268,8 @@ export default function Operaciones() {
         page: paginaLista,
         fecha_desde: desdeLista,
         fecha_hasta: hastaLista,
+        predio_id: predioLista && predioLista !== 'sin' ? Number(predioLista) : undefined,
+        sin_predio: predioLista === 'sin',
       });
       setPlanillas(res.data);
       setMetaLista(res.meta);
@@ -267,7 +278,7 @@ export default function Operaciones() {
     } finally {
       setCargandoLista(false);
     }
-  }, [paginaLista, desdeLista, hastaLista]);
+  }, [paginaLista, desdeLista, hastaLista, predioLista]);
 
   // Al mover el período, seguir parado en la página 5 del rango anterior
   // deja la lista vacía sin explicación. Se vuelve al principio. El rango
@@ -277,6 +288,31 @@ export default function Operaciones() {
     desdeLista && hastaLista ? `${desdeLista}|${hastaLista}` : '',
     () => setPaginaLista(1),
   );
+
+  /**
+   * Predios para el filtro. El catálogo vive en Plantación y pide su propio
+   * permiso: quien solo tiene `operaciones.ver` no lo puede leer, y en ese
+   * caso el selector simplemente no se muestra. Tampoco se muestra con un
+   * solo predio: no hay nada que escoger.
+   */
+  useEffect(() => {
+    let cancelado = false;
+    prediosApi
+      .listar({ per_page: 100 })
+      .then((res) => {
+        if (cancelado) return;
+        setPrediosFiltro(
+          (res.data ?? []).map((pr: any) => ({ id: Number(pr.id), nombre: String(pr.nombre ?? '') })),
+        );
+      })
+      .catch((err) => {
+        console.info('[operaciones] sin catálogo de predios para el filtro:', err?.status ?? err);
+      });
+    return () => { cancelado = true; };
+  }, []);
+
+  // Al cambiar de predio, la página en la que estaba no significa nada.
+  useAlCambiar(predioLista, () => setPaginaLista(1));
 
   // Refresca cuando el usuario navega a `/operaciones`. `location.key`
   // cambia en cada navegación (aunque sea al mismo path), así que al volver
@@ -415,16 +451,33 @@ export default function Operaciones() {
       />
 
       <div className="space-y-4">
-        <div className="space-y-1">
-          <h2>Planillas recientes</h2>
-          <p className="text-[15px] text-muted-foreground">
-            Registro de operaciones diarias por fecha.
-          </p>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div className="space-y-1">
+            <h2>Planillas recientes</h2>
+            <p className="text-[15px] text-muted-foreground">
+              Registro de operaciones diarias por predio y fecha.
+            </p>
+          </div>
+          {prediosFiltro.length > 1 && (
+            <Select value={predioLista || 'todos'}
+              onValueChange={(v) => setPredioLista(v === 'todos' ? '' : v)}>
+              <SelectTrigger className="w-full sm:w-56" aria-label="Filtrar por predio">
+                <SelectValue placeholder="Todos los predios" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todos">Todos los predios</SelectItem>
+                {prediosFiltro.map((pr) => (
+                  <SelectItem key={pr.id} value={String(pr.id)}>{pr.nombre}</SelectItem>
+                ))}
+                <SelectItem value="sin">Sin predio (históricas)</SelectItem>
+              </SelectContent>
+            </Select>
+          )}
         </div>
 
         {cargandoLista ? (
           <Card className="gap-0">
-            <TableSkeleton rows={6} columns={4} />
+            <TableSkeleton rows={6} columns={5} />
           </Card>
         ) : planillas.length === 0 ? (
           <Card className="gap-0">
@@ -444,6 +497,7 @@ export default function Operaciones() {
                 <thead className="bg-muted/60 text-[13px] text-muted-foreground">
                   <tr>
                     <th className="px-5 py-2.5 text-left font-semibold">Fecha</th>
+                    <th className="px-4 py-2.5 text-left font-semibold">Predio</th>
                     <th className="px-4 py-2.5 text-left font-semibold">Estado</th>
                     <th className="hidden px-4 py-2.5 text-right font-semibold sm:table-cell">Colaboradores</th>
                     <th className="px-2 py-2.5"><span className="sr-only">Acciones</span></th>
@@ -464,6 +518,15 @@ export default function Operaciones() {
                         <span className="block text-xs text-muted-foreground sm:hidden">
                           {num(planilla.colaboradores_count ?? 0)} colaboradores
                         </span>
+                      </td>
+                      {/* 2026-12-01: puede haber una planilla por predio el
+                          mismo día, así que la fecha sola ya no dice cuál es.
+                          "Sin predio" es una histórica que la migración no
+                          pudo asignar. */}
+                      <td className="px-4 py-3 text-muted-foreground">
+                        {planilla.predio?.nombre ?? (
+                          <span className="text-xs italic">Sin predio</span>
+                        )}
                       </td>
                       <td className="px-4 py-3">
                         <StatusBadge status={mapEstadoUI(planilla.estado)} />
@@ -597,6 +660,12 @@ export default function Operaciones() {
           <AlertDialogHeader>
             <AlertDialogTitle>Eliminar planilla del día</AlertDialogTitle>
             <AlertDialogDescription>
+              {/* Con una planilla por predio, "la planilla del día" puede ser
+                  cualquiera de dos: hay que decir cuál se va a borrar. */}
+              {planillaAEliminar
+                ? `Se va a eliminar la planilla del ${formatearFecha(planillaAEliminar.fecha)}`
+                  + `${planillaAEliminar.predio?.nombre ? ` en ${planillaAEliminar.predio.nombre}` : ''}. `
+                : ''}
               Esta acción no se puede deshacer.
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -672,8 +741,12 @@ export default function Operaciones() {
                   {' '}colaborador(es) y{' '}
                   {(coberturaFaltantes?.operarios_faltantes.length ?? 0)}
                   {' '}operario(s) no registraron labor de palma, labor de
-                  finca ni novedad para este día. Puedes registrar su
-                  actividad antes o aprobar de todas formas.
+                  finca ni novedad en ninguna planilla de ese día
+                  {planillaPendiente?.predio?.nombre
+                    ? `, incluida la de ${planillaPendiente.predio.nombre}`
+                    : ''}
+                  . Puedes registrar su actividad antes o aprobar de todas
+                  formas.
                 </p>
                 {(coberturaFaltantes?.colaboradores_faltantes.length ?? 0) > 0 && (
                   <div className="rounded-lg border border-border bg-muted/30 p-3">
@@ -687,6 +760,32 @@ export default function Operaciones() {
                           <span className="text-xs text-muted-foreground ml-1">
                             · CC {c.documento}
                           </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {/* PR-P2 (2026-12-01) — Trabajaron ese día en la planilla
+                    del otro predio. El backend ya los sacó de faltantes; se
+                    listan para que nadie les registre una falta. */}
+                {(coberturaFaltantes?.presentes_en_otra_planilla?.length ?? 0) > 0 && (
+                  <div className="rounded-lg border border-border bg-muted/30 p-3">
+                    <p className="text-xs font-semibold uppercase text-muted-foreground mb-1.5">
+                      Trabajando en otro predio ({coberturaFaltantes!.presentes_en_otra_planilla!.length})
+                    </p>
+                    <ul className="text-sm space-y-0.5 max-h-40 overflow-y-auto">
+                      {coberturaFaltantes!.presentes_en_otra_planilla!.map((c) => (
+                        <li key={`otro-${c.id}`}>
+                          {c.nombre_completo}
+                          <span className="text-xs text-muted-foreground ml-1">
+                            · {c.predio?.nombre ?? 'planilla sin predio'}
+                          </span>
+                          <Link
+                            to={`/operaciones/planilla/${c.operacion_id}`}
+                            className="ml-2 text-xs underline underline-offset-2"
+                          >
+                            ver planilla
+                          </Link>
                         </li>
                       ))}
                     </ul>

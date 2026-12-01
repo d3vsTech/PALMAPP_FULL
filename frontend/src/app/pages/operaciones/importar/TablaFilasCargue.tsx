@@ -53,11 +53,22 @@ function Personas({ personas, grupo }: { personas: PersonaFila[]; grupo?: boolea
   );
 }
 
-/** Lote y sublote, que es como el usuario ubica la fila en campo. */
+/**
+ * Predio, lote y sublote: cómo el usuario ubica la fila en campo.
+ *
+ * El predio va primero porque desde PR-P3 decide **a qué planilla** entra la
+ * fila: dos filas del mismo día en predios distintos van a planillas
+ * distintas. En una labor de finca sin lote es el único dato de ubicación.
+ */
 function Ubicacion({ fila }: { fila: FilaImportacionOperacion }) {
-  if (!fila.lote && !fila.sublote) return <span className="text-muted-foreground">—</span>;
+  const predio = fila.predio?.nombre;
+  if (!fila.lote && !fila.sublote) {
+    if (!predio) return <span className="text-muted-foreground">—</span>;
+    return <p className="truncate text-xs text-muted-foreground">{predio}</p>;
+  }
   return (
     <div className="min-w-0">
+      {predio && <p className="truncate text-xs text-muted-foreground">{predio}</p>}
       <p className="truncate text-sm">{fila.lote?.nombre ?? '—'}</p>
       {fila.sublote && (
         <p className="truncate text-xs text-muted-foreground">{fila.sublote.nombre}</p>

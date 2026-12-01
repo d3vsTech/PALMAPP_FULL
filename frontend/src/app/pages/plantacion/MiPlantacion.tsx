@@ -118,7 +118,14 @@ export default function MiPlantacion() {
         body: err?.body,
       });
       let msg = err?.message ?? 'Error al eliminar el predio';
-      if (err?.status === 401 || err?.status === 403) {
+      // 2026-12-01: un predio con planillas no se borra (restrictOnDelete en
+      // la FK). La salida es inactivarlo, no insistir con el botón.
+      if (err?.code === 'PREDIO_CON_PLANILLAS') {
+        const cuantas = Number(err?.data?.planillas ?? 0);
+        msg = cuantas > 0
+          ? `El predio tiene ${cuantas} planilla(s) registradas y no se puede eliminar. Inactívalo en lugar de borrarlo.`
+          : 'El predio tiene planillas registradas y no se puede eliminar. Inactívalo en lugar de borrarlo.';
+      } else if (err?.status === 401 || err?.status === 403) {
         msg = `Sin permiso para eliminar predios (${err.status})`;
       } else if (err?.status === 404) {
         msg = 'El predio ya no existe (404)';

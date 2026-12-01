@@ -27,6 +27,35 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '../ui/select';
 import { ausenciasApi } from '../../../api/operaciones';
+import type { FaltanteOmitido } from '../../../api/operaciones';
+
+/**
+ * Por qué el backend no le registró la novedad a todos.
+ *
+ * Son dos motivos con causas distintas y no da lo mismo cuál fue: uno dice
+ * "ya estaba cubierto", el otro dice "esa persona sí trabajó, en el otro
+ * predio" (`PRESENTE_EN_OTRA_PLANILLA`, PR-P2). Confundirlos lleva a buscar
+ * una novedad que no existe.
+ */
+function mensajeOmitidas(omitidas: FaltanteOmitido[]): string {
+  const enOtroPredio = omitidas.filter((o) => o.motivo === 'PRESENTE_EN_OTRA_PLANILLA');
+  const partes: string[] = [];
+  if (enOtroPredio.length > 0) {
+    const predios = Array.from(
+      new Set(enOtroPredio.map((o) => o.predio?.nombre).filter(Boolean)),
+    ).join(', ');
+    partes.push(
+      `${enOtroPredio.length} ese día trabajó en otra planilla${predios ? ` (${predios})` : ''}.`,
+    );
+  }
+  const yaTenian = omitidas.length - enOtroPredio.length;
+  if (yaTenian > 0) {
+    partes.push(
+      `${yaTenian} ya tenían novedad ese día. Unas vacaciones liquidadas también cuentan como novedad.`,
+    );
+  }
+  return `${omitidas.length} colaborador(es) se omitieron. ${partes.join(' ')}`.trim();
+}
 
 export interface ColaboradorFaltante {
   id: number;
@@ -87,11 +116,7 @@ export function DialogoFaltantesPostAprobar({
       // Desde PR-L8 unas vacaciones liquidadas cuentan como novedad. Sin este
       // aviso, ver "3 de 5" sin explicación parece un error del sistema.
       if (omitidas > 0) {
-        toast.info(
-          `${omitidas} colaborador(es) ya tenían novedad ese día y se omitieron. ` +
-          'Unas vacaciones liquidadas también cuentan como novedad.',
-          { duration: 8000 },
-        );
+        toast.info(mensajeOmitidas(res.data.omitidas), { duration: 8000 });
       }
       onCerrado({ creadas, omitidas });
       onOpenChange(false);

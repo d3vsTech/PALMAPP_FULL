@@ -27,6 +27,7 @@ import {
   dashboardApi,
   type DashboardData, type ParamsDashboard, type PeriodoDashboard, type QuincenaDashboard,
 } from '../../../api/dashboard';
+import { prediosApi } from '../../../api/plantacion';
 import { SeccionInsightsIA } from '../../components/insights/SeccionInsightsIA';
 
 /**
@@ -62,6 +63,30 @@ export default function Dashboard() {
   const [anio, setAnio] = useState(new Date().getFullYear());
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
+  /**
+   * Predio del bloque de lluvias (2026-12-01). `''` = toda la finca, que es el
+   * promedio de los predios con dato ese día. Solo afecta a `lluvias`.
+   */
+  const [predioLluvia, setPredioLluvia] = useState('');
+  const [predios, setPredios] = useState<Array<{ id: number; nombre: string }>>([]);
+
+  /**
+   * El catálogo de predios vive en Plantación y pide su propio permiso: quien
+   * no lo tenga simplemente no ve el selector y sigue viendo el promedio.
+   */
+  useEffect(() => {
+    let cancelado = false;
+    prediosApi
+      .listar({ per_page: 100 })
+      .then((res) => {
+        if (cancelado) return;
+        setPredios((res.data ?? []).map((p: any) => ({ id: Number(p.id), nombre: String(p.nombre ?? '') })));
+      })
+      .catch((err) => {
+        console.info('[dashboard] sin catálogo de predios para la lluvia:', err?.status ?? err);
+      });
+    return () => { cancelado = true; };
+  }, []);
 
   const cargar = useCallback(async (params: ParamsDashboard) => {
     setLoading(true);
@@ -91,9 +116,11 @@ export default function Dashboard() {
 
     if (preset === 'personalizado' && (!fechaInicio || !fechaFin)) return;
 
+    if (predioLluvia) params.predio_id = Number(predioLluvia);
+
     const t = window.setTimeout(() => cargar(params), 300);
     return () => window.clearTimeout(t);
-  }, [preset, mes, quincena, anio, fechaInicio, fechaFin, cargar]);
+  }, [preset, mes, quincena, anio, fechaInicio, fechaFin, predioLluvia, cargar]);
 
   const primerNombre = (user?.nombre ?? '').split(' ')[0] || 'Hola';
   const hoyTexto = format(new Date(), "d 'de' MMMM", { locale: es });
@@ -327,7 +354,25 @@ export default function Dashboard() {
             <Cloud className="h-4 w-4 text-muted-foreground" strokeWidth={2} />
             Lluvias
           </CardTitle>
-          <CardDescription>Precipitación registrada en la finca</CardDescription>
+          <CardDescription>
+            {predios.length > 1
+              ? 'Precipitación registrada. Sin predio elegido es el promedio de los que tengan dato ese día.'
+              : 'Precipitación registrada en la finca'}
+          </CardDescription>
+          {predios.length > 1 && (
+            <Select value={predioLluvia || 'todos'}
+              onValueChange={(v) => setPredioLluvia(v === 'todos' ? '' : v)}>
+              <SelectTrigger className="w-full sm:w-56" aria-label="Predio de la lluvia">
+                <SelectValue placeholder="Toda la finca" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todos">Toda la finca</SelectItem>
+                {predios.map((p) => (
+                  <SelectItem key={p.id} value={String(p.id)}>{p.nombre}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
         </CardHeader>
         <CardContent>
           <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

@@ -63,7 +63,12 @@ function FilaPlanilla({ planilla }: { planilla: PlanillaDelCargue }) {
       <div className="flex min-w-0 flex-1 items-center gap-3">
         <CalendarDays className="h-4 w-4 shrink-0 text-muted-foreground" />
         <div className="min-w-0">
-          <p className="truncate text-sm font-medium">{formatFecha(planilla.fecha)}</p>
+          {/* PR-P3: dos predios el mismo día son dos planillas distintas, así
+              que la fecha sola no alcanza para distinguirlas. */}
+          <p className="truncate text-sm font-medium">
+            {formatFecha(planilla.fecha)}
+            {planilla.predio?.nombre ? ` · ${planilla.predio.nombre}` : ''}
+          </p>
           <p className="text-xs text-muted-foreground">
             {planilla.nueva
               ? 'Planilla nueva'
@@ -91,8 +96,10 @@ export function PanelPlanillas({ planillas }: { planillas: PlanillaDelCargue[] }
 
   return (
     <div className="space-y-2">
+      {/* La llave es fecha + predio: con dos predios el mismo día, `fecha`
+          sola repetía la key y React descartaba una de las dos filas. */}
       {planillas.map((p) => (
-        <FilaPlanilla key={p.fecha} planilla={p} />
+        <FilaPlanilla key={`${p.fecha}|${p.predio_id ?? 'sin'}`} planilla={p} />
       ))}
     </div>
   );
