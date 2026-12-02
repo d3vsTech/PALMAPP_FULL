@@ -223,6 +223,53 @@ function consolidarDesdeDetalles(detalles: DetalleLaboresOperario[]): CategoriaL
  * en otras. Leer solo el plano dejaba al operario huérfano: su grupo quedaba
  * sin desglose de labores y el encabezado caía al respaldo "Tercero #8".
  */
+/**
+ * Lo que el descanso remunerado suma a la proyección de una fila pendiente
+ * (§2.4, 2026-12-02). El dato vive en `proyeccion` y no en las columnas de la
+ * fila, que son lo persistido y valen cero hasta liquidar. Da `0` en FIJO, en
+ * operarios de tercero y en cualquier fila ya liquidada.
+ */
+function descansoProyectado(emp: NominaEmpleado): number {
+  const p = emp.proyeccion;
+  if (!p) return 0;
+  return p.total_dominicales + p.total_festivos + p.total_recargo_dominical;
+}
+
+/**
+ * De qué está hecha la proyección, para el tooltip. Solo las partes que suman:
+ * un FIJO pendiente trae jornales y cosecha en cero y no tiene nada que
+ * explicar. Con una sola parte tampoco hay desglose que mostrar.
+ */
+function desgloseProyectado(emp: NominaEmpleado): string | undefined {
+  const p = emp.proyeccion;
+  if (!p) return undefined;
+
+  const descanso = descansoProyectado(emp);
+  const partes = [
+    p.total_jornales > 0 ? `jornales ${fmtPesos(p.total_jornales)}` : null,
+    p.total_cosecha > 0 ? `cosecha ${fmtPesos(p.total_cosecha)}` : null,
+    descanso > 0 ? `descanso ${fmtPesos(descanso)}` : null,
+  ].filter((x): x is string => x != null);
+
+  return partes.length > 1 ? partes.join(' + ') : undefined;
+}
+
+/** Celda "Salario base": el valor y, cuando hay descanso, de dónde sale. */
+function CeldaSalarioBase({ emp }: { emp: NominaEmpleado }) {
+  const descanso = descansoProyectado(emp);
+
+  return (
+    <div title={desgloseProyectado(emp)}>
+      <span className="tabular-nums">{fmtPesos(toNumber(emp.salario_base))}</span>
+      {descanso > 0 && (
+        <span className="block text-xs text-muted-foreground">
+          incl. descanso {fmtPesos(descanso)}
+        </span>
+      )}
+    </div>
+  );
+}
+
 function idDeTercero(emp: NominaEmpleado): number | null {
   return emp.tercero_id ?? emp.operario?.tercero?.id ?? null;
 }
@@ -1736,7 +1783,7 @@ export default function NominaDetalle() {
                             </td>
                             <td className={`${td} hidden text-right tabular-nums text-muted-foreground lg:table-cell`}>
                               {/* Operario de tercero: no tiene salario base propio. */}
-                              {esOperario ? '—' : fmtPesos(toNumber(emp.salario_base))}
+                              {esOperario ? '—' : <CeldaSalarioBase emp={emp} />}
                             </td>
                             {abierta && (
                             <td className={`${td} text-right`}>

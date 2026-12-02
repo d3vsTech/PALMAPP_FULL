@@ -388,6 +388,24 @@ export interface NominaEmpleadoConcepto {
   concepto: { codigo: string; nombre: string };
 }
 
+/**
+ * Desglose de `salario_base` de una fila PENDIENTE (§2.4, 2026-12-02). Llega
+ * en números, no en strings como el resto de la fila. No incluye el
+ * complemento SMLV, ausencias, vacaciones, horas extra ni auxilio de
+ * transporte: eso sigue saliendo del preview (§5.1).
+ */
+export interface ProyeccionFilaPendiente {
+  total_jornales: number;
+  total_cosecha: number;
+  /** Descanso dominical remunerado. `0` en FIJO y en operarios de tercero. */
+  total_dominicales: number;
+  total_festivos: number;
+  /** Recargo por haber trabajado un domingo o un festivo. */
+  total_recargo_dominical: number;
+  /** Suma de los cinco anteriores: el mismo valor de `salario_base`. */
+  total_ganado: number;
+}
+
 export interface NominaEmpleado {
   id: number;
   nomina_id: number;
@@ -400,6 +418,15 @@ export interface NominaEmpleado {
   /** null cuando la fila es de operario (sin clasificación FIJO/VARIABLE). */
   salario_tipo: SalarioTipo | null;
   salario_base: string;
+  /**
+   * 2026-12-02 (§2.4) — Mientras la fila está PENDIENTE, `salario_base` no es
+   * lo guardado sino una proyección de lo ganado en el rango, y acá viene su
+   * desglose. En PRODUCCION ya incluye el descanso remunerado; antes era solo
+   * jornales + cosecha. Las columnas `total_dominicales` / `total_festivos` de
+   * la fila siguen en `"0.00"` hasta liquidar, porque son lo persistido: para
+   * pintar una fila pendiente se lee esto. `null` en toda fila LIQUIDADO.
+   */
+  proyeccion?: ProyeccionFilaPendiente | null;
   estado: EstadoNominaEmpleado;
   dias_trabajados: number | null;
   total_jornales: string;
