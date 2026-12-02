@@ -3952,7 +3952,7 @@ export default function NuevaPlanillaWizard({ modoLectura = false }: NuevaPlanil
                       Colaboradores ({coberturaFaltantes!.colaboradores_faltantes.length})
                     </p>
                     <ul className="text-sm space-y-0.5 max-h-40 overflow-y-auto">
-                      {coberturaFaltantes!.colaboradores_faltantes.map((c) => (
+                      {sortByFirstName(coberturaFaltantes!.colaboradores_faltantes).map((c) => (
                         <li key={`col-${c.id}`}>
                           {c.nombre_completo}
                           <span className="text-xs text-muted-foreground ml-1">
@@ -3973,7 +3973,7 @@ export default function NuevaPlanillaWizard({ modoLectura = false }: NuevaPlanil
                       Con novedad sin aprobar ({coberturaFaltantes!.con_novedad_pendiente!.length})
                     </p>
                     <ul className="text-sm space-y-0.5 max-h-40 overflow-y-auto">
-                      {coberturaFaltantes!.con_novedad_pendiente!.map((c) => (
+                      {sortByFirstName(coberturaFaltantes!.con_novedad_pendiente!).map((c) => (
                         <li key={`pend-${c.id}`}>
                           {c.nombre_completo}
                           <span className="text-xs text-muted-foreground ml-1">
@@ -4009,7 +4009,7 @@ export default function NuevaPlanillaWizard({ modoLectura = false }: NuevaPlanil
                       Trabajando en otro predio ({coberturaFaltantes!.presentes_en_otra_planilla!.length})
                     </p>
                     <ul className="text-sm space-y-0.5 max-h-40 overflow-y-auto">
-                      {coberturaFaltantes!.presentes_en_otra_planilla!.map((c) => (
+                      {sortByFirstName(coberturaFaltantes!.presentes_en_otra_planilla!).map((c) => (
                         <li key={`otra-${c.id}`}>
                           {c.nombre_completo}
                           <span className="text-xs text-muted-foreground ml-1">

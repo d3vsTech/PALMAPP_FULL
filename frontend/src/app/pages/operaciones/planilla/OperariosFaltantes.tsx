@@ -9,10 +9,11 @@
  * empresa, respetando el orden en que llegan.
  */
 import type { CoberturaOperarioFaltante } from '../../../../api/operaciones';
+import { sortByFirstName } from '../../../utils/personas';
 
 const SIN_EMPRESA = 'Sin contratista';
 
-/** Agrupa conservando el orden del backend, empresa y persona. */
+/** Agrupa conservando el orden de empresas del backend. */
 function porContratista(
   operarios: CoberturaOperarioFaltante[],
 ): Array<[string, CoberturaOperarioFaltante[]]> {
@@ -44,7 +45,7 @@ export default function OperariosFaltantes({
               {empresa} <span className="text-muted-foreground">({gente.length})</span>
             </p>
             <ul className="text-sm space-y-0.5">
-              {gente.map((o) => (
+              {sortByFirstName(gente).map((o) => (
                 <li key={`op-${o.id}`}>
                   {o.nombre_completo}
                   <span className="text-xs text-muted-foreground ml-1">· CC {o.cedula}</span>

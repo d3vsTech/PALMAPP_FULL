@@ -42,6 +42,7 @@ import {
   type ParamsIndicadores, type Quincena,
 } from '../../../api/operaciones';
 import { prediosApi } from '../../../api/plantacion';
+import { sortByFirstName } from '../../utils/personas';
 import { avisarOtraPlanillaEnBorrador } from '../../utils/avisosAprobarPlanilla';
 import { num } from '../../lib/formato';
 import { formatFecha } from '../../utils/fecha';
@@ -761,7 +762,7 @@ export default function Operaciones() {
                       Colaboradores ({coberturaFaltantes!.colaboradores_faltantes.length})
                     </p>
                     <ul className="text-sm space-y-0.5 max-h-40 overflow-y-auto">
-                      {coberturaFaltantes!.colaboradores_faltantes.map((c) => (
+                      {sortByFirstName(coberturaFaltantes!.colaboradores_faltantes).map((c) => (
                         <li key={`col-${c.id}`}>
                           {c.nombre_completo}
                           <span className="text-xs text-muted-foreground ml-1">
@@ -781,7 +782,7 @@ export default function Operaciones() {
                       Trabajando en otro predio ({coberturaFaltantes!.presentes_en_otra_planilla!.length})
                     </p>
                     <ul className="text-sm space-y-0.5 max-h-40 overflow-y-auto">
-                      {coberturaFaltantes!.presentes_en_otra_planilla!.map((c) => (
+                      {sortByFirstName(coberturaFaltantes!.presentes_en_otra_planilla!).map((c) => (
                         <li key={`otro-${c.id}`}>
                           {c.nombre_completo}
                           <span className="text-xs text-muted-foreground ml-1">
