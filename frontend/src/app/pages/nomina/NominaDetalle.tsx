@@ -254,19 +254,15 @@ function desgloseProyectado(emp: NominaEmpleado): string | undefined {
   return partes.length > 1 ? partes.join(' + ') : undefined;
 }
 
-/** Celda "Salario base": el valor y, cuando hay descanso, de dónde sale. */
+/**
+ * Celda "Salario base": solo el valor. El desglose va en el tooltip, sin
+ * segunda línea bajo la cifra (usuario, 2026-12-02).
+ */
 function CeldaSalarioBase({ emp }: { emp: NominaEmpleado }) {
-  const descanso = descansoProyectado(emp);
-
   return (
-    <div title={desgloseProyectado(emp)}>
-      <span className="tabular-nums">{fmtPesos(toNumber(emp.salario_base))}</span>
-      {descanso > 0 && (
-        <span className="block text-xs text-muted-foreground">
-          incl. descanso {fmtPesos(descanso)}
-        </span>
-      )}
-    </div>
+    <span className="tabular-nums" title={desgloseProyectado(emp)}>
+      {fmtPesos(toNumber(emp.salario_base))}
+    </span>
   );
 }
 
