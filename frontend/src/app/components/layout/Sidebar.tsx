@@ -11,7 +11,9 @@ import { useCerrarConEscape } from '../../hooks/useCerrarConEscape';
 import { useAuth, esAdmin } from '../../contexts/AuthContext';
 import { cn } from '../lib/utils';
 import { PalmappLogo } from '../common/PalmappLogo';
-import { EVT_ABRIR_MENU, useDestinoVolver, useEventoShell, useMenuColapsado } from './shellState';
+import {
+  EVT_ABRIR_MENU, useDestinoVolver, useEventoShell, useMenuColapsado, useRutaAnterior,
+} from './shellState';
 import {
   Home,
   ShoppingCart,
@@ -92,17 +94,22 @@ export function esRutaActiva(pathname: string, href: string): boolean {
 /**
  * Módulo del menú en el que está parado el usuario.
  *
- * Primero mira a dónde vuelve la flecha de la barra superior: una pantalla a
- * la que se llegó desde otro módulo pertenece al recorrido de ese módulo, no
- * al suyo. Ajustes de cosecha vive en Viajes, pero abierta desde el wizard de
- * pagos el usuario sigue dentro de Pagos, y el menú y la ruta de arriba tienen
- * que decir lo mismo que la flecha. Sin destino manda la ruta.
+ * Sigue al mismo origen que la flecha de volver: una pantalla a la que se
+ * llegó desde otro módulo pertenece al recorrido de ese módulo, no al suyo.
+ * Ajustes de cosecha vive en Viajes, pero abierta desde el wizard de pagos el
+ * usuario sigue dentro de Pagos, y desde el panel de inicio sigue en el panel.
+ * Decir una cosa arriba y llevar a otra con la flecha es lo que confunde.
+ *
+ * El orden es el de `volver`: un destino con contexto manda, luego la ruta de
+ * la que se viene, luego el destino declarado y por último la ruta propia.
  */
 export function useModuloActivo(): NavItem | undefined {
   const { pathname } = useLocation();
   const destino = useDestinoVolver();
-  const porOrigen = destino
-    ? navItems.find((item) => esRutaActiva(destino.to, item.href))
+  const previa = useRutaAnterior();
+  const origen = destino?.state ? destino.to : (previa ?? destino?.to);
+  const porOrigen = origen
+    ? navItems.find((item) => esRutaActiva(origen, item.href))
     : undefined;
   return porOrigen ?? navItems.find((item) => esRutaActiva(pathname, item.href));
 }

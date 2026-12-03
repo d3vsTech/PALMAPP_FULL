@@ -9,7 +9,7 @@
  * pegada arriba: se vuelve sin tener que subir el scroll. El título grande
  * solo se ve en celular, que en escritorio la barra ya trae la ruta.
  */
-import { ReactNode, useEffect, useRef, useState } from 'react';
+import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { ArrowLeft } from 'lucide-react';
 import { PalmappLogo } from '../common/PalmappLogo';
@@ -44,7 +44,9 @@ export default function InicioBarraMovil({ titulo, nivelRaiz = 1 }: InicioBarraM
     return () => scroller.removeEventListener('scroll', alMover);
   }, []);
 
-  useEffect(() => {
+  // Antes de pintar: la barra y el menú deducen de aquí en qué módulo está
+  // parado el usuario, y con el efecto normal la primera pintura va atrasada.
+  useLayoutEffect(() => {
     registrarRuta(pathname);
   }, [pathname]);
 
