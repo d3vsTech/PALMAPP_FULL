@@ -1866,7 +1866,18 @@ export default function NuevaNominaWizard() {
                                 sessionStorage.removeItem(`wizard_previews_${idEditar}`);
                               } catch { /* noop */ }
                             }
-                            navigate('/viajes/ajustes-cosecha', {
+                            // Las dos fechas del período, no solo el fin
+                            // (API_VIAJES §13.7): con solo `fecha_hasta` la
+                            // lista traía quincenas anteriores y dejaba de
+                            // coincidir con lo que anuncia este banner.
+                            const rango = new URLSearchParams();
+                            if (fechaInicio) rango.set('fecha_desde', fechaInicio);
+                            if (fechaFin) rango.set('fecha_hasta', fechaFin);
+                            const qs = rango.toString();
+                            const ruta = qs
+                              ? `/viajes/ajustes-cosecha?${qs}`
+                              : '/viajes/ajustes-cosecha';
+                            navigate(ruta, {
                               state: { from: 'nomina', nominaId, paso: 3 },
                             });
                           }}

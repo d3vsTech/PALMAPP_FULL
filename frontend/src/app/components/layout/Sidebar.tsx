@@ -11,7 +11,7 @@ import { useCerrarConEscape } from '../../hooks/useCerrarConEscape';
 import { useAuth, esAdmin } from '../../contexts/AuthContext';
 import { cn } from '../lib/utils';
 import { PalmappLogo } from '../common/PalmappLogo';
-import { EVT_ABRIR_MENU, useEventoShell, useMenuColapsado } from './shellState';
+import { EVT_ABRIR_MENU, useDestinoVolver, useEventoShell, useMenuColapsado } from './shellState';
 import {
   Home,
   ShoppingCart,
@@ -89,6 +89,24 @@ export function esRutaActiva(pathname: string, href: string): boolean {
   return pathname === href || (href !== '/' && pathname.startsWith(href));
 }
 
+/**
+ * Módulo del menú en el que está parado el usuario.
+ *
+ * Primero mira a dónde vuelve la flecha de la barra superior: una pantalla a
+ * la que se llegó desde otro módulo pertenece al recorrido de ese módulo, no
+ * al suyo. Ajustes de cosecha vive en Viajes, pero abierta desde el wizard de
+ * pagos el usuario sigue dentro de Pagos, y el menú y la ruta de arriba tienen
+ * que decir lo mismo que la flecha. Sin destino manda la ruta.
+ */
+export function useModuloActivo(): NavItem | undefined {
+  const { pathname } = useLocation();
+  const destino = useDestinoVolver();
+  const porOrigen = destino
+    ? navItems.find((item) => esRutaActiva(destino.to, item.href))
+    : undefined;
+  return porOrigen ?? navItems.find((item) => esRutaActiva(pathname, item.href));
+}
+
 /** Placeholder del logo: hasta dos iniciales del nombre de la finca. */
 function inicialesFinca(nombre?: string | null): string {
   const partes = (nombre ?? '').trim().split(/\s+/).filter(Boolean);
@@ -97,7 +115,7 @@ function inicialesFinca(nombre?: string | null): string {
 }
 
 export default function Sidebar() {
-  const location = useLocation();
+  const moduloActivo = useModuloActivo();
   const { user, hasPermiso } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [colapsado, setColapsado] = useMenuColapsado();
@@ -142,7 +160,7 @@ export default function Sidebar() {
             <div className="space-y-0.5">
               {seccion.items.map((item) => {
                 const Icon = item.icon;
-                const activo = esRutaActiva(location.pathname, item.href);
+                const activo = item.href === moduloActivo?.href;
                 return (
                   <Link
                     key={item.href}

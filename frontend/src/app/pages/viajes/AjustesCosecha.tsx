@@ -4,14 +4,18 @@
  * Pantalla dedicada a resolver cosechas con gajos pendientes tipo clavija.
  * Se llega solo desde el banner de alerta en el paso Cosecha del conteo.
  *
- * URL: /viajes/ajustes-cosecha
+ * URL: /viajes/ajustes-cosecha[?fecha_desde=&fecha_hasta=]
+ *
+ * Los dos parámetros recortan el listado por fecha de la planilla (§13.7).
+ * La nómina abre la pantalla con `fecha_hasta` en su fecha de fin para que no
+ * salgan pendientes de quincenas posteriores a la que se liquida.
  *
  * Diseño alineado con V.21/PalmApp — tabla + 3 botones por fila (uno por
  * acción). Al hacer click en un botón se abre el modal ya con la acción
  * seleccionada. Se conserva la conexión al backend real (§13 API_VIAJES.md).
  */
-import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useLocation } from 'react-router';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate, useLocation, useSearchParams } from 'react-router';
 import { Button } from '../../components/ui/button';
 import PageHeader from '../../components/common/PageHeader';
 import { Card, CardContent } from '../../components/ui/card';
@@ -26,13 +30,14 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription,
 } from '../../components/ui/dialog';
 import {
-  ArrowLeft, Ghost, ArrowLeftRight, PauseCircle,
-  Truck, Loader2, Sparkles,
+  Ghost, ArrowLeftRight, PauseCircle,
+  Truck, Loader2, Sparkles, CalendarRange,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   ajustesCosechaApi, AjusteGajosErrorCodes,
   type CosechaConAjustePendiente, type Accion, type ViajeDisponible,
+  type FiltroFechasAjustes,
 } from '../../../api/ajustesCosecha';
 
 function formatKg(kg: number | null | undefined): string {
@@ -45,33 +50,51 @@ function formatFechaCorta(fecha: string | null | undefined): string {
   return new Date(fecha + 'T00:00:00').toLocaleDateString('es-CO');
 }
 
+function formatFechaLarga(fecha: string): string {
+  return new Date(fecha + 'T00:00:00').toLocaleDateString('es-CO', {
+    day: 'numeric', month: 'long', year: 'numeric',
+  });
+}
+
+/** Texto del chip según qué extremos del recorte llegaron por la URL. */
+function textoFiltro({ fecha_desde, fecha_hasta }: FiltroFechasAjustes): string {
+  if (fecha_desde && fecha_hasta) {
+    return `Cosechas del ${formatFechaLarga(fecha_desde)} al ${formatFechaLarga(fecha_hasta)}`;
+  }
+  if (fecha_hasta) return `Cosechas hasta el ${formatFechaLarga(fecha_hasta)}`;
+  return `Cosechas desde el ${formatFechaLarga(fecha_desde as string)}`;
+}
+
 export default function AjustesCosecha() {
   const navigate = useNavigate();
   const location = useLocation();
+  const [params, setParams] = useSearchParams();
 
   // Cuando la pantalla se abre desde la alerta del wizard/detalle de nómina
-  // (navigate con { state: { from: 'nomina', nominaId, paso } }), el botón
-  // "Volver" regresa a la nómina en vez de al listado de Viajes.
+  // (navigate con { state: { from: 'nomina', nominaId, paso } }), tanto la
+  // flecha de la barra superior como el botón regresan a la nómina en vez de
+  // al listado de Viajes. Entrar por un lado y salir por el otro confunde.
   const navState = (location.state ?? null) as
     | { from?: string; nominaId?: number | null; paso?: number }
     | null;
   const vieneDeNomina = navState?.from === 'nomina' && !!navState?.nominaId;
   const volverLabel = vieneDeNomina ? 'Volver a Nómina' : 'Volver a Viajes';
-  const volverAlOrigen = () => {
-    if (vieneDeNomina && navState?.nominaId) {
-      // Al wizard en modo edición; el `state.from` le dice al wizard que
-      // restaure el paso desde donde vino (sessionStorage). Sin ese flag,
-      // el wizard arranca en paso 1 (comportamiento normal de "Editar").
-      navigate(`/nomina/${navState.nominaId}/editar`, {
-        state: { from: 'ajustes-cosecha' },
-      });
-    } else {
-      navigate('/viajes');
-    }
-  };
+
+  // El `state.from` le dice al wizard que restaure el paso desde donde vino
+  // (sessionStorage). Sin ese flag arranca en el paso 1, como un "Editar"
+  // normal. Memorizado: `PageHeader` lo usa como dependencia de su efecto.
+  const destino = useMemo(
+    () => (vieneDeNomina
+      ? { to: `/nomina/${navState?.nominaId}/editar`, state: { from: 'ajustes-cosecha' } }
+      : { to: '/viajes', state: undefined }),
+    [vieneDeNomina, navState?.nominaId],
+  );
+
+  const volverAlOrigen = () => navigate(destino.to, { state: destino.state });
 
   const [items, setItems] = useState<CosechaConAjustePendiente[]>([]);
   const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [cosechaSeleccionada, setCosechaSeleccionada] = useState<CosechaConAjustePendiente | null>(null);
   const [opcion, setOpcion] = useState<Accion | null>(null);
   const [motivo, setMotivo] = useState('');
@@ -81,19 +104,34 @@ export default function AjustesCosecha() {
   const [cargandoViajes, setCargandoViajes] = useState(false);
   const [enviando, setEnviando] = useState(false);
 
-  const cargar = async () => {
+  // El recorte vive en la URL: al volver del detalle o al recargar la
+  // pantalla se conserva, y el botón "Ver todas" solo tiene que limpiarla.
+  const fechaDesde = params.get('fecha_desde');
+  const fechaHasta = params.get('fecha_hasta');
+  const filtro: FiltroFechasAjustes = { fecha_desde: fechaDesde, fecha_hasta: fechaHasta };
+  const hayFiltro = Boolean(fechaDesde || fechaHasta);
+
+  const cargar = useCallback(async () => {
     setCargando(true);
+    setError(null);
     try {
-      const res = await ajustesCosechaApi.listar();
+      const res = await ajustesCosechaApi.listar({ fecha_desde: fechaDesde, fecha_hasta: fechaHasta });
       setItems(res.data.cosechas);
+    } catch (err) {
+      setItems([]);
+      setError(err instanceof Error ? err.message : 'No se pudieron cargar las cosechas con pendientes');
     } finally {
       setCargando(false);
     }
-  };
+  }, [fechaDesde, fechaHasta]);
 
   useEffect(() => {
     cargar();
-  }, []);
+  }, [cargar]);
+
+  // El origen viaja en `location.state`; sin reenviarlo, "Volver a Nómina"
+  // se pierde al quitar el recorte.
+  const verTodas = () => setParams({}, { replace: true, state: location.state });
 
   const abrirModal = (cosecha: CosechaConAjustePendiente, accion: Accion) => {
     setCosechaSeleccionada(cosecha);
@@ -161,10 +199,14 @@ export default function AjustesCosecha() {
     }
   };
 
-  // La más vieja arriba: es la que lleva más viajes sin resolver.
+  // Con filtro manda el backend, que ya ordena por fecha de planilla
+  // descendente. Sin filtro, la más vieja arriba: es la que lleva más viajes
+  // sin resolver.
   const filas = useMemo(
-    () => [...items].sort((a, b) => a.operacion.fecha.localeCompare(b.operacion.fecha)),
-    [items],
+    () => (hayFiltro
+      ? items
+      : [...items].sort((a, b) => a.operacion.fecha.localeCompare(b.operacion.fecha))),
+    [items, hayFiltro],
   );
 
   const viajeSeleccionado = viajesDisponibles.find((v) => String(v.id) === viajeDestino);
@@ -172,20 +214,32 @@ export default function AjustesCosecha() {
   return (
     <div className="space-y-6">
       <PageHeader
-        backTo={vieneDeNomina ? undefined : '/viajes'}
+        backTo={destino.to}
+        backState={destino.state}
         eyebrow={vieneDeNomina ? 'Nómina' : 'Viajes'}
         title="Ajustes de cosecha"
         description="Cosechas con gajos pendientes desde hace 3 viajes o más. Decide qué hacer con ellos."
-        actions={vieneDeNomina ? (
-          <Button variant="outline" onClick={volverAlOrigen}>
-            <ArrowLeft className="h-4 w-4" strokeWidth={2} />
-            {volverLabel}
-          </Button>
-        ) : undefined}
       />
 
+      {hayFiltro && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm">
+          <CalendarRange className="h-4 w-4 shrink-0 text-muted-foreground" strokeWidth={2} />
+          <span className="text-foreground">{textoFiltro(filtro)}</span>
+          <Button variant="ghost" size="sm" className="ml-auto" onClick={verTodas}>
+            Ver todas
+          </Button>
+        </div>
+      )}
+
       {/* Tabla */}
-      {cargando ? (
+      {error ? (
+        <Card>
+          <CardContent className="space-y-3 py-10 text-center">
+            <p className="text-sm text-destructive">{error}</p>
+            <Button variant="outline" onClick={cargar}>Reintentar</Button>
+          </CardContent>
+        </Card>
+      ) : cargando ? (
         <Card>
           <CardContent className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" strokeWidth={2} />
@@ -200,10 +254,14 @@ export default function AjustesCosecha() {
             </span>
             <h3 className="text-base font-semibold text-foreground">Todo en orden</h3>
             <p className="text-sm text-muted-foreground">
-              No hay cosechas con gajos pendientes que requieran ajuste.
+              {hayFiltro
+                ? 'No hay cosechas con gajos pendientes en ese rango de fechas.'
+                : 'No hay cosechas con gajos pendientes que requieran ajuste.'}
             </p>
           </div>
-          <Button onClick={volverAlOrigen}>{volverLabel}</Button>
+          {hayFiltro
+            ? <Button variant="outline" onClick={verTodas}>Ver todas</Button>
+            : <Button onClick={volverAlOrigen}>{volverLabel}</Button>}
         </Card>
       ) : (
         <Card className="gap-0 overflow-hidden">

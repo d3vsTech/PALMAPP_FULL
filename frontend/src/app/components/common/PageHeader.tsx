@@ -1,4 +1,4 @@
-import { ReactNode, useEffect } from 'react';
+import { ReactNode, useLayoutEffect } from 'react';
 import { Link } from 'react-router';
 import { ArrowLeft } from 'lucide-react';
 import { fijarVolver } from '../layout/shellState';
@@ -13,14 +13,22 @@ interface PageHeaderProps {
   actions?: ReactNode;
   /** Ruta a la que vuelve la flecha. */
   backTo?: string;
+  /**
+   * `location.state` que recibe esa ruta. Memorizarlo en la pantalla: un
+   * objeto nuevo en cada render vuelve a disparar el efecto.
+   */
+  backState?: unknown;
   className?: string;
 }
 
-export default function PageHeader({ title, description, eyebrow, actions, backTo, className }: PageHeaderProps) {
-  useEffect(() => {
-    fijarVolver(backTo ?? null);
+export default function PageHeader({ title, description, eyebrow, actions, backTo, backState, className }: PageHeaderProps) {
+  // `useLayoutEffect` y no `useEffect`: la barra superior y el menú derivan
+  // de este destino en qué módulo está parado el usuario. Con el efecto normal
+  // la primera pintura dice un módulo y la siguiente otro.
+  useLayoutEffect(() => {
+    fijarVolver(backTo ? { to: backTo, state: backState } : null);
     return () => fijarVolver(null);
-  }, [backTo]);
+  }, [backTo, backState]);
 
   return (
     <header className={cn('mb-2 flex flex-col gap-4 md:flex-row md:flex-wrap md:items-end md:justify-between', className)}>
@@ -28,6 +36,7 @@ export default function PageHeader({ title, description, eyebrow, actions, backT
         {backTo && (
           <Link
             to={backTo}
+            state={backState}
             aria-label="Volver"
             className="mt-1 flex h-9 w-9 shrink-0 group-data-[barra-volver]/shell:hidden items-center justify-center rounded-[10px] border border-border bg-card text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           >

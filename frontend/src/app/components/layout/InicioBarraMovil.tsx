@@ -13,7 +13,9 @@ import { ReactNode, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { ArrowLeft } from 'lucide-react';
 import { PalmappLogo } from '../common/PalmappLogo';
-import { useDestinoVolver } from './shellState';
+import {
+  esPantallaFormulario, leerRutaAnterior, registrarRuta, useDestinoVolver,
+} from './shellState';
 import { cn } from '../lib/utils';
 
 interface InicioBarraMovilProps {
@@ -42,10 +44,29 @@ export default function InicioBarraMovil({ titulo, nivelRaiz = 1 }: InicioBarraM
     return () => scroller.removeEventListener('scroll', alMover);
   }, []);
 
+  useEffect(() => {
+    registrarRuta(pathname);
+  }, [pathname]);
+
+  /** Hay historial propio de la app, no la pestaña recién abierta. */
+  const hayHistorial = () => (window.history.state?.idx ?? 0) > 0;
+
+  /**
+   * Volver donde el usuario estaba, no a un destino fijo.
+   *
+   * Un destino con `state` manda: la pantalla pidió devolver contexto, como el
+   * wizard de nómina, que sin él vuelve a arrancar en el paso 1. Si no, se
+   * retrocede por el historial, salvo que atrás quede un formulario: de un
+   * guardado no se vuelve al formulario que lo creó.
+   */
   const volver = () => {
-    if (destino) navigate(destino);
-    else if (window.history.state?.idx > 0) navigate(-1);
-    else navigate(`/${segmentos.slice(0, nivelRaiz).join('/')}`);
+    if (destino?.state) return navigate(destino.to, { state: destino.state });
+    const previa = leerRutaAnterior();
+    const sirveHistorial = previa && previa !== pathname && !esPantallaFormulario(previa);
+    if (sirveHistorial && hayHistorial()) return navigate(-1);
+    if (destino) return navigate(destino.to);
+    if (hayHistorial()) return navigate(-1);
+    navigate(`/${segmentos.slice(0, nivelRaiz).join('/')}`);
   };
 
   return (

@@ -13,11 +13,11 @@
 import { useAuth } from '../../contexts/AuthContext';
 import { useTheme } from '../../contexts/ThemeContext';
 import { ChevronDown, Download, LogOut, Moon, Search, Sun, User } from 'lucide-react';
-import { useLocation, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 import { useState, useRef, useEffect } from 'react';
 import { toast } from 'sonner';
 import { cn } from '../lib/utils';
-import { navItems, esRutaActiva, TITULOS_SECCION } from './Sidebar';
+import { useModuloActivo, TITULOS_SECCION } from './Sidebar';
 import { abrirBuscador } from './shellState';
 import { pedirInstalacion, useFormaInstalar } from '../../lib/appInstalable';
 import InicioBarraMovil from './InicioBarraMovil';
@@ -33,7 +33,6 @@ export default function Topbar() {
   const { user, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
-  const location = useLocation();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLElement>(null);
@@ -71,7 +70,7 @@ export default function Topbar() {
     else toast('Instala PalmApp en tu iPhone', { description: 'Toca el botón Compartir y luego "Agregar a inicio".' });
   };
 
-  const modulo = navItems.find((item) => esRutaActiva(location.pathname, item.href));
+  const modulo = useModuloActivo();
 
   const iniciales = (user?.nombre ?? 'U')
     .split(' ')

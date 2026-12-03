@@ -9,7 +9,7 @@ import { Link, useLocation } from 'react-router';
 import { LayoutGrid } from 'lucide-react';
 import { useAuth, esAdmin } from '../../contexts/AuthContext';
 import { cn } from '../lib/utils';
-import { navItems, esRutaActiva, type NavItem } from './Sidebar';
+import { navItems, useModuloActivo, type NavItem } from './Sidebar';
 import { abrirMenuMovil, esPantallaFormulario } from './shellState';
 
 /** Módulos que van en la barra inferior, en orden de preferencia. */
@@ -24,6 +24,7 @@ const CORTOS: Record<string, string> = {
 
 export default function BottomNav() {
   const location = useLocation();
+  const moduloActivo = useModuloActivo();
   const { user, hasPermiso } = useAuth();
 
   const visibles = navItems.filter((item) => {
@@ -38,7 +39,7 @@ export default function BottomNav() {
     .slice(0, 4);
 
   // Sin módulo activo entre los cuatro, el usuario está en otro: se resalta "Más".
-  const enOtro = !items.some((i) => esRutaActiva(location.pathname, i.href));
+  const enOtro = !items.some((i) => i.href === moduloActivo?.href);
 
   if (items.length === 0) return null;
 
@@ -56,7 +57,7 @@ export default function BottomNav() {
       <div className="mx-auto grid max-w-md grid-cols-5 px-2">
         {items.map((item) => {
           const Icon = item.icon;
-          const activo = esRutaActiva(location.pathname, item.href);
+          const activo = item.href === moduloActivo?.href;
           return (
             <Link
               key={item.href}

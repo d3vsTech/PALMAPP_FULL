@@ -44,12 +44,23 @@ export function useEventoShell(nombre: string, handler: () => void) {
   }, [nombre, handler]);
 }
 
-// Destino del botón de volver de la barra superior en celular. Lo fija el encabezado de cada pantalla.
+// Destino del botón de volver de la barra superior. Lo fija el encabezado de
+// cada pantalla. Lleva `state` porque a una pantalla se puede llegar desde dos
+// lados: ajustes de cosecha vuelve al listado de viajes o al wizard de nómina,
+// y el wizard necesita el `from` para restaurar el paso.
 const EVT_VOLVER = 'palmapp:volver';
-let destinoVolver: string | null = null;
 
-export function fijarVolver(destino: string | null) {
-  destinoVolver = destino;
+export interface DestinoVolver {
+  /** Ruta a la que navega la flecha. */
+  to: string;
+  /** `location.state` que recibe la pantalla destino. */
+  state?: unknown;
+}
+
+let destinoVolver: DestinoVolver | null = null;
+
+export function fijarVolver(destino: string | DestinoVolver | null) {
+  destinoVolver = typeof destino === 'string' ? { to: destino } : destino;
   window.dispatchEvent(new Event(EVT_VOLVER));
 }
 
@@ -62,6 +73,22 @@ export function useDestinoVolver() {
     () => destinoVolver
   );
 }
+
+// Ruta de la que viene el usuario, para que la flecha lo devuelva ahí y no a
+// un destino fijo. Una misma pantalla se abre desde varios lados: ajustes de
+// cosecha se abre desde Viajes, desde el panel de inicio y desde la nómina.
+let rutaActual: string | null = null;
+let rutaAnterior: string | null = null;
+
+/** La llama la barra superior en cada cambio de ruta. */
+export function registrarRuta(pathname: string) {
+  if (pathname === rutaActual) return;
+  rutaAnterior = rutaActual;
+  rutaActual = pathname;
+}
+
+/** Ruta anterior dentro de la app, o `null` si esta es la primera. */
+export const leerRutaAnterior = () => rutaAnterior;
 
 /** Formularios y asistentes: en celular ocultan el menú inferior y fijan sus botones abajo (.barra-acciones). */
 export const esPantallaFormulario = (ruta: string) =>

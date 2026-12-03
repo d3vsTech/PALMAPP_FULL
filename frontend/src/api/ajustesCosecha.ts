@@ -18,6 +18,10 @@
  *   GET  /viajes/ajuste-gajos
  *   GET  /viajes/ajuste-gajos/{cosecha}/viajes-disponibles
  *   POST /viajes/ajuste-gajos/{cosecha}
+ *
+ * El listado y el indicador aceptan `fecha_desde` / `fecha_hasta` opcionales
+ * (§13.7). Recortan por fecha de la operación, no del viaje, y no cambian
+ * la fórmula ni el umbral de 3 viajes. Sin ellos responden como siempre.
  */
 import { requestConToken } from './request';
 
@@ -27,6 +31,15 @@ function tkn() { return localStorage.getItem('palmapp_token'); }
 
 function get<T>(path: string): Promise<T> {
   return requestConToken<T>(path, { method: 'GET' }, tkn());
+}
+
+/** `?fecha_desde=...&fecha_hasta=...`, saltando los extremos sin valor. */
+function query(filtro?: FiltroFechasAjustes): string {
+  const p = new URLSearchParams();
+  if (filtro?.fecha_desde) p.set('fecha_desde', filtro.fecha_desde);
+  if (filtro?.fecha_hasta) p.set('fecha_hasta', filtro.fecha_hasta);
+  const qs = p.toString();
+  return qs ? `?${qs}` : '';
 }
 function post<T>(path: string, body: unknown): Promise<T> {
   return requestConToken<T>(path, {
@@ -46,6 +59,17 @@ export const AjusteGajosErrorCodes = {
   VIAJE_NO_EDITABLE: 'VIAJE_NO_EDITABLE',
   COSECHA_YA_ASIGNADA: 'COSECHA_YA_ASIGNADA',
 } as const;
+
+/**
+ * Recorte por fecha de la operación, ambos extremos inclusivos y opcionales.
+ * Formato `YYYY-MM-DD`. La nómina abre la pantalla con `fecha_hasta` en su
+ * fecha de fin: deja los pendientes del período y los anteriores, y esconde
+ * los de quincenas posteriores, que no afectan esa nómina.
+ */
+export interface FiltroFechasAjustes {
+  fecha_desde?: string | null;
+  fecha_hasta?: string | null;
+}
 
 export interface IndicadorAgregado {
   cosechas_afectadas: number;
@@ -79,6 +103,8 @@ export interface CosechaConAjustePendiente {
 export interface AjustesPendientesResponse {
   data: {
     indicador: IndicadorAgregado;
+    /** Recorte aplicado. `null` en el extremo que no viajó. */
+    filtro?: { fecha_desde: string | null; fecha_hasta: string | null };
     cosechas: CosechaConAjustePendiente[];
   };
 }
@@ -122,15 +148,15 @@ export const ajustesCosechaApi = {
    * Conteo simple para el banner de alerta.
    * GET /viajes/ajuste-gajos/indicador
    */
-  indicador: () =>
-    get<{ data: { count: number } }>(`${BASE}/indicador`),
+  indicador: (filtro?: FiltroFechasAjustes) =>
+    get<{ data: { count: number } }>(`${BASE}/indicador${query(filtro)}`),
 
   /**
    * Listado completo con indicador agregado y cosechas afectadas.
    * GET /viajes/ajuste-gajos
    */
-  listar: () =>
-    get<AjustesPendientesResponse>(`${BASE}`),
+  listar: (filtro?: FiltroFechasAjustes) =>
+    get<AjustesPendientesResponse>(`${BASE}${query(filtro)}`),
 
   /**
    * Viajes en estado CREADO que no tienen esta cosecha asignada.
