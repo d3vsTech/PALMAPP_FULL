@@ -29,7 +29,7 @@ export default function PageHeader({ title, description, eyebrow, actions, backT
           <Link
             to={backTo}
             aria-label="Volver"
-            className="mt-1 flex h-9 w-9 shrink-0 group-data-[barra-volver]/shell:max-md:hidden items-center justify-center rounded-[10px] border border-border bg-card text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            className="mt-1 flex h-9 w-9 shrink-0 group-data-[barra-volver]/shell:hidden items-center justify-center rounded-[10px] border border-border bg-card text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           >
             <ArrowLeft className="h-4 w-4" strokeWidth={2} />
           </Link>

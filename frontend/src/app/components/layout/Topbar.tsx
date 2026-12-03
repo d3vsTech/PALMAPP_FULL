@@ -5,9 +5,10 @@
  * qué módulo está parado el usuario. El scroll no es el de la ventana: vive
  * en el `main` de `AppShell`, que es el padre de este header.
  *
- * En celular el inicio de la barra lo arma `InicioBarraMovil`: flecha de
- * volver o logo, y el título del módulo. El menú completo se abre desde la
- * barra inferior, no desde aquí.
+ * El inicio de la barra lo arma `InicioBarraMovil`: flecha de volver o logo, y
+ * en celular el título del módulo. La flecha vive aquí, no en el encabezado de
+ * la página, para no tener que subir el scroll para volver. El menú completo se
+ * abre desde la barra inferior, no desde aquí.
  */
 import { useAuth } from '../../contexts/AuthContext';
 import { useTheme } from '../../contexts/ThemeContext';

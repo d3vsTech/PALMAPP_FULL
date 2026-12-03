@@ -1413,7 +1413,7 @@ export default function NuevoPredioWizard() {
               size="icon"
               aria-label="Volver"
               onClick={() => navigate('/plantacion')}
-              className="rounded-xl group-data-[barra-volver]/shell:max-md:hidden"
+              className="rounded-xl group-data-[barra-volver]/shell:hidden"
             >
               <ArrowLeft className="h-5 w-5" />
             </Button>

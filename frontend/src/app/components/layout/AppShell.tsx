@@ -27,8 +27,8 @@ export default function AppShell({ children }: AppShellProps) {
   const location = useLocation();
 
   return (
-    // `data-barra-volver` lo lee PageHeader para esconder su flecha en celular
-    // cuando la barra superior ya trae una.
+    // `data-barra-volver` lo lee PageHeader para esconder su flecha: la barra
+    // superior ya trae una, y esa no se va con el scroll.
     <div data-barra-volver className="group/shell flex h-dvh overflow-hidden bg-frame">
       <Sidebar />
       {/* `min-w-0`: un hijo de flex no baja de su ancho de contenido a menos

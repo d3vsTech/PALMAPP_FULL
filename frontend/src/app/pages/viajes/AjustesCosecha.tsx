@@ -10,7 +10,7 @@
  * acción). Al hacer click en un botón se abre el modal ya con la acción
  * seleccionada. Se conserva la conexión al backend real (§13 API_VIAJES.md).
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router';
 import { Button } from '../../components/ui/button';
 import PageHeader from '../../components/common/PageHeader';
@@ -161,6 +161,12 @@ export default function AjustesCosecha() {
     }
   };
 
+  // La más vieja arriba: es la que lleva más viajes sin resolver.
+  const filas = useMemo(
+    () => [...items].sort((a, b) => a.operacion.fecha.localeCompare(b.operacion.fecha)),
+    [items],
+  );
+
   const viajeSeleccionado = viajesDisponibles.find((v) => String(v.id) === viajeDestino);
 
   return (
@@ -216,7 +222,7 @@ export default function AjustesCosecha() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {items.map((cosecha) => (
+                {filas.map((cosecha) => (
                   <tr key={cosecha.id} className="transition-colors hover:bg-muted/40">
                     <td className="px-5 py-3">
                       <p className="whitespace-nowrap font-semibold text-foreground">
