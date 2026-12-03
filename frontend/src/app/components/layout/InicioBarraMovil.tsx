@@ -48,7 +48,11 @@ export default function InicioBarraMovil({ titulo, nivelRaiz = 1 }: InicioBarraM
     registrarRuta(pathname);
   }, [pathname]);
 
-  /** Hay historial propio de la app, no la pestaña recién abierta. */
+  /**
+   * Hay historial propio de la app. React Router numera sus entradas desde
+   * cero, así que pasado el cero la de atrás es siempre una pantalla de la
+   * app, nunca el sitio del que venía la pestaña.
+   */
   const hayHistorial = () => (window.history.state?.idx ?? 0) > 0;
 
   /**
@@ -58,14 +62,17 @@ export default function InicioBarraMovil({ titulo, nivelRaiz = 1 }: InicioBarraM
    * wizard de nómina, que sin él vuelve a arrancar en el paso 1. Si no, se
    * retrocede por el historial, salvo que atrás quede un formulario: de un
    * guardado no se vuelve al formulario que lo creó.
+   *
+   * La ruta anterior solo se consulta para eso último. Mandar sobre ella haría
+   * que una recarga de la pantalla, que la borra, devolviera al destino fijo
+   * aunque el historial siga completo.
    */
   const volver = () => {
     if (destino?.state) return navigate(destino.to, { state: destino.state });
     const previa = leerRutaAnterior();
-    const sirveHistorial = previa && previa !== pathname && !esPantallaFormulario(previa);
-    if (sirveHistorial && hayHistorial()) return navigate(-1);
+    const atrasHayFormulario = Boolean(previa && esPantallaFormulario(previa));
+    if (!atrasHayFormulario && hayHistorial()) return navigate(-1);
     if (destino) return navigate(destino.to);
-    if (hayHistorial()) return navigate(-1);
     navigate(`/${segmentos.slice(0, nivelRaiz).join('/')}`);
   };
 
