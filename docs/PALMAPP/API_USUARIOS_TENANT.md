@@ -32,6 +32,7 @@ Todas las rutas de este modulo requieren:
 |----------|--------|-------------------|
 | `/api/v1/tenant/usuarios` | GET | `usuarios.ver` |
 | `/api/v1/tenant/usuarios` | POST | `usuarios.crear` |
+| `/api/v1/tenant/usuarios/{user}` | GET | `usuarios.ver` |
 | `/api/v1/tenant/usuarios/{user}` | PUT | `usuarios.editar` |
 | `/api/v1/tenant/usuarios/{user}` | DELETE | `usuarios.eliminar` |
 | `/api/v1/tenant/usuarios/{user}/toggle` | PATCH | `usuarios.desactivar` |
@@ -110,6 +111,44 @@ GET /api/v1/tenant/usuarios?search=juan&estado=true
 | `resumen.total` | Total de usuarios asignados al tenant (sin aplicar filtros) |
 | `resumen.activos` | Usuarios con acceso a la finca (`estado = true`) |
 | `resumen.inactivos` | Usuarios sin acceso a la finca (`estado = false`) |
+
+---
+
+## 1.1. Ver un usuario del tenant
+
+```
+GET /api/v1/tenant/usuarios/{user_id}
+```
+
+Devuelve un solo usuario con **los mismos campos que cada fila del listado**. Sirve para precargar el formulario de "Editar" cuando no se tiene la fila en memoria (por ejemplo, al entrar directo por URL a `/usuarios/4/editar` o al recargar la pagina). Si el front ya tiene la fila del listado, no hace falta llamarlo.
+
+Requiere el permiso `usuarios.ver` (el mismo del listado).
+
+### Respuesta exitosa (200)
+
+```json
+{
+  "data": {
+    "id": 4,
+    "name": "Carlos Rodriguez",
+    "email": "carlos@laesperanza.com",
+    "status": true,
+    "is_admin": false,
+    "estado": true,
+    "asignado_at": "2026-03-15T11:00:00.000000Z"
+  }
+}
+```
+
+> No incluye permisos. Para eso usar `GET /api/v1/tenant/usuarios/{user_id}/permisos` (seccion 6).
+
+### Errores posibles
+
+| Codigo | Respuesta | Descripcion |
+|--------|-----------|-------------|
+| 403 | Sin permiso | El usuario autenticado no tiene `usuarios.ver` |
+| 404 | `USER_NOT_IN_TENANT` | El usuario existe pero no esta asignado a esta finca |
+| 404 | Not found | No existe un usuario con ese id |
 
 ---
 
@@ -291,22 +330,29 @@ GET /api/v1/tenant/usuarios/{user_id}/permisos
   "permisos_directos": [
     "operaciones.ver",
     "operaciones.crear",
-    "cosecha.ver",
-    "cosecha.crear",
     "nomina.ver"
   ],
   "permisos_efectivos": [
     "operaciones.ver",
     "operaciones.crear",
-    "cosecha.ver",
-    "cosecha.crear",
     "nomina.ver"
   ],
   "permisos_disponibles": [
     "dashboard.ver",
-    "lotes.ver",
-    "lotes.crear",
-    "..."
+    "lotes.ver", "lotes.crear", "lotes.editar", "lotes.eliminar",
+    "sublotes.ver", "sublotes.crear", "sublotes.editar", "sublotes.eliminar",
+    "lineas.ver", "lineas.crear", "lineas.editar", "lineas.eliminar",
+    "palmas.ver", "palmas.crear", "palmas.editar", "palmas.eliminar",
+    "colaboradores.ver", "colaboradores.crear", "colaboradores.editar", "colaboradores.eliminar",
+    "contratos.ver", "contratos.crear", "contratos.editar", "contratos.eliminar",
+    "operaciones.ver", "operaciones.crear", "operaciones.editar", "operaciones.eliminar", "operaciones.aprobar",
+    "viajes.ver", "viajes.crear", "viajes.editar", "viajes.eliminar",
+    "nomina.ver", "nomina.crear", "nomina.editar", "nomina.eliminar", "nomina.liquidar", "nomina.cerrar",
+    "nomina-conceptos.ver", "nomina-conceptos.gestionar",
+    "usuarios.ver", "usuarios.crear", "usuarios.editar", "usuarios.eliminar",
+    "usuarios.ver_permisos", "usuarios.editar_permisos", "usuarios.desactivar",
+    "configuracion.editar",
+    "market.catalogo", "market.carrito", "market.pedidos"
   ],
   "dependencias": {
     "colaboradores.ver": ["contratos.ver"],
@@ -326,7 +372,7 @@ GET /api/v1/tenant/usuarios/{user_id}/permisos
   "is_admin": true,
   "permisos_directos": [],
   "permisos_efectivos": ["dashboard.ver", "lotes.ver", "...todos los permisos..."],
-  "permisos_disponibles": ["dashboard.ver", "lotes.ver", "..."],
+  "permisos_disponibles": ["dashboard.ver", "lotes.ver", "... (todos los permisos del sistema)"],
   "dependencias": {
     "colaboradores.ver": ["contratos.ver"],
     "colaboradores.crear": ["contratos.crear"],
@@ -523,7 +569,23 @@ const agruparPorModulo = (permisos) => {
   return modulos
 }
 
-// Ejemplo: { dashboard: ['dashboard.ver'], lotes: ['lotes.ver', 'lotes.crear', ...], ... }
+// Resultado esperado con el catalogo actual:
+// {
+//   dashboard:        ['dashboard.ver'],
+//   lotes:            ['lotes.ver', 'lotes.crear', 'lotes.editar', 'lotes.eliminar'],
+//   sublotes:         ['sublotes.ver', ...],
+//   lineas:           ['lineas.ver', ...],
+//   palmas:           ['palmas.ver', ...],
+//   colaboradores:    ['colaboradores.ver', ...],
+//   contratos:        ['contratos.ver', ...],
+//   operaciones:      ['operaciones.ver', ..., 'operaciones.aprobar'],
+//   viajes:           ['viajes.ver', ...],
+//   nomina:           ['nomina.ver', ..., 'nomina.liquidar', 'nomina.cerrar'],
+//   'nomina-conceptos': ['nomina-conceptos.ver', 'nomina-conceptos.gestionar'],
+//   usuarios:         ['usuarios.ver', ..., 'usuarios.ver_permisos', 'usuarios.editar_permisos', 'usuarios.desactivar'],
+//   configuracion:    ['configuracion.editar'],
+//   market:           ['market.catalogo', 'market.carrito', 'market.pedidos'],
+// }
 ```
 
 ### Mapa completo de permisos del modulo Usuarios
@@ -553,6 +615,8 @@ const agruparPorModulo = (permisos) => {
    → Recargar tabla
 
 3. Click "Editar" en un usuario
+   → Precargar con la fila del listado; si no esta en memoria
+     (entrada directa por URL o recarga): GET /api/v1/tenant/usuarios/{id}
    → Formulario: nombre, email, password (opcional)
    → PUT /api/v1/tenant/usuarios/{id}
    → Recargar tabla
@@ -573,3 +637,114 @@ const agruparPorModulo = (permisos) => {
    → DELETE /api/v1/tenant/usuarios/{id}
    → Recargar tabla
 ```
+
+---
+
+## Apendice: Catalogo completo de permisos del sistema
+
+> Estos son todos los valores validos para el campo `permisos` en `PUT /permisos` y para `permisos_disponibles` en la respuesta de `GET /permisos`. Fuente: `RolesAndPermissionsSeeder`.
+
+### Dashboard
+
+| Permiso | Descripcion |
+|---------|-------------|
+| `dashboard.ver` | Acceso al panel principal |
+
+### Plantacion (Lotes, Sublotes, Lineas, Palmas)
+
+> Sin dependencias automaticas entre si. Cada modulo se asigna de forma independiente.
+
+| Permiso | Descripcion |
+|---------|-------------|
+| `lotes.ver` / `lotes.crear` / `lotes.editar` / `lotes.eliminar` | CRUD de lotes |
+| `sublotes.ver` / `sublotes.crear` / `sublotes.editar` / `sublotes.eliminar` | CRUD de sublotes |
+| `lineas.ver` / `lineas.crear` / `lineas.editar` / `lineas.eliminar` | CRUD de lineas |
+| `palmas.ver` / `palmas.crear` / `palmas.editar` / `palmas.eliminar` | CRUD de palmas |
+
+### Colaboradores y Contratos
+
+> **Dependencia automatica:** al asignar un permiso de colaboradores, el backend asigna automaticamente el permiso equivalente de contratos.
+
+| Permiso padre | Permiso que se agrega automaticamente |
+|---------------|--------------------------------------|
+| `colaboradores.ver` | `contratos.ver` |
+| `colaboradores.crear` | `contratos.crear` |
+| `colaboradores.editar` | `contratos.editar` |
+| `colaboradores.eliminar` | `contratos.eliminar` |
+
+### Operaciones (Planilla)
+
+| Permiso | Descripcion |
+|---------|-------------|
+| `operaciones.ver` | Ver registros de planilla |
+| `operaciones.crear` | Crear registros de planilla |
+| `operaciones.editar` | Editar registros de planilla |
+| `operaciones.eliminar` | Eliminar registros de planilla |
+| `operaciones.aprobar` | Aprobar planillas |
+| `operaciones.importar` | Importar jornales y cosechas históricos desde Excel |
+| `operaciones.desaprobar` | **Especial.** Devolver una planilla APROBADA a BORRADOR (solo si ninguna nómina que cubra la fecha ha liquidado). No lo incluye `operaciones.aprobar`; se asigna aparte |
+
+> **Cosechas y jornales no tienen permisos propios.** Registrar, editar o eliminar cosechas, jornales y grupos de jornales exige `operaciones.crear`, `operaciones.editar` u `operaciones.eliminar`. Los antiguos `cosecha.*`, `jornales.*` y `auxiliares.*` (12 permisos) se retiraron el 2026-12-01: ninguna ruta los validaba. Ya no llegan en `permisos_disponibles` y `PUT /permisos` responde 422 si se envían. Ver `docs/ENTREGA_FRONT_PERMISOS_OPERACIONES.md`.
+
+### Viajes
+
+| Permiso | Descripcion |
+|---------|-------------|
+| `viajes.ver` / `viajes.crear` / `viajes.editar` / `viajes.eliminar` | CRUD de viajes (reconteo, validación y finalizar van con `viajes.editar`) |
+| `viajes.reabrir` | **Especial.** Reabrir un viaje FINALIZADO, que vuelve a CREADO (solo si ninguna nómina que cubra la fecha del viaje o de sus cosechas ha liquidado). No lo incluye `viajes.editar`; se asigna aparte |
+| `viajes.importar` | Importar viajes históricos desde Excel o CSV (deja viajes FINALIZADOS con promedios kg/gajo: administrativo). La plantilla también se descarga con `viajes.ver` |
+
+### Nomina
+
+| Permiso | Descripcion |
+|---------|-------------|
+| `nomina.ver` | Ver nominas |
+| `nomina.crear` | Crear nominas |
+| `nomina.editar` | Editar nominas |
+| `nomina.eliminar` | Eliminar nominas |
+| `nomina.liquidar` | Liquidar nominas |
+| `nomina.cerrar` | Cerrar nominas |
+| `nomina.pagar-tercero` | Registrar el pago del acta de un contratista (tercero) |
+| `nomina.importar` | Importar nóminas históricas (pagos hechos fuera del sistema) desde Excel o CSV y borrar lo importado: deja nóminas CERRADAS con los valores del archivo (administrativo). La plantilla también se descarga con `nomina.ver` |
+| `nomina-conceptos.ver` | Ver conceptos de nomina |
+| `nomina-conceptos.gestionar` | Crear/editar/eliminar conceptos de nomina |
+
+### Liquidaciones (cesantías, intereses, prima, vacaciones, liquidación final)
+
+Contrato y tabla acción → permiso en [API_LIQUIDACIONES.md](API_LIQUIDACIONES.md) §0.
+
+| Permiso | Descripcion |
+|---------|-------------|
+| `liquidaciones.ver` | Ver períodos, resumen, desprendibles, vacaciones, liquidaciones finales y sus comprobantes |
+| `liquidaciones.crear` | Crear un período de prestaciones o una liquidación final (borrador) |
+| `liquidaciones.editar` | Editar un período o una liquidación final en borrador, agregar/quitar colaboradores, registrar una vacación histórica individual |
+| `liquidaciones.eliminar` | Eliminar un borrador o un registro histórico cargado desde archivo |
+| `liquidaciones.liquidar` | Preview, confirmar, reabrir, aprobar y anular (períodos, vacaciones y liquidaciones finales) |
+| `liquidaciones.pagar` | Registrar / anular la consignación o el pago |
+| `liquidaciones.importar` | **Especial (2026-10-16).** Cargar los históricos desde Excel o CSV (cesantías e intereses, prima, vacaciones y liquidaciones finales): deja períodos CERRADOS, vacaciones y liquidaciones PAGADAS con los valores del archivo (administrativo). No lo incluye `liquidaciones.editar`; se asigna aparte (`AddLiquidacionesImportarPermissionSeeder` lo da a los ADMIN). La plantilla también se descarga con `liquidaciones.ver` |
+
+### Gestion de Usuarios
+
+| Permiso | Descripcion |
+|---------|-------------|
+| `usuarios.ver` | Ver lista de usuarios del tenant |
+| `usuarios.crear` | Crear o asignar usuarios al tenant |
+| `usuarios.editar` | Editar datos de un usuario |
+| `usuarios.eliminar` | Remover usuario del tenant |
+| `usuarios.desactivar` | Activar/desactivar usuario (`PATCH /toggle`) |
+| `usuarios.ver_permisos` | Ver pantalla de permisos de un usuario |
+| `usuarios.editar_permisos` | Guardar o revocar permisos de un usuario |
+
+### Configuracion
+
+| Permiso | Descripcion |
+|---------|-------------|
+| `configuracion.editar` | Editar configuracion general de la finca |
+
+### Market (Modulo B2B)
+
+| Permiso | Descripcion |
+|---------|-------------|
+| `market.catalogo` | Acceso al catalogo de productos del marketplace |
+| `market.carrito` | Gestionar carrito de compras |
+| `market.pedidos` | Ver y gestionar pedidos |

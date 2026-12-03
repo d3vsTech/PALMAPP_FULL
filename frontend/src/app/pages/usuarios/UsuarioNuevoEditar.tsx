@@ -30,15 +30,21 @@ export default function UsuarioNuevoEditar() {
     if (!esEdicion || !token) return;
     (async () => {
       try {
-        // GET /usuarios/{id} retorna { data: UsuarioTenant }
         const res = await usuariosApi.getUsuario(Number(id));
-        const u = res.data;
-        if (u) { setNombre(u.name ?? ''); setEmail(u.email ?? ''); }
+        setNombre(res.data.name ?? '');
+        setEmail(res.data.email ?? '');
       } catch (err) {
+        // El usuario puede haber salido de la finca desde otra pantalla.
+        const code = (err as { code?: string } | null)?.code;
+        if (code === 'USER_NOT_IN_TENANT') {
+          toast.error('El usuario ya no está asignado a esta finca');
+          navigate('/usuarios');
+          return;
+        }
         toast.error(err instanceof Error ? err.message : 'Error al cargar usuario');
       } finally { setCargando(false); }
     })();
-  }, [id, esEdicion, token]);
+  }, [id, esEdicion, token, navigate]);
 
   const limpiarError = (campo: string) =>
     setErrors(p => { const n = { ...p }; delete n[campo]; return n; });

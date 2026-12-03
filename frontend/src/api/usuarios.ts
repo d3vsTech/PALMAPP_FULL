@@ -5,7 +5,7 @@
  * Headers: Authorization Bearer + X-Tenant-Id (apiClient los agrega).
  */
 
-import { apiClient } from './client';
+import { apiClient, type ApiError } from './client';
 
 const T = true;
 
@@ -85,9 +85,28 @@ export const usuariosApi = {
     );
   },
 
-  /** Detalle de un usuario */
-  getUsuario: (id: number) =>
-    apiClient.get<{ data: UsuarioTenant }>(`/v1/tenant/usuarios/${id}`, T),
+  /**
+   * Un usuario por id, con los mismos campos que una fila del listado (§1.1).
+   * Para precargar el formulario de edición al entrar por URL o al recargar.
+   * No trae permisos: esos salen de `getPermisos`.
+   *
+   * La ruta es nueva y hay servidores que todavía no la tienen: ahí responden
+   * 405 y el usuario sale del listado, que no es paginado y trae los mismos
+   * campos. Se puede borrar este rodeo cuando todos los backends estén al día.
+   */
+  getUsuario: async (id: number): Promise<{ data: UsuarioTenant }> => {
+    try {
+      return await apiClient.get<{ data: UsuarioTenant }>(`/v1/tenant/usuarios/${id}`, T);
+    } catch (err) {
+      if ((err as ApiError | null)?.status !== 405) throw err;
+      const lista = await apiClient.get<ListUsuariosResponse>('/v1/tenant/usuarios', T);
+      const usuario = lista.data.find((u) => u.id === id);
+      if (!usuario) {
+        throw { message: 'El usuario no está asignado a esta finca', code: 'USER_NOT_IN_TENANT', status: 404 } satisfies ApiError;
+      }
+      return { data: usuario };
+    }
+  },
 
   /** Crear usuario */
   createUsuario: (payload: CreateUsuarioPayload) =>
