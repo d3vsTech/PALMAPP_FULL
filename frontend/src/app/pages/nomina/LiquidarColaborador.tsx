@@ -1579,8 +1579,6 @@ export default function LiquidarColaborador() {
               desprendible (mismo shape, distinta variante visual). */}
           <DetalleDescansos
             items={preview.detalle_dominicales_festivos}
-            diasPerdidos={preview.dias_descanso_perdidos ?? undefined}
-            totalDescansoPerdido={preview.total_descanso_perdido ?? undefined}
             formatMoney={(n) => `$${n.toLocaleString('es-CO')}`}
             titulo="Descansos por día"
           />

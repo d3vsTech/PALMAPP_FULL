@@ -262,8 +262,6 @@ export default function DesprendiblePago() {
           />
           <DetalleDescansos
             items={liquidacion.detalle_descansos}
-            diasPerdidos={liquidacion.dias_descanso_perdidos}
-            totalDescansoPerdido={liquidacion.total_descanso_perdido}
             formatMoney={fmt}
             variant="compact"
             titulo="Detalle de descansos"

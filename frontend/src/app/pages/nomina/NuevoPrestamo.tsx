@@ -215,6 +215,18 @@ export default function NuevoPrestamo() {
     }
   };
 
+  /**
+   * En una finca QUINCENAL van las dos, para que se vea cuál rige. En una
+   * MENSUAL solo Mensual: no hay quincena que descontar y la otra píldora
+   * solo hace dudar.
+   */
+  const opcionesFrecuencia = periodicidadTenant === 'MENSUAL'
+    ? [{ value: 'MENSUAL' as const, label: 'Mensual' }]
+    : [
+      { value: 'QUINCENAL' as const, label: 'Quincenal' },
+      { value: 'MENSUAL' as const, label: 'Mensual' },
+    ];
+
   const req = <span className="text-destructive">*</span>;
 
   return (
@@ -351,19 +363,17 @@ export default function NuevoPrestamo() {
         </CardHeader>
         <CardContent className="space-y-5">
 
-          {/* Frecuencia de descuento (viene del tenant, readonly) */}
+          {/* Frecuencia de descuento. Sale de `tipo_pago_nomina` y la API no
+              recibe otra: API_PRESTAMOS §8 pide mostrarla de solo lectura.
+              Se pinta a color pleno, no apagada, porque es un dato en firme
+              y no un control roto. */}
           <div className="space-y-2">
-            <Label>Frecuencia de descuento {req}</Label>
-            {/* La frecuencia la fija la finca en configuración, asi que
-                aqui solo se muestra: el cambio no hace nada. */}
-            <div className="pointer-events-none opacity-70">
+            <Label>Frecuencia de descuento</Label>
+            <div className="pointer-events-none" aria-readonly="true">
               <SegmentedTabs
                 value={periodicidadTenant}
                 onChange={() => {}}
-                options={[
-                  { value: 'QUINCENAL', label: 'Quincenal' },
-                  { value: 'MENSUAL', label: 'Mensual' },
-                ]}
+                options={opcionesFrecuencia}
               />
             </div>
             <p className="text-xs text-muted-foreground">

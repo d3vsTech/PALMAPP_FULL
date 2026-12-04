@@ -138,13 +138,27 @@ export default function VerLiquidacion() {
       motivos: motivosRemunerados(liquidacion.detalle_ausencias),
     })
     : [];
+  // Un VARIABLE no tiene sueldo base: se le paga por producción. Esta línea
+  // es la suma de sus jornales de labor, así que se llama igual que en
+  // Liquidar colaborador. Solo el FIJO tiene un básico que prorratear.
+  const etiquetaBase = empleado.salario_tipo === 'FIJO' ? 'Sueldo básico' : 'Jornales';
+  const diasDescanso = liquidacion.dias_descanso_ganados ?? 0;
+  const recargoDominical =
+    (liquidacion.total_recargo_dominical ?? 0) + (liquidacion.total_recargo_festivo ?? 0);
+  const etiquetaRecargo = liquidacion.porcentaje_recargo_dominical != null
+    ? `Recargo dominical / festivo · ${liquidacion.porcentaje_recargo_dominical} %`
+    : 'Recargo dominical / festivo';
+  // Días que paga esta nómina; los tramos `DIRECTO` los pagó Liquidaciones.
+  const diasVacacionesPagados = (liquidacion.detalle_vacaciones ?? [])
+    .filter((v) => v.pagada_aqui)
+    .reduce((total, v) => total + (v.dias_remunerados ?? v.dias), 0);
   // Aportes de ley arriba, como Salud y Pensión del diseño; el resto debajo.
   const legales = liquidacion.deducciones.filter((d) => d.porcentaje != null);
   const otrasDeducciones = liquidacion.deducciones.filter((d) => d.porcentaje == null);
+  // Solo el nombre. El porcentaje y la base se quitaron: el que lee la
+  // liquidación quiere el valor, no la fórmula.
   const etiquetaDeduccion = (d: (typeof liquidacion.deducciones)[number]) =>
-    d.nombre
-    + (d.porcentaje != null && d.base != null ? ` (${d.porcentaje} % sobre ${fmt(d.base)})` : '')
-    + (d.observacion ? ` · ${d.observacion}` : '');
+    d.nombre + (d.observacion ? ` · ${d.observacion}` : '');
 
   return (
     <div className="space-y-6">
@@ -193,7 +207,7 @@ export default function VerLiquidacion() {
             </CardHeader>
             <CardContent className="space-y-2">
               {liquidacion.total_jornales > 0 && (
-                <FilaMonto label="Sueldo base" value={fmt(liquidacion.total_jornales)} />
+                <FilaMonto label={etiquetaBase} value={fmt(liquidacion.total_jornales)} />
               )}
               {liquidacion.total_cosecha > 0 && (
                 <FilaMonto label="Cosecha" value={fmt(liquidacion.total_cosecha)} />
@@ -211,6 +225,42 @@ export default function VerLiquidacion() {
                   value={fmt(linea.valor)}
                 />
               ))}
+              {/* PR-L15 - Solo las vacaciones que paga esta nómina. Las de una
+                  vacación DIRECTO llegan en 0 y no arman fila. */}
+              {(liquidacion.total_vacaciones ?? 0) > 0 && (
+                <FilaMonto
+                  label={
+                    diasVacacionesPagados > 0
+                      ? `Vacaciones · ${diasVacacionesPagados} día${diasVacacionesPagados !== 1 ? 's' : ''}`
+                      : 'Vacaciones'
+                  }
+                  value={fmt(liquidacion.total_vacaciones)}
+                />
+              )}
+              {(liquidacion.total_vacaciones_compensadas ?? 0) > 0 && (
+                <FilaMonto
+                  label="Vacaciones compensadas en dinero"
+                  value={fmt(liquidacion.total_vacaciones_compensadas)}
+                />
+              )}
+              {/* §9.9 - Descansos y su recargo. Una nómina liquidada antes
+                  del cambio no trae los campos y las filas no se pintan. */}
+              {(liquidacion.total_dominicales ?? 0) > 0 && (
+                <FilaMonto
+                  label={
+                    diasDescanso > 0
+                      ? `Dominicales · ${diasDescanso} día${diasDescanso !== 1 ? 's' : ''}`
+                      : 'Dominicales'
+                  }
+                  value={fmt(liquidacion.total_dominicales)}
+                />
+              )}
+              {(liquidacion.total_festivos ?? 0) > 0 && (
+                <FilaMonto label="Festivos" value={fmt(liquidacion.total_festivos)} />
+              )}
+              {recargoDominical > 0 && (
+                <FilaMonto label={etiquetaRecargo} value={fmt(recargoDominical)} />
+              )}
               <FilaMonto
                 label="Total devengado"
                 value={fmt((liquidacion.total_devengado ?? 0) + (liquidacion.total_bonificaciones ?? 0))}

@@ -6,8 +6,7 @@
  * El shape es idéntico en ambos endpoints — solo cambia el nombre del array
  * origen. Este componente no lo sabe, recibe ya el array normalizado.
  *
- * Si `items` es undefined o vacío no renderiza nada. La nota art. 173 num. 1
- * se muestra solo cuando `diasPerdidos > 0`.
+ * Si `items` es undefined o vacío no renderiza nada.
  */
 
 import { estiloDetalle } from './estiloDetalle';
@@ -42,12 +41,6 @@ const RESULTADO_LABEL: Record<string, string> = {
 
 interface Props {
   items?: DescansoItem[];
-  diasPerdidos?: number;
-  /**
-   * §9.9 — INFORMATIVO. Lo que habría cobrado de no faltar. La UI lo muestra
-   * en la nota art. 173 num. 1 para contextualizar. Nunca es un descuento.
-   */
-  totalDescansoPerdido?: number;
   /** Formatter de dinero. Cada pantalla usa el suyo (fmt vs toLocaleString). */
   formatMoney: (n: number) => string;
   /** `compact` para el desprendible impreso; `default` para la pantalla web. */
@@ -58,8 +51,6 @@ interface Props {
 
 export function DetalleDescansos({
   items,
-  diasPerdidos,
-  totalDescansoPerdido,
   formatMoney,
   variant = 'default',
   titulo,
@@ -115,19 +106,6 @@ export function DetalleDescansos({
           </tbody>
         </table>
       </div>
-      {(diasPerdidos ?? 0) > 0 && (
-        <p className={e.nota}>
-          <span className="font-medium text-foreground">Nota (art. 173 num. 1 CST):</span>{' '}
-          se pierden {diasPerdidos} descanso{diasPerdidos !== 1 ? 's' : ''} por inasistencia sin justa causa en la semana previa
-          {(totalDescansoPerdido ?? 0) > 0 && (
-            <>
-              . El monto no percibido, informativo y sin descuento, asciende a{' '}
-              <span className="font-medium text-foreground">{formatMoney(totalDescansoPerdido!)}</span>
-            </>
-          )}
-          .
-        </p>
-      )}
     </div>
   );
 }
