@@ -605,6 +605,17 @@ export interface PrestamoVigentePreview {
   saldado_en_esta_liquidacion?: boolean;
   /** 2026-11-19 — Cuotas del prestamo que aplico esta fila. 0 si esta PENDIENTE. */
   cuotas_aplicadas_en_esta_liquidacion?: number;
+  /**
+   * 2026-12-07 — Descuento SECUENCIAL (API_PRESTAMOS §13): el prestamo va
+   * detras de otro del mismo colaborador y todavia no se descuenta. Saldarlo
+   * o adelantar su `proxima_cuota` siguen permitidos.
+   */
+  en_espera?: boolean;
+  /**
+   * 2026-12-07 — Puesto en la cola (1 = el que se descuenta ahora). `null` si
+   * el colaborador descuenta en SIMULTANEO.
+   */
+  orden_cola?: number | null;
   proxima_cuota: {
     prestamo_cuota_id: number;
     numero_cuota: number;
@@ -644,6 +655,12 @@ export interface PrestamoCuotaPendiente {
    * LIQUIDADO; se lista aunque sea futura (una que se adelanto).
    */
   aplicada_en_esta_liquidacion?: boolean;
+  /**
+   * 2026-12-07 — La cuota es de un prestamo en espera (SECUENCIAL,
+   * API_PRESTAMOS §13). Llega con `aplicar_por_defecto: false`: no entra
+   * aplicada, pero el liquidador la puede aplicar a mano.
+   */
+  en_espera?: boolean;
 }
 
 /**

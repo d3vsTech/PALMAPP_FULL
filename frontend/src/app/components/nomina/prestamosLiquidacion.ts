@@ -83,6 +83,7 @@ export interface FilaPrestamo {
  * `aplicar_por_defecto` ausente se trata como `true` solo si la cuota viene
  * listada y el preview no dice nada (backend anterior al contrato): listar
  * una cuota siempre quiso decir "esta se puede descontar en este período".
+ * Las de un préstamo en espera quedan fuera (§13).
  */
 export function filasPorDefecto(
   cuotas: PrestamoCuotaPendiente[],
@@ -103,6 +104,10 @@ export function filasPorDefecto(
     // El saldo ya incluye todas las cuotas del préstamo: mandar las dos cosas
     // responde 422.
     if (saldados.has(c.prestamo_id)) continue;
+    // Un préstamo en espera (descuento SECUENCIAL, API_PRESTAMOS §13) no entra
+    // aplicado: el backend ya lo marca con `aplicar_por_defecto: false`, y
+    // este guard cubre el caso de que mande solo `en_espera`.
+    if (c.en_espera) continue;
     if (c.aplicar_por_defecto === false) continue;
     filas.push({
       concepto_id: concepto.id,

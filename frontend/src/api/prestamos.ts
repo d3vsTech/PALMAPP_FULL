@@ -51,12 +51,112 @@ export type EstadoPrestamo = 'VIGENTE' | 'PAGADO' | 'CANCELADO';
 export type EstadoCuota = 'PENDIENTE' | 'APLICADA';
 
 /**
- * Frecuencia del préstamo — se DERIVA de `TenantConfig.tipo_pago_nomina` al
- * momento de crearlo. No se envía en el body (doc §4). El backend responde
- * este campo en el listado/detalle para que el frontend sepa qué controles
- * mostrar.
+ * Frecuencia de descuento del préstamo.
+ *
+ * Desde el 2026-12-07 es **columna propia** y se envía en el body (doc §4): un
+ * tenant QUINCENAL admite préstamos quincenales y mensuales, uno MENSUAL solo
+ * mensuales. Sin `frecuencia` el backend usa la del tenant, que es el
+ * comportamiento anterior. Lo que el formulario puede ofrecer sale de
+ * `opciones()`, no de `tipo_pago_nomina`.
  */
 export type FrecuenciaPrestamo = 'QUINCENAL' | 'MENSUAL';
+
+/** Una quincena del tenant, con sus días y la etiqueta ya armada (doc §9). */
+export interface QuincenaOpcion {
+  quincena: number;
+  dia_inicio: number;
+  dia_fin: number;
+  /** "1ª quincena (1–15)". */
+  etiqueta: string;
+}
+
+/**
+ * `GET /prestamos/opciones` (doc §9) — todo lo que el formulario "Plan de
+ * descuento" necesita, en una sola llamada. Reemplaza la consulta a
+ * `GET /configuracion/nomina` para este formulario.
+ */
+export interface OpcionesPrestamo {
+  tipo_pago_nomina: FrecuenciaPrestamo;
+  /** Opciones del selector. Con una sola, se muestra fija. */
+  frecuencias_permitidas: FrecuenciaPrestamo[];
+  /** Valor inicial del selector (= `tipo_pago_nomina`). */
+  frecuencia_por_defecto: FrecuenciaPrestamo;
+  /** Vacío en un tenant MENSUAL. */
+  quincenas: QuincenaOpcion[];
+  /**
+   * En un tenant quincenal, en qué quincena se descuenta la cuota de un
+   * préstamo MENSUAL (siempre 2). `null` en un tenant mensual.
+   */
+  quincena_descuento_mensual: number | null;
+}
+
+/**
+ * Cómo se descuentan los préstamos simultáneos del colaborador (doc §13).
+ *
+ *  - `SIMULTANEO`: cada préstamo sigue su calendario y la nómina propone las
+ *    cuotas de todos. Es el valor por defecto.
+ *  - `SECUENCIAL`: se descuenta primero el más antiguo; los demás quedan en
+ *    espera con sus cuotas pendientes re-fechadas detrás del anterior.
+ *
+ * Es del colaborador, no del préstamo, y solo se puede poner en `SECUENCIAL`
+ * con dos o más préstamos vigentes.
+ */
+export type ModoDescuentoPrestamos = 'SIMULTANEO' | 'SECUENCIAL';
+
+/** Bloque `descuento` de cada préstamo del listado y el detalle (doc §13.3). */
+export interface DescuentoPrestamo {
+  modo: ModoDescuentoPrestamos;
+  /**
+   * Préstamos VIGENTES del colaborador. La opción de configurar el descuento
+   * se ofrece con 2 o más.
+   */
+  simultaneos: number;
+  /** Puesto entre los vigentes del colaborador (1 = el más antiguo). */
+  orden: number | null;
+  /** `true`: está en la cola detrás de otro y todavía no se descuenta. */
+  en_espera: boolean;
+}
+
+/**
+ * Lo que falta por descontar hoy (doc §3). Mismas claves que el
+ * `plan_pendiente` del `PUT`, para prellenar el formulario de reprogramación.
+ * `null` si no quedan cuotas pendientes.
+ */
+export interface PlanPendientePrestamo {
+  num_cuotas: number;
+  inicio_anio: number;
+  inicio_mes: number;
+  inicio_quincena: number | null;
+  saldo_pendiente: number | string;
+}
+
+/** Si el plan del préstamo se puede reprogramar (doc §3). */
+export interface EditablePrestamo {
+  plan: boolean;
+  /** `PRESTAMO_NO_VIGENTE` cuando `plan` es `false`. */
+  motivo: string | null;
+}
+
+/**
+ * Resultado de una reprogramación del saldo (doc §5.1). Viaja junto al
+ * detalle, en firme o simulado.
+ */
+export interface ReprogramacionPrestamo {
+  /** Suma de las cuotas APLICADA: no se tocan. */
+  abonado: number | string;
+  /** `valor_total - abonado`: lo que se reparte en las cuotas nuevas. */
+  saldo: number | string;
+  cuotas_aplicadas: number;
+  cuotas_nuevas: number;
+  cuota_valor: number | string;
+  /**
+   * Cuotas cuyo período ya pasó: la próxima liquidación las propone todas
+   * juntas. Conviene avisarlo antes de guardar.
+   */
+  cuotas_que_nacen_atrasadas: number;
+  /** `true` con `simular`: no se guardó nada. */
+  simulado: boolean;
+}
 
 /** Fila individual del calendario de cuotas (doc §3). */
 export interface PrestamoCuota {
@@ -90,7 +190,10 @@ export interface Prestamo {
     cargo: string;
   };
   concepto: string;
-  /** Derivada de `TenantConfig.tipo_pago_nomina` al crear el préstamo. */
+  /**
+   * Columna propia del préstamo desde el 2026-12-07 (§4): puede no coincidir
+   * con `tipo_pago_nomina` del tenant.
+   */
   frecuencia: FrecuenciaPrestamo;
   valor_total: number | string;
   saldo_pendiente: number | string;
@@ -109,6 +212,26 @@ export interface Prestamo {
   inicio_quincena: number | null;
   observaciones?: string | null;
   created_at?: string;
+  /**
+   * Cuándo se reprogramó el saldo por última vez (§5.1), o `null`. Con valor,
+   * `num_cuotas`, `cuota_valor` y `fecha_fin` son los del plan vigente y no
+   * los del original.
+   */
+  reprogramado_at?: string | null;
+  /**
+   * Cómo se descuentan los préstamos simultáneos del colaborador y el puesto
+   * de este en la cola (§13.3). `undefined` en un backend anterior al deploy.
+   */
+  descuento?: DescuentoPrestamo;
+  /** Solo en el detalle: lo que falta por descontar hoy (§3). */
+  plan_pendiente?: PlanPendientePrestamo | null;
+  /** Solo en el detalle: si el plan se puede reprogramar (§3). */
+  editable?: EditablePrestamo;
+  /**
+   * Solo en la respuesta de una reprogramación (§5.1). El backend lo manda
+   * junto al detalle; `editar()` lo lee de aquí o de la raíz.
+   */
+  reprogramacion?: ReprogramacionPrestamo;
   /** Solo presente en `GET /prestamos/{id}`. Calendario ordenado por `numero_cuota`. */
   cuotas?: PrestamoCuota[];
   /**
@@ -161,11 +284,10 @@ export interface IndicadoresPrestamos {
 /**
  * Payload de creación (doc §4).
  *
- * La frecuencia (QUINCENAL/MENSUAL) NO se envía — se lee de
- * `TenantConfig.tipo_pago_nomina`. El frontend debe:
- *   1. Consultar `GET /configuracion/nomina` antes de renderizar.
- *   2. Si `tipo_pago_nomina=QUINCENAL`, enviar `inicio_quincena` (1 o 2).
- *   3. Si `tipo_pago_nomina=MENSUAL`, OMITIR `inicio_quincena` (o enviar null).
+ * Desde el 2026-12-07 la frecuencia se envía: tiene que ser una de
+ * `opciones().frecuencias_permitidas` o el backend responde 422
+ * `PRESTAMO_FRECUENCIA_NO_PERMITIDA`. Sin ella se usa la del tenant.
+ * `inicio_quincena` solo aplica a un préstamo QUINCENAL.
  */
 export interface CrearPrestamoPayload {
   empleado_id: number;
@@ -177,8 +299,11 @@ export interface CrearPrestamoPayload {
   inicio_anio: number;
   /** 1–12. */
   inicio_mes: number;
+  /** Omitir para usar la del tenant. */
+  frecuencia?: FrecuenciaPrestamo;
   /**
-   * Requerido si el tenant es QUINCENAL (1 o 2). Omitir para tenants MENSUAL.
+   * Requerido si el préstamo es QUINCENAL (1 o 2). En un MENSUAL se ignora y
+   * se guarda `null`.
    */
   inicio_quincena?: number | null;
   /** Notas internas — max 500 chars. */
@@ -188,9 +313,13 @@ export interface CrearPrestamoPayload {
 /**
  * Payload de edición.
  *
- * Restricción: si `cuotas_pagadas > 0`, solo `concepto` y `observaciones` son
- * editables — el backend responde `422 PRESTAMO_NO_EDITABLE` si intentas
- * cambiar campos financieros con cuotas ya aplicadas.
+ * Con `cuotas_pagadas > 0` y **sin** `plan_pendiente`, solo `concepto` y
+ * `observaciones` son editables: cambiar un campo financiero responde 422
+ * `PRESTAMO_NO_EDITABLE`. "Cambiar" es mandar un valor distinto al guardado,
+ * así que reenviar el formulario entero sin tocarlo pasa.
+ *
+ * Para mover el plan de un préstamo que ya tiene descuentos se reprograma el
+ * saldo con `plan_pendiente` (§5.1).
  */
 export interface EditarPrestamoPayload {
   concepto?: string;
@@ -200,6 +329,65 @@ export interface EditarPrestamoPayload {
   inicio_anio?: number;
   inicio_mes?: number;
   inicio_quincena?: number | null;
+  /** Frecuencia de las cuotas nuevas. Sin ella se conserva la actual. */
+  frecuencia?: FrecuenciaPrestamo;
+  /**
+   * Reprograma el saldo (§5.1). Las cuotas APLICADA no se tocan; las
+   * PENDIENTE se borran y el saldo se reparte en `num_cuotas` nuevas desde el
+   * período indicado. Con esto, los `num_cuotas` e `inicio_*` sueltos del body
+   * se ignoran.
+   *
+   * ⚠ Los `id` de las cuotas pendientes cambian: un editor de liquidación
+   * abierto con el preview anterior recibe 422 al liquidar y hay que
+   * recargarlo.
+   */
+  plan_pendiente?: {
+    /** En cuántas cuotas se reparte el **saldo**, no el total. 1–120. */
+    num_cuotas: number;
+    inicio_anio: number;
+    inicio_mes: number;
+    /** Requerida si el préstamo queda QUINCENAL. */
+    inicio_quincena?: number | null;
+  };
+  /** `true`: devuelve el resultado sin guardar nada ni auditar. */
+  simular?: boolean;
+}
+
+/** Payload de `PUT /prestamos/modo-descuento` (doc §13.2). */
+export interface CambiarModoDescuentoPayload {
+  empleado_id: number;
+  modo: ModoDescuentoPrestamos;
+  /** `true`: devuelve cómo quedarían las fechas sin guardar nada. */
+  simular?: boolean;
+}
+
+/** Un préstamo vigente dentro de la cola del colaborador (doc §13.1). */
+export interface PrestamoEnCola {
+  prestamo_id: number;
+  concepto: string;
+  frecuencia: FrecuenciaPrestamo;
+  /** 1 = el que se está descontando. */
+  orden: number;
+  en_espera: boolean;
+  saldo_pendiente: number | string;
+  cuota_valor: number | string;
+  cuotas_pendientes: number;
+  /** Fechas reales de hoy. */
+  proxima_cuota: { anio: number; mes: number; quincena: number | null } | null;
+  fecha_fin: string | null;
+  registrado_el: string | null;
+}
+
+/** Respuesta de `GET` y `PUT /prestamos/modo-descuento` (doc §13.1 y §13.2). */
+export interface EstadoColaPrestamos {
+  empleado_id: number;
+  modo: ModoDescuentoPrestamos;
+  /** `false` con menos de dos préstamos vigentes: no ofrecer la opción. */
+  configurable: boolean;
+  /** Solo los VIGENTES, en el orden en que se descontarían. */
+  prestamos: PrestamoEnCola[];
+  /** `true` con `simular`: no se guardó nada. Ausente en el GET. */
+  simulado?: boolean;
 }
 
 // ─── Abonos (doc §8) ──────────────────────────────────────────────────────────
@@ -376,6 +564,8 @@ export interface ComprobantePrestamo {
   /** El soporte adjunto, si lo hay. */
   documento: DocumentoPrestamo | null;
   registro: { fecha: string; fecha_humana: string; registrado_por: string | null };
+  /** Fecha de la última reprogramación del saldo (§5.1), o `null`. */
+  reprogramado_el?: string | null;
   generado_el: string;
   filename: string;
 }
@@ -394,6 +584,43 @@ export const prestamosApi = {
   indicadores: () =>
     apiClient.get<{ data: IndicadoresPrestamos }>(
       `/v1/tenant/prestamos/indicadores`,
+      T,
+    ),
+
+  /**
+   * GET /prestamos/opciones — frecuencias que el formulario puede ofrecer y
+   * quincenas con sus días (doc §9).
+   *
+   * Es la única fuente de esas opciones: `tipo_pago_nomina` dice cómo paga el
+   * tenant, no qué préstamos admite.
+   */
+  opciones: () =>
+    apiClient.get<{ data: OpcionesPrestamo }>(
+      `/v1/tenant/prestamos/opciones`,
+      T,
+    ),
+
+  /**
+   * GET /prestamos/modo-descuento — la cola de préstamos simultáneos del
+   * colaborador, con las fechas reales de hoy (doc §13.1).
+   */
+  modoDescuento: (empleadoId: number) =>
+    apiClient.get<{ data: EstadoColaPrestamos }>(
+      `/v1/tenant/prestamos/modo-descuento${toQuery({ empleado_id: empleadoId })}`,
+      T,
+    ),
+
+  /**
+   * PUT /prestamos/modo-descuento — cambia el modo del colaborador (doc §13.2).
+   *
+   * Con `simular: true` devuelve cómo quedarían las fechas sin guardar, que es
+   * lo que permite mostrar el antes y el después. 422 `PRESTAMOS_NO_SIMULTANEOS`
+   * al pedir SECUENCIAL con menos de dos préstamos vigentes.
+   */
+  cambiarModoDescuento: (payload: CambiarModoDescuentoPayload) =>
+    apiClient.put<{ data: EstadoColaPrestamos; message: string }>(
+      `/v1/tenant/prestamos/modo-descuento`,
+      payload,
       T,
     ),
 
@@ -427,12 +654,20 @@ export const prestamosApi = {
     ),
 
   /**
-   * PUT /prestamos/{id}. Si el préstamo ya tiene cuotas aplicadas
-   * (`cuotas_pagadas > 0`), el backend rechaza con `PRESTAMO_NO_EDITABLE`
-   * cualquier campo financiero — solo permite `concepto` y `observaciones`.
+   * PUT /prestamos/{id}.
+   *
+   * Sin `plan_pendiente` y con cuotas aplicadas, el backend rechaza con
+   * `PRESTAMO_NO_EDITABLE` cualquier campo financiero. Con `plan_pendiente`
+   * reprograma el saldo y devuelve el detalle resultante más
+   * `reprogramacion` (§5.1), que llega en la raíz o dentro de `data` según
+   * la versión del backend.
    */
   editar: (id: number, payload: EditarPrestamoPayload) =>
-    apiClient.put<{ data: Prestamo; message: string }>(
+    apiClient.put<{
+      data: Prestamo;
+      message: string;
+      reprogramacion?: ReprogramacionPrestamo;
+    }>(
       `/v1/tenant/prestamos/${id}`,
       payload,
       T,
@@ -558,8 +793,17 @@ export const prestamosApi = {
 // ─── Códigos de error específicos (doc §15) ───────────────────────────────────
 
 export const PrestamoErrorCodes = {
-  /** Intento de cambiar `valor_total`/`num_cuotas`/fechas con cuotas ya aplicadas. */
+  /**
+   * Intento de cambiar `valor_total`/`num_cuotas`/`frecuencia`/fechas con
+   * cuotas ya aplicadas **sin** `plan_pendiente` (con él se reprograma, §5.1).
+   */
   PRESTAMO_NO_EDITABLE: 'PRESTAMO_NO_EDITABLE',
+  /** Reprogramación con un `valor_total` menor o igual a lo ya abonado (§5.1). */
+  PRESTAMO_VALOR_MENOR_QUE_ABONADO: 'PRESTAMO_VALOR_MENOR_QUE_ABONADO',
+  /** `frecuencia` que el tenant no admite: QUINCENAL en un tenant MENSUAL (§4). */
+  PRESTAMO_FRECUENCIA_NO_PERMITIDA: 'PRESTAMO_FRECUENCIA_NO_PERMITIDA',
+  /** SECUENCIAL con menos de dos préstamos vigentes (§13.2). */
+  PRESTAMOS_NO_SIMULTANEOS: 'PRESTAMOS_NO_SIMULTANEOS',
   /** `prestamo_cuota_id` en liquidación referencia una cuota ya APLICADA o inexistente. */
   PRESTAMO_CUOTA_NO_PENDIENTE: 'PRESTAMO_CUOTA_NO_PENDIENTE',
   /** La cuota no pertenece al empleado que se está liquidando. */

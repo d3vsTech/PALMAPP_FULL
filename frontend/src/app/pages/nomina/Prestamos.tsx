@@ -250,12 +250,27 @@ export default function Prestamos() {
                           <span className="block text-xs text-muted-foreground">C.C. {cedula}</span>
                         </td>
                         <td className={`${td} hidden text-muted-foreground lg:table-cell`}>
-                          <span className="inline-flex items-center gap-1.5">
+                          <span className="inline-flex flex-wrap items-center gap-1.5">
                             {p.concepto}
                             {p.documento && (
                               <span title={`Soporte: ${p.documento.nombre_archivo}`}>
                                 <Paperclip className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                               </span>
+                            )}
+                            {/* Descuento secuencial: hay otro préstamo delante
+                                en la cola del colaborador (doc §4.2). */}
+                            {p.descuento?.en_espera && (
+                              <Badge variant="secondary">
+                                En espera{p.descuento.orden ? ` · turno ${p.descuento.orden}` : ''}
+                              </Badge>
+                            )}
+                            {p.reprogramado_at && (
+                              <Badge
+                                variant="outline"
+                                title={`Reprogramado el ${fmtFecha(p.reprogramado_at)}`}
+                              >
+                                Reprogramado
+                              </Badge>
                             )}
                           </span>
                         </td>

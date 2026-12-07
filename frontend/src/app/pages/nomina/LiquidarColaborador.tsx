@@ -751,7 +751,14 @@ export default function LiquidarColaborador() {
         void recargarPrestamos();
       } else if (e.code === NominaErrorCodes.PRESTAMO_CUOTA_EMPLEADO_MISMATCH
         || e.code === NominaErrorCodes.PRESTAMO_EMPLEADO_MISMATCH) {
-        toast.error('El préstamo no pertenece a este colaborador');
+        // Reprogramar el saldo cambia los `id` de las cuotas pendientes
+        // (entrega §5.4): la cuota que mandamos ya no existe. Se recarga el
+        // bloque de préstamos para traer los nuevos.
+        toast.error('Las cuotas del préstamo cambiaron mientras tenía la pantalla abierta', {
+          duration: 9000,
+          description: 'Se recargaron los descuentos del préstamo: revise y vuelva a guardar.',
+        });
+        void recargarPrestamos();
       } else if (e.code === NominaErrorCodes.PRESTAMO_NO_VIGENTE) {
         toast.error('El préstamo ya no está vigente: se pagó o se canceló');
       } else if (e.code === NominaErrorCodes.PRESTAMO_SIN_CUOTAS_PENDIENTES) {
@@ -1657,6 +1664,18 @@ export default function LiquidarColaborador() {
                         >
                           {grupo.concepto}
                         </span>
+                        {/* Descuento secuencial: el préstamo espera turno
+                            (entrega §4.6). Saldarlo sigue permitido. */}
+                        {p?.en_espera && (
+                          <Badge
+                            variant="secondary"
+                            title={p.orden_cola
+                              ? `Turno ${p.orden_cola} en la cola del colaborador.`
+                              : 'Se descuenta cuando termine el préstamo anterior.'}
+                          >
+                            En espera{p.orden_cola ? ` · turno ${p.orden_cola}` : ''}
+                          </Badge>
+                        )}
                         {p && (
                           <div className="flex items-center gap-3">
                             <span className="text-sm text-muted-foreground">
@@ -1705,6 +1724,14 @@ export default function LiquidarColaborador() {
                                       title={periodo ? `De la ${periodo}, sin descontar.` : 'Sin descontar.'}
                                     >
                                       Atrasada
+                                    </Badge>
+                                  )}
+                                  {cuota.en_espera && (
+                                    <Badge
+                                      variant="secondary"
+                                      title="Es de un préstamo que espera turno: no entra aplicada, pero puede aplicarse a mano."
+                                    >
+                                      En espera
                                     </Badge>
                                   )}
                                 </div>

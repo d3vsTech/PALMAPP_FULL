@@ -2,7 +2,9 @@
  * Crear Nuevo Préstamo — conectado a `prestamosApi.crear` (doc API_NOMINA.md §15).
  *
  * Diseño portado de V.18 conservando las conexiones:
- *  - Periodicidad viene del tenant (readonly, no editable por UI).
+ *  - La frecuencia es del préstamo (2026-12-07): las opciones salen de
+ *    `GET /prestamos/opciones`, no de `tipo_pago_nomina`. Una finca quincenal
+ *    admite préstamos quincenales y mensuales; una mensual, solo mensuales.
  *  - Cuota se calcula en cliente para preview; backend recalcula al guardar.
  *  - Observaciones opcionales, se guardan en el backend.
  */
@@ -25,7 +27,7 @@ import { Save, Search, X, Loader2, AlertTriangle } from 'lucide-react';
 import { colaboradoresApi } from '../../../api/colaboradores';
 import type { ColaboradorSelectItem } from '../../../api/colaboradores';
 import { prestamosApi, PrestamoErrorCodes } from '../../../api/prestamos';
-import { configuracionApi } from '../../../api/configuracion';
+import type { FrecuenciaPrestamo, OpcionesPrestamo } from '../../../api/prestamos';
 import type { ApiError } from '../../../api/client';
 import { formatThousands, parseCOP } from '../../components/lib/format';
 
@@ -85,9 +87,13 @@ export default function NuevoPrestamo() {
   const [inicioQuincena, setInicioQuincena] = useState<1 | 2 | null>(1);
   const [observaciones, setObservaciones] = useState('');
 
-  const [periodicidadTenant, setPeriodicidadTenant] = useState<'QUINCENAL' | 'MENSUAL'>('QUINCENAL');
-  const [q1Range, setQ1Range] = useState<{ inicio: number; fin: number }>({ inicio: 1, fin: 15 });
-  const [q2Range, setQ2Range] = useState<{ inicio: number; fin: number }>({ inicio: 16, fin: 31 });
+  /**
+   * Qué frecuencias puede ofrecer el selector y con qué días vienen las
+   * quincenas del tenant. Mientras no llegue, el formulario se comporta como
+   * quincenal, que es el caso común.
+   */
+  const [opciones, setOpciones] = useState<OpcionesPrestamo | null>(null);
+  const [frecuencia, setFrecuencia] = useState<FrecuenciaPrestamo>('QUINCENAL');
   const [guardando, setGuardando] = useState(false);
 
   // ── Cargar catálogos ───────────────────────────────────────────────────
@@ -96,18 +102,14 @@ export default function NuevoPrestamo() {
       .selectListado()
       .then((res) => setColaboradores(res.data ?? []))
       .catch(() => toast.error('No se pudieron cargar los colaboradores'));
-    configuracionApi.configuracionNomina
-      .obtener()
+    prestamosApi
+      .opciones()
       .then((res) => {
-        const cfg = res.data as any;
-        if (cfg?.tipo_pago_nomina === 'MENSUAL') {
-          setPeriodicidadTenant('MENSUAL');
-          setInicioQuincena(null);
-        }
-        setQ1Range({ inicio: Number(cfg?.dia_inicio_q1 ?? 1), fin: Number(cfg?.dia_fin_q1 ?? 15) });
-        setQ2Range({ inicio: Number(cfg?.dia_inicio_q2 ?? 16), fin: Number(cfg?.dia_fin_q2 ?? 31) });
+        setOpciones(res.data);
+        setFrecuencia(res.data.frecuencia_por_defecto);
+        if (res.data.frecuencia_por_defecto === 'MENSUAL') setInicioQuincena(null);
       })
-      .catch(() => void 0);
+      .catch(() => toast.error('No se pudieron cargar las opciones de descuento'));
   }, []);
 
   useEffect(() => {
@@ -167,11 +169,11 @@ export default function NuevoPrestamo() {
 
   const periodoFin = useMemo(() => {
     if (numCuotasNum <= 0) return null;
-    if (periodicidadTenant === 'QUINCENAL' && inicioQuincena) {
+    if (frecuencia === 'QUINCENAL' && inicioQuincena) {
       return calcularQuincenaFin(inicioAnio, inicioMes, inicioQuincena, numCuotasNum);
     }
     return calcularMesFin(inicioAnio, inicioMes, numCuotasNum);
-  }, [numCuotasNum, inicioAnio, inicioMes, inicioQuincena, periodicidadTenant]);
+  }, [numCuotasNum, inicioAnio, inicioMes, inicioQuincena, frecuencia]);
 
   const handleSave = async () => {
     if (!empleadoId) return toast.error('Selecciona un colaborador');
@@ -180,7 +182,7 @@ export default function NuevoPrestamo() {
     const cuotas = Number(numCuotas);
     if (!total || total <= 0) return toast.error('Ingresa un valor total mayor a 0');
     if (!cuotas || cuotas <= 0) return toast.error('Ingresa un número de cuotas mayor a 0');
-    if (periodicidadTenant === 'QUINCENAL' && !inicioQuincena) {
+    if (frecuencia === 'QUINCENAL' && !inicioQuincena) {
       return toast.error('Selecciona la quincena de inicio');
     }
 
@@ -193,11 +195,16 @@ export default function NuevoPrestamo() {
         num_cuotas: cuotas,
         inicio_anio: inicioAnio,
         inicio_mes: inicioMes,
-        inicio_quincena: periodicidadTenant === 'QUINCENAL' ? inicioQuincena : null,
+        frecuencia,
+        inicio_quincena: frecuencia === 'QUINCENAL' ? inicioQuincena : null,
         observaciones: observaciones.trim() || null,
       });
+      // El colaborador puede estar en descuento secuencial: ahí el préstamo
+      // nace en espera y las fechas pedidas se corren (entrega §4.5).
       toast.success('Préstamo creado. Descarga el comprobante para firmarlo', {
-        description: 'Las cuotas se aplicarán en cada liquidación.',
+        description: creado.data.descuento?.en_espera
+          ? 'Empezará a descontarse cuando termine el préstamo anterior.'
+          : 'Las cuotas se aplicarán en cada liquidación.',
       });
       // Al detalle, no al listado: lo primero que se hace con un préstamo
       // recién creado es bajar el comprobante para que el colaborador lo
@@ -207,6 +214,10 @@ export default function NuevoPrestamo() {
       const e = err as ApiError;
       if (e.code === PrestamoErrorCodes.PRESTAMO_SOLO_COLABORADORES) {
         toast.error('Los préstamos solo se pueden crear para colaboradores internos, no operarios de terceros.');
+      } else if (e.code === PrestamoErrorCodes.PRESTAMO_FRECUENCIA_NO_PERMITIDA) {
+        toast.error('Esta finca no admite esa frecuencia de descuento', {
+          description: 'La nómina se paga de otra forma. Elige la frecuencia que ofrece el selector.',
+        });
       } else {
         toast.error(e.message ?? 'No se pudo crear el préstamo');
       }
@@ -216,15 +227,31 @@ export default function NuevoPrestamo() {
   };
 
   /**
-   * En una finca QUINCENAL van las dos, para que se vea cuál rige. En una
-   * MENSUAL solo Mensual: no hay quincena que descontar y la otra píldora
-   * solo hace dudar.
+   * Lo que el backend permite. En una finca mensual llega una sola opción y la
+   * píldora se muestra fija: no hay quincena que descontar y la otra solo hace
+   * dudar.
    */
-  const opcionesFrecuencia = periodicidadTenant === 'MENSUAL'
-    ? [{ value: 'MENSUAL' as const, label: 'Mensual' }]
+  const permitidas: FrecuenciaPrestamo[] = opciones?.frecuencias_permitidas?.length
+    ? opciones.frecuencias_permitidas
+    : ['QUINCENAL', 'MENSUAL'];
+  const opcionesFrecuencia = permitidas.map((f) => ({
+    value: f,
+    label: f === 'QUINCENAL' ? 'Quincenal' : 'Mensual',
+  }));
+  const frecuenciaFija = opcionesFrecuencia.length <= 1;
+
+  /** Un préstamo mensual no lleva quincena; uno quincenal la exige. */
+  const cambiarFrecuencia = (f: FrecuenciaPrestamo) => {
+    setFrecuencia(f);
+    setInicioQuincena(f === 'QUINCENAL' ? 1 : null);
+  };
+
+  /** Las quincenas del tenant, con los días que tenga configurados. */
+  const quincenas = opciones?.quincenas?.length
+    ? opciones.quincenas
     : [
-      { value: 'QUINCENAL' as const, label: 'Quincenal' },
-      { value: 'MENSUAL' as const, label: 'Mensual' },
+      { quincena: 1, dia_inicio: 1, dia_fin: 15, etiqueta: '1ª quincena (1–15)' },
+      { quincena: 2, dia_inicio: 16, dia_fin: 31, etiqueta: '2ª quincena (16–31)' },
     ];
 
   const req = <span className="text-destructive">*</span>;
@@ -363,29 +390,35 @@ export default function NuevoPrestamo() {
         </CardHeader>
         <CardContent className="space-y-5">
 
-          {/* Frecuencia de descuento. Sale de `tipo_pago_nomina` y la API no
-              recibe otra: API_PRESTAMOS §8 pide mostrarla de solo lectura.
-              Se pinta a color pleno, no apagada, porque es un dato en firme
-              y no un control roto. */}
+          {/* Frecuencia del préstamo (API_PRESTAMOS §4 y §9). Desde el
+              2026-12-07 la decide quien registra el préstamo, dentro de lo que
+              la finca admite. Con una sola opción se pinta fija: es un dato en
+              firme, no un control roto. */}
           <div className="space-y-2">
-            <Label>Frecuencia de descuento</Label>
-            <div className="pointer-events-none" aria-readonly="true">
+            <Label>Frecuencia de descuento {req}</Label>
+            <div className={frecuenciaFija ? 'pointer-events-none' : undefined}
+              aria-readonly={frecuenciaFija || undefined}
+            >
               <SegmentedTabs
-                value={periodicidadTenant}
-                onChange={() => {}}
+                value={frecuencia}
+                onChange={cambiarFrecuencia}
                 options={opcionesFrecuencia}
               />
             </div>
             <p className="text-xs text-muted-foreground">
-              {periodicidadTenant === 'QUINCENAL' ? 'Cada 15 días.' : 'Una vez al mes.'}
-              {' '}Se configura en Configuración → Pagos y Liquidaciones.
+              {frecuencia === 'QUINCENAL'
+                ? 'Se descuenta cada quincena.'
+                : opciones?.quincena_descuento_mensual
+                  ? `Se descuenta en la ${opciones.quincena_descuento_mensual}ª quincena de cada mes.`
+                  : 'Se descuenta una vez al mes.'}
+              {frecuenciaFija && ' La finca paga la nómina así.'}
             </p>
           </div>
 
           {/* Inicio del descuento */}
           <div className="space-y-2">
-            <Label>{periodicidadTenant === 'QUINCENAL' ? 'Quincena' : 'Mes'} de inicio {req}</Label>
-            {periodicidadTenant === 'QUINCENAL' ? (
+            <Label>{frecuencia === 'QUINCENAL' ? 'Quincena' : 'Mes'} de inicio {req}</Label>
+            {frecuencia === 'QUINCENAL' ? (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <Select value={String(inicioAnio)} onValueChange={(v) => setInicioAnio(parseInt(v))}>
                   <SelectTrigger aria-label="Año"><SelectValue /></SelectTrigger>
@@ -405,8 +438,11 @@ export default function NuevoPrestamo() {
                 >
                   <SelectTrigger aria-label="Quincena"><SelectValue placeholder="Quincena" /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="1">1ª quincena ({q1Range.inicio}–{q1Range.fin})</SelectItem>
-                    <SelectItem value="2">2ª quincena ({q2Range.inicio}–{q2Range.fin})</SelectItem>
+                    {quincenas.map((q) => (
+                      <SelectItem key={q.quincena} value={String(q.quincena)}>
+                        {q.etiqueta}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
@@ -432,7 +468,7 @@ export default function NuevoPrestamo() {
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="prestamo-periodos">
-                Número de {periodicidadTenant === 'QUINCENAL' ? 'quincenas' : 'meses'} {req}
+                Número de {frecuencia === 'QUINCENAL' ? 'quincenas' : 'meses'} {req}
               </Label>
               <Input
                 id="prestamo-periodos"
@@ -458,7 +494,7 @@ export default function NuevoPrestamo() {
               />
               {numCuotasNum > 0 && (
                 <p className="text-xs text-muted-foreground">
-                  {periodicidadTenant === 'QUINCENAL'
+                  {frecuencia === 'QUINCENAL'
                     ? `Equivale a ${Math.ceil(numCuotasNum / 2)} ${Math.ceil(numCuotasNum / 2) === 1 ? 'mes' : 'meses'}`
                     : `Equivale a ${numCuotasNum * 2} quincenas`}
                 </p>
@@ -466,7 +502,7 @@ export default function NuevoPrestamo() {
             </div>
             <div className="space-y-2">
               <Label htmlFor="prestamo-cuota">
-                Cuota por {periodicidadTenant === 'QUINCENAL' ? 'quincena' : 'mes'}
+                Cuota por {frecuencia === 'QUINCENAL' ? 'quincena' : 'mes'}
               </Label>
               <div className="relative">
                 <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
@@ -506,7 +542,7 @@ export default function NuevoPrestamo() {
                 <div>
                   <dt className="text-xs text-muted-foreground">Desde</dt>
                   <dd className="text-sm font-semibold text-foreground">
-                    {periodicidadTenant === 'QUINCENAL' && inicioQuincena
+                    {frecuencia === 'QUINCENAL' && inicioQuincena
                       ? labelQuincena(inicioAnio, inicioMes, inicioQuincena)
                       : `${MESES[inicioMes - 1]} ${inicioAnio}`}
                   </dd>
@@ -514,7 +550,7 @@ export default function NuevoPrestamo() {
                 <div>
                   <dt className="text-xs text-muted-foreground">Hasta</dt>
                   <dd className="text-sm font-semibold text-foreground">
-                    {periodicidadTenant === 'QUINCENAL' && 'quincena' in periodoFin
+                    {frecuencia === 'QUINCENAL' && 'quincena' in periodoFin
                       ? labelQuincena(periodoFin.anio, periodoFin.mes, periodoFin.quincena as 1 | 2)
                       : `${MESES[periodoFin.mes - 1]} ${periodoFin.anio}`}
                   </dd>
@@ -522,7 +558,7 @@ export default function NuevoPrestamo() {
                 <div>
                   <dt className="text-xs text-muted-foreground">Cuota</dt>
                   <dd className="text-sm font-semibold tabular-nums text-foreground">
-                    ${cuotaFinal > 0 ? cuotaFinal.toLocaleString('es-CO') : '—'} / {periodicidadTenant === 'QUINCENAL' ? 'quincena' : 'mes'}
+                    ${cuotaFinal > 0 ? cuotaFinal.toLocaleString('es-CO') : '—'} / {frecuencia === 'QUINCENAL' ? 'quincena' : 'mes'}
                   </dd>
                 </div>
                 <div>

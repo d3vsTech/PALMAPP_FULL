@@ -6,6 +6,10 @@
  *  - KPIs: valor total, saldo pendiente, cuota, avance.
  *  - Calendario de cuotas (PENDIENTE / APLICADA) con fecha de aplicación.
  *  - Edición inline de `concepto` y `observaciones` (siempre permitido).
+ *  - Reprogramación del saldo en `PlanDescuentoCard` (§3, 2026-12-07): el plan
+ *    de lo que falta por pagar se rehace incluso con cuotas ya aplicadas.
+ *  - Modo de descuento en `ModoDescuentoCard` cuando el colaborador tiene dos
+ *    o más préstamos vigentes (§4).
  *  - Cancelar (solo si VIGENTE — doc §6, PAGADO/CANCELADO devuelven 422).
  *  - Soporte del préstamo: pagaré o autorización de descuento (§11).
  */
@@ -18,17 +22,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../..
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { Textarea } from '../../components/ui/textarea';
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from '../../components/ui/select';
-import { formatThousands, parseCOP } from '../../components/lib/format';
 import { Badge } from '../../components/ui/badge';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '../../components/ui/alert-dialog';
 import {
-  AlertTriangle, FileSignature, Loader2, Save, Trash2, Share2,
+  FileSignature, Loader2, Save, Trash2, Share2,
   Landmark, Wallet, CalendarClock, CircleCheck,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -42,7 +42,9 @@ import {
 import type { ApiError } from '../../../api/client';
 import { formatFecha } from '../../utils/fecha';
 import { SoportePrestamoCard } from '../../components/nomina/SoportePrestamoCard';
-import { FilaMonto, thead, th, td } from '../../components/nomina/piezas';
+import { PlanDescuentoCard } from '../../components/nomina/PlanDescuentoCard';
+import { ModoDescuentoCard } from '../../components/nomina/ModoDescuentoCard';
+import { thead, th, td } from '../../components/nomina/piezas';
 
 function toNumber(v: string | number | null | undefined): number {
   if (v == null) return 0;
@@ -51,16 +53,6 @@ function toNumber(v: string | number | null | undefined): number {
 }
 
 const MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
-const ANIO_ACTUAL = new Date().getFullYear();
-
-/**
- * Mientras nadie haya pagado una cuota, el monto y el calendario se pueden
- * rehacer enteros. Con una cuota aplicada el backend responde
- * `PRESTAMO_NO_EDITABLE` a cualquier campo financiero.
- */
-function puedeEditarMontosDe(p: Prestamo): boolean {
-  return p.cuotas_pagadas === 0 && p.estado === 'VIGENTE';
-}
 
 function periodoCuota(anio: number, mes: number, quincena: number | null): string {
   const mesLabel = MESES[mes - 1] ?? String(mes);
@@ -88,16 +80,6 @@ export default function PrestamoDetalle() {
   // Formulario editable
   const [editConcepto, setEditConcepto] = useState('');
   const [editObservaciones, setEditObservaciones] = useState('');
-  /**
-   * Lo financiero solo viaja mientras `cuotas_pagadas` sea 0: con una cuota
-   * aplicada el backend responde `PRESTAMO_NO_EDITABLE`. Se guardan como texto
-   * porque vienen de inputs.
-   */
-  const [editValorTotal, setEditValorTotal] = useState('');
-  const [editNumCuotas, setEditNumCuotas] = useState('');
-  const [editAnio, setEditAnio] = useState('');
-  const [editMes, setEditMes] = useState('');
-  const [editQuincena, setEditQuincena] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [descargandoComprobante, setDescargandoComprobante] = useState(false);
   const [compartiendo, setCompartiendo] = useState(false);
@@ -119,11 +101,6 @@ export default function PrestamoDetalle() {
         setPrestamo(res.data);
         setEditConcepto(res.data.concepto ?? '');
         setEditObservaciones(res.data.observaciones ?? '');
-        setEditValorTotal(String(Math.round(toNumber(res.data.valor_total))));
-        setEditNumCuotas(String(res.data.num_cuotas));
-        setEditAnio(String(res.data.inicio_anio));
-        setEditMes(String(res.data.inicio_mes));
-        setEditQuincena(res.data.inicio_quincena ? String(res.data.inicio_quincena) : '');
       })
       .catch((err: ApiError) => {
         if (reqId !== reqIdRef.current) return;
@@ -139,6 +116,7 @@ export default function PrestamoDetalle() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prestamoId]);
 
+  /** El plan de descuento va por su propia tarjeta (§3): aquí solo el texto. */
   const guardarEdicion = async () => {
     if (!prestamoId || !prestamo) return;
 
@@ -146,23 +124,6 @@ export default function PrestamoDetalle() {
       concepto: editConcepto.trim(),
       observaciones: editObservaciones.trim() || null,
     };
-
-    if (puedeEditarMontosDe(prestamo)) {
-      const total = parseFloat(editValorTotal) || 0;
-      const cuotas = parseInt(editNumCuotas) || 0;
-      if (total <= 0) return toast.error('El valor del préstamo debe ser mayor a cero');
-      if (cuotas < 1 || cuotas > 120) return toast.error('El número de cuotas va de 1 a 120');
-      if (prestamo.frecuencia === 'QUINCENAL' && !editQuincena) {
-        return toast.error('Selecciona la quincena de inicio');
-      }
-      payload.valor_total = total;
-      payload.num_cuotas = cuotas;
-      payload.inicio_anio = parseInt(editAnio);
-      payload.inicio_mes = parseInt(editMes);
-      // El backend deriva la frecuencia al crear: en un MENSUAL la quincena
-      // siempre va nula.
-      payload.inicio_quincena = prestamo.frecuencia === 'QUINCENAL' ? parseInt(editQuincena) : null;
-    }
 
     setGuardando(true);
     try {
@@ -285,18 +246,7 @@ Descarga el PDF: ${res.data.url}`;
   // Un préstamo CANCELADO está soft-deleted: el backend responde 404 a su
   // comprobante (doc §12.1). No se ofrece un botón que solo puede fallar.
   const hayComprobante = prestamo.estado !== 'CANCELADO';
-  const puedeEditarMontos = puedeEditarMontosDe(prestamo);
-  /** Lo que quedaría al guardar: el backend reparte igual y la última absorbe el residuo. */
-  const cuotaRecalculada = (() => {
-    const total = parseFloat(editValorTotal) || 0;
-    const n = parseInt(editNumCuotas) || 0;
-    return n > 0 ? Math.floor(total / n) : 0;
-  })();
-  // El año del préstamo puede ser anterior al actual: sin él, el select se
-  // abriría sin la opción que ya tiene guardada.
-  const aniosDisponibles = Array.from(
-    new Set([prestamo.inicio_anio, ANIO_ACTUAL, ANIO_ACTUAL + 1]),
-  ).sort((a, b) => a - b);
+  const descuento = prestamo.descuento;
 
   return (
     <div className="space-y-6">
@@ -307,6 +257,15 @@ Descarga el PDF: ${res.data.url}`;
           <span className="flex flex-wrap items-center gap-3">
             {prestamo.concepto}
             <Badge variant={cfg.variant}>{cfg.label}</Badge>
+            {/* El colaborador tiene otro préstamo delante en la cola (§4.2). */}
+            {descuento?.en_espera && (
+              <Badge variant="secondary">
+                En espera{descuento.orden ? ` · turno ${descuento.orden}` : ''}
+              </Badge>
+            )}
+            {prestamo.reprogramado_at && (
+              <Badge variant="outline">Reprogramado</Badge>
+            )}
           </span>
         }
         description={[
@@ -314,6 +273,7 @@ Descarga el PDF: ${res.data.url}`;
           `C.C. ${prestamo.empleado.documento}`,
           prestamo.empleado.cargo,
           prestamo.frecuencia === 'QUINCENAL' ? 'Descuento quincenal' : 'Descuento mensual',
+          prestamo.reprogramado_at ? `Reprogramado el ${fmtFecha(prestamo.reprogramado_at)}` : '',
         ].filter(Boolean).join(' · ')}
         actions={
           <>
@@ -381,22 +341,9 @@ Descarga el PDF: ${res.data.url}`;
       <Card>
         <CardHeader>
           <h3>Editar información</h3>
-          <CardDescription>Concepto, observaciones y, si no hay cuotas aplicadas, el plan de descuento</CardDescription>
+          <CardDescription>Concepto y observaciones del préstamo</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          {prestamo.cuotas_pagadas > 0 && (
-            <div className="flex gap-2 rounded-lg bg-warning-soft p-3">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" strokeWidth={2} />
-              <p className="text-sm text-foreground">
-                Este préstamo ya tiene{' '}
-                <strong>
-                  {prestamo.cuotas_pagadas} {prestamo.cuotas_pagadas === 1 ? 'cuota aplicada' : 'cuotas aplicadas'}
-                </strong>.
-                Solo puedes editar concepto y observaciones. Cambiar el valor total o el número de cuotas
-                requiere cancelar el préstamo y crear uno nuevo.
-              </p>
-            </div>
-          )}
           <div className="space-y-2">
             <Label htmlFor="prestamode-concepto">Concepto <span className="text-destructive">*</span></Label>
             <Input id="prestamode-concepto"
@@ -405,94 +352,6 @@ Descarga el PDF: ${res.data.url}`;
               placeholder="Ej: Préstamo personal"
             />
           </div>
-          {/* Mientras no se aplique ninguna cuota el calendario se rehace
-              entero, que es lo que el backend permite. Con una sola cuota
-              pagada esto desaparece y responde `PRESTAMO_NO_EDITABLE`. */}
-          {puedeEditarMontos && (
-            <div className="space-y-4 rounded-lg bg-muted/60 p-4">
-              <p className="text-xs text-muted-foreground">
-                Todavía no se ha aplicado ninguna cuota, así que el monto y el calendario
-                se pueden corregir. Al guardar se vuelven a generar todas las cuotas.
-              </p>
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <Label htmlFor="prestamode-valor">Valor del préstamo</Label>
-                  <div className="relative">
-                    <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
-                    <Input
-                      id="prestamode-valor"
-                      inputMode="numeric"
-                      value={formatThousands(editValorTotal)}
-                      onChange={(e) => setEditValorTotal(parseCOP(e.target.value))}
-                      className="pl-7"
-                    />
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="prestamode-cuotas">
-                    {prestamo.frecuencia === 'QUINCENAL' ? 'Número de quincenas' : 'Número de meses'}
-                  </Label>
-                  <Input id="prestamode-cuotas"
-                    inputMode="numeric"
-                    value={editNumCuotas}
-                    onChange={(e) => setEditNumCuotas(e.target.value.replace(/\D/g, ''))}
-                    placeholder="Ej: 10"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <div className="space-y-2">
-                  <Label htmlFor="prestamode-ano-de-inicio">Año de inicio</Label>
-                  <Select value={editAnio} onValueChange={setEditAnio}>
-                    <SelectTrigger id="prestamode-ano-de-inicio"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      {aniosDisponibles.map((a) => (
-                        <SelectItem key={a} value={String(a)}>{a}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="prestamode-mes-de-inicio">Mes de inicio</Label>
-                  <Select value={editMes} onValueChange={setEditMes}>
-                    <SelectTrigger id="prestamode-mes-de-inicio"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      {MESES.map((m, i) => (
-                        <SelectItem key={m} value={String(i + 1)}>{m}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                {prestamo.frecuencia === 'QUINCENAL' && (
-                  <div className="space-y-2">
-                    <Label htmlFor="prestamode-quincena">Quincena</Label>
-                    <Select value={editQuincena} onValueChange={setEditQuincena}>
-                      <SelectTrigger id="prestamode-quincena"><SelectValue placeholder="Elegir" /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="1">1ª quincena (1–15)</SelectItem>
-                        <SelectItem value="2">2ª quincena (16–fin)</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                )}
-              </div>
-
-              {cuotaRecalculada > 0 && (
-                <div className="rounded-lg bg-card px-4 py-3">
-                  <FilaMonto
-                    label={`Cuota ${prestamo.frecuencia === 'QUINCENAL' ? 'por quincena' : 'por mes'}`}
-                    value={`$${cuotaRecalculada.toLocaleString('es-CO')}`}
-                    strong
-                  />
-                </div>
-              )}
-              <p className="text-xs text-muted-foreground">
-                La última cuota absorbe el residuo del redondeo.
-              </p>
-            </div>
-          )}
 
           <div className="space-y-2">
             <Label htmlFor="prestamode-observaciones">
@@ -517,6 +376,16 @@ Descarga el PDF: ${res.data.url}`;
           </div>
         </CardContent>
       </Card>
+
+      {/* Reprogramar el saldo (§3). La tarjeta se oculta sola cuando el
+          backend dice que el plan no se puede tocar. */}
+      <PlanDescuentoCard prestamo={prestamo} onGuardado={cargar} />
+
+      {/* Simultáneo o uno después del otro (§4). Solo con dos o más préstamos
+          vigentes del mismo colaborador. */}
+      {(descuento?.simultaneos ?? 0) >= 2 && (
+        <ModoDescuentoCard empleadoId={prestamo.empleado.id} onCambio={cargar} />
+      )}
 
       {/* El pagaré o la autorización de descuento (CST arts. 149-150). La
           tarjeta se oculta sola mientras el backend no exponga el soporte. */}
