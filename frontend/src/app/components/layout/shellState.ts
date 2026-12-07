@@ -77,7 +77,6 @@ export function useDestinoVolver() {
 // Ruta de la que viene el usuario, para que la flecha lo devuelva ahí y no a
 // un destino fijo. Una misma pantalla se abre desde varios lados: ajustes de
 // cosecha se abre desde Viajes, desde el panel de inicio y desde la nómina.
-const EVT_RUTA = 'palmapp:ruta';
 let rutaActual: string | null = null;
 let rutaAnterior: string | null = null;
 
@@ -86,22 +85,10 @@ export function registrarRuta(pathname: string) {
   if (pathname === rutaActual) return;
   rutaAnterior = rutaActual;
   rutaActual = pathname;
-  window.dispatchEvent(new Event(EVT_RUTA));
 }
 
 /** Ruta anterior dentro de la app, o `null` si esta es la primera. */
 export const leerRutaAnterior = () => rutaAnterior;
-
-/** La misma ruta anterior, para lo que tenga que repintarse cuando cambie. */
-export function useRutaAnterior() {
-  return useSyncExternalStore(
-    (avisar) => {
-      window.addEventListener(EVT_RUTA, avisar);
-      return () => window.removeEventListener(EVT_RUTA, avisar);
-    },
-    () => rutaAnterior,
-  );
-}
 
 /** Formularios y asistentes: en celular ocultan el menú inferior y fijan sus botones abajo (.barra-acciones). */
 export const esPantallaFormulario = (ruta: string) =>

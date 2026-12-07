@@ -12,7 +12,7 @@ import { useAuth, esAdmin } from '../../contexts/AuthContext';
 import { cn } from '../lib/utils';
 import { PalmappLogo } from '../common/PalmappLogo';
 import {
-  EVT_ABRIR_MENU, useDestinoVolver, useEventoShell, useMenuColapsado, useRutaAnterior,
+  EVT_ABRIR_MENU, useDestinoVolver, useEventoShell, useMenuColapsado,
 } from './shellState';
 import {
   Home,
@@ -94,24 +94,22 @@ export function esRutaActiva(pathname: string, href: string): boolean {
 /**
  * Módulo del menú en el que está parado el usuario.
  *
- * Sigue al mismo origen que la flecha de volver: una pantalla a la que se
- * llegó desde otro módulo pertenece al recorrido de ese módulo, no al suyo.
- * Ajustes de cosecha vive en Viajes, pero abierta desde el wizard de pagos el
- * usuario sigue dentro de Pagos, y desde el panel de inicio sigue en el panel.
- * Decir una cosa arriba y llevar a otra con la flecha es lo que confunde.
+ * Manda la ruta propia. Una pantalla solo se adueña de otro módulo cuando
+ * ella misma lo declara, con un `backTo` que lleva contexto: así entra
+ * Ajustes de cosecha, que vive en Viajes pero abierta desde Pagos pertenece
+ * al recorrido de Pagos.
  *
- * El orden es el de `volver`: un destino con contexto manda, luego la ruta de
- * la que se viene, luego el destino declarado y por último la ruta propia.
+ * Antes bastaba con venir de otro módulo para quedarse marcado en él, y
+ * entonces entrar a Mi plantación desde Operaciones dejaba el menú y la
+ * ruta de arriba en Operaciones.
  */
 export function useModuloActivo(): NavItem | undefined {
   const { pathname } = useLocation();
   const destino = useDestinoVolver();
-  const previa = useRutaAnterior();
-  const origen = destino?.state ? destino.to : (previa ?? destino?.to);
-  const porOrigen = origen
-    ? navItems.find((item) => esRutaActiva(origen, item.href))
+  const declarado = destino?.state
+    ? navItems.find((item) => esRutaActiva(destino.to, item.href))
     : undefined;
-  return porOrigen ?? navItems.find((item) => esRutaActiva(pathname, item.href));
+  return declarado ?? navItems.find((item) => esRutaActiva(pathname, item.href));
 }
 
 /** Placeholder del logo: hasta dos iniciales del nombre de la finca. */

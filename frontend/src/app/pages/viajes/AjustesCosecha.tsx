@@ -18,6 +18,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router';
 import { Button } from '../../components/ui/button';
 import PageHeader from '../../components/common/PageHeader';
+import { leerRutaAnterior } from '../../components/layout/shellState';
 import { Card, CardContent } from '../../components/ui/card';
 import { Badge } from '../../components/ui/badge';
 import { Input } from '../../components/ui/input';
@@ -80,14 +81,27 @@ export default function AjustesCosecha() {
   const vieneDeNomina = navState?.from === 'nomina' && !!navState?.nominaId;
   const volverLabel = vieneDeNomina ? 'Volver a Nómina' : 'Volver a Viajes';
 
+  /**
+   * La pantalla vive en Viajes, pero se entra a ella desde el panel de inicio
+   * tanto como desde el listado. Se guarda de dónde se vino en el primer
+   * render, antes de que la barra registre esta ruta, para que la flecha y el
+   * menú apunten ahí y no al listado que nadie abrió.
+   */
+  const [rutaOrigen] = useState(() => leerRutaAnterior());
+  const origenExterno = rutaOrigen && !rutaOrigen.startsWith('/viajes') ? rutaOrigen : null;
+
   // El `state.from` le dice al wizard que restaure el paso desde donde vino
   // (sessionStorage). Sin ese flag arranca en el paso 1, como un "Editar"
   // normal. Memorizado: `PageHeader` lo usa como dependencia de su efecto.
   const destino = useMemo(
-    () => (vieneDeNomina
-      ? { to: `/nomina/${navState?.nominaId}/editar`, state: { from: 'ajustes-cosecha' } }
-      : { to: '/viajes', state: undefined }),
-    [vieneDeNomina, navState?.nominaId],
+    () => {
+      if (vieneDeNomina) {
+        return { to: `/nomina/${navState?.nominaId}/editar`, state: { from: 'ajustes-cosecha' } };
+      }
+      if (origenExterno) return { to: origenExterno, state: { from: 'ajustes-cosecha' } };
+      return { to: '/viajes', state: undefined };
+    },
+    [vieneDeNomina, navState?.nominaId, origenExterno],
   );
 
   const volverAlOrigen = () => navigate(destino.to, { state: destino.state });

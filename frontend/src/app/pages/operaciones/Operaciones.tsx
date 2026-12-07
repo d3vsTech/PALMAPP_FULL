@@ -608,19 +608,22 @@ export default function Operaciones() {
                               <RotateCcw className="h-4 w-4" strokeWidth={2} />
                             </Button>
                           )}
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            aria-label="Eliminar planilla"
-                            title={planilla.estado === 'APROBADA'
-                              ? 'Una planilla aprobada no se elimina'
-                              : 'Eliminar planilla'}
-                            className="text-muted-foreground hover:text-destructive"
-                            onClick={() => setPlanillaAEliminar(planilla)}
-                            disabled={planilla.estado === 'APROBADA' || aprobandoId === planilla.id}
-                          >
-                            <Trash2 className="h-4 w-4" strokeWidth={2} />
-                          </Button>
+                          {/* Una planilla aprobada no se elimina, asi que el
+                              boton no se pinta. Antes quedaba apagado y solo
+                              ocupaba sitio en una fila que no lo admite. */}
+                          {planilla.estado !== 'APROBADA' && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              aria-label="Eliminar planilla"
+                              title="Eliminar planilla"
+                              className="text-muted-foreground hover:text-destructive"
+                              onClick={() => setPlanillaAEliminar(planilla)}
+                              disabled={aprobandoId === planilla.id}
+                            >
+                              <Trash2 className="h-4 w-4" strokeWidth={2} />
+                            </Button>
+                          )}
                         </div>
                       </td>
                     </tr>
