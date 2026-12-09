@@ -5,45 +5,37 @@
  *  - Cabecera con datos del colaborador y del préstamo.
  *  - KPIs: valor total, saldo pendiente, cuota, avance.
  *  - Calendario de cuotas (PENDIENTE / APLICADA) con fecha de aplicación.
- *  - Edición inline de `concepto` y `observaciones` (siempre permitido).
- *  - Reprogramación del saldo en `PlanDescuentoCard` (§3, 2026-12-07): el plan
- *    de lo que falta por pagar se rehace incluso con cuotas ya aplicadas.
- *  - Modo de descuento en `ModoDescuentoCard` cuando el colaborador tiene dos
- *    o más préstamos vigentes (§4).
  *  - Cancelar (solo si VIGENTE — doc §6, PAGADO/CANCELADO devuelven 422).
  *  - Soporte del préstamo: pagaré o autorización de descuento (§11).
+ *
+ * Es una pantalla de solo lectura: lo que se cambia vive en `EditarPrestamo`,
+ * detrás del botón Editar. Ver un préstamo y corregirlo son dos cosas
+ * distintas y antes compartían la misma vista.
  */
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router';
 import { Button } from '../../components/ui/button';
 import PageHeader from '../../components/common/PageHeader';
 import StatStrip from '../../components/common/StatStrip';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
-import { Input } from '../../components/ui/input';
-import { Label } from '../../components/ui/label';
-import { Textarea } from '../../components/ui/textarea';
+import { Card, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import { Badge } from '../../components/ui/badge';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '../../components/ui/alert-dialog';
 import {
-  FileSignature, Loader2, Save, Trash2, Share2,
+  FileSignature, Loader2, Pencil, Trash2, Share2,
   Landmark, Wallet, CalendarClock, CircleCheck,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   prestamosApi,
-  PrestamoErrorCodes,
   type Prestamo,
   type EstadoPrestamo,
-  type EditarPrestamoPayload,
 } from '../../../api/prestamos';
 import type { ApiError } from '../../../api/client';
 import { formatFecha } from '../../utils/fecha';
 import { SoportePrestamoCard } from '../../components/nomina/SoportePrestamoCard';
-import { PlanDescuentoCard } from '../../components/nomina/PlanDescuentoCard';
-import { ModoDescuentoCard } from '../../components/nomina/ModoDescuentoCard';
 import { thead, th, td } from '../../components/nomina/piezas';
 
 function toNumber(v: string | number | null | undefined): number {
@@ -76,11 +68,6 @@ export default function PrestamoDetalle() {
 
   const [prestamo, setPrestamo] = useState<Prestamo | null>(null);
   const [cargando, setCargando] = useState(true);
-
-  // Formulario editable
-  const [editConcepto, setEditConcepto] = useState('');
-  const [editObservaciones, setEditObservaciones] = useState('');
-  const [guardando, setGuardando] = useState(false);
   const [descargandoComprobante, setDescargandoComprobante] = useState(false);
   const [compartiendo, setCompartiendo] = useState(false);
   const [confirmarCancelar, setConfirmarCancelar] = useState(false);
@@ -99,8 +86,6 @@ export default function PrestamoDetalle() {
       .then((res) => {
         if (reqId !== reqIdRef.current) return;
         setPrestamo(res.data);
-        setEditConcepto(res.data.concepto ?? '');
-        setEditObservaciones(res.data.observaciones ?? '');
       })
       .catch((err: ApiError) => {
         if (reqId !== reqIdRef.current) return;
@@ -115,32 +100,6 @@ export default function PrestamoDetalle() {
     cargar();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prestamoId]);
-
-  /** El plan de descuento va por su propia tarjeta (§3): aquí solo el texto. */
-  const guardarEdicion = async () => {
-    if (!prestamoId || !prestamo) return;
-
-    const payload: EditarPrestamoPayload = {
-      concepto: editConcepto.trim(),
-      observaciones: editObservaciones.trim() || null,
-    };
-
-    setGuardando(true);
-    try {
-      await prestamosApi.editar(prestamoId, payload);
-      toast.success('Préstamo actualizado');
-      navigate('/nomina/prestamos');
-    } catch (err) {
-      const e = err as ApiError;
-      if (e.code === PrestamoErrorCodes.PRESTAMO_NO_EDITABLE) {
-        toast.error('Este préstamo ya tiene cuotas aplicadas. Solo puedes editar concepto y observaciones');
-      } else {
-        toast.error(e.message ?? 'No se pudo actualizar');
-      }
-    } finally {
-      setGuardando(false);
-    }
-  };
 
   const cancelarPrestamo = async () => {
     if (!prestamoId) return;
@@ -277,6 +236,13 @@ Descarga el PDF: ${res.data.url}`;
         ].filter(Boolean).join(' · ')}
         actions={
           <>
+            {/* Corregir el préstamo es otra pantalla: aquí solo se mira. */}
+            {prestamo.estado !== 'CANCELADO' && (
+              <Button onClick={() => navigate(`/nomina/prestamos/${prestamo.id}/editar`)}>
+                <Pencil strokeWidth={2} />
+                Editar
+              </Button>
+            )}
             {/* El pagaré con la autorización de descuento (CST arts. 149-150)
                 para imprimir, firmar y subir después como soporte. Lo arma el
                 backend con el membrete de la finca. */}
@@ -336,56 +302,6 @@ Descarga el PDF: ${res.data.url}`;
           },
         ]}
       />
-
-      {/* Formulario editable — concepto y observaciones siempre editables */}
-      <Card>
-        <CardHeader>
-          <h3>Editar información</h3>
-          <CardDescription>Concepto y observaciones del préstamo</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="prestamode-concepto">Concepto <span className="text-destructive">*</span></Label>
-            <Input id="prestamode-concepto"
-              value={editConcepto}
-              onChange={(e) => setEditConcepto(e.target.value)}
-              placeholder="Ej: Préstamo personal"
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="prestamode-observaciones">
-              Observaciones <span className="font-normal text-muted-foreground">(opcional)</span>
-            </Label>
-            <Textarea id="prestamode-observaciones"
-              value={editObservaciones}
-              onChange={(e) => setEditObservaciones(e.target.value)}
-              rows={3}
-              placeholder="Ej: aprobado por gerencia, motivo del préstamo"
-              className="resize-none"
-            />
-          </div>
-          <div className="flex justify-end border-t border-border pt-4">
-            <Button
-              onClick={guardarEdicion}
-              disabled={guardando || !editConcepto.trim()}
-            >
-              {guardando ? <Loader2 className="animate-spin" strokeWidth={2} /> : <Save strokeWidth={2} />}
-              Guardar cambios
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Reprogramar el saldo (§3). La tarjeta se oculta sola cuando el
-          backend dice que el plan no se puede tocar. */}
-      <PlanDescuentoCard prestamo={prestamo} onGuardado={cargar} />
-
-      {/* Simultáneo o uno después del otro (§4). Solo con dos o más préstamos
-          vigentes del mismo colaborador. */}
-      {(descuento?.simultaneos ?? 0) >= 2 && (
-        <ModoDescuentoCard empleadoId={prestamo.empleado.id} onCambio={cargar} />
-      )}
 
       {/* El pagaré o la autorización de descuento (CST arts. 149-150). La
           tarjeta se oculta sola mientras el backend no exponga el soporte. */}

@@ -95,6 +95,7 @@ const NuevaNominaWizard = lazyWithRetry(() => import('./pages/nomina/NuevaNomina
 const NuevoPrestamo = lazyWithRetry(() => import('./pages/nomina/NuevoPrestamo'));
 const Prestamos = lazyWithRetry(() => import('./pages/nomina/Prestamos'));
 const PrestamoDetalle = lazyWithRetry(() => import('./pages/nomina/PrestamoDetalle'));
+const EditarPrestamo = lazyWithRetry(() => import('./pages/nomina/EditarPrestamo'));
 const AbonosPrestamo = lazyWithRetry(() => import('./pages/nomina/AbonosPrestamo'));
 const LiquidarTerceros = lazyWithRetry(() => import('./pages/nomina/LiquidarTerceros'));
 const LiquidarTerceroDetalle = lazyWithRetry(() => import('./pages/nomina/LiquidarTerceroDetalle'));
@@ -346,6 +347,7 @@ export const router = createBrowserRouter([
       { path: 'nomina/prestamos',                       element: protegida('nomina.ver', <Prestamos />) },
       { path: 'nomina/prestamos/:prestamoId/abonos',    element: protegida('nomina.ver', <AbonosPrestamo />) },
       { path: 'nomina/prestamos/:id',                   element: protegida('nomina.ver', <PrestamoDetalle />) },
+      { path: 'nomina/prestamos/:id/editar',            element: protegida('nomina.editar', <EditarPrestamo />) },
       { path: 'nomina/nuevo-prestamo',                  element: protegida('nomina.ver', <NuevoPrestamo />) },
       { path: 'nomina/importar',            element: protegida('nomina.ver', <ImportarNominasPage />) },
       { path: 'nomina/planilla-diaria',     element: protegida('nomina.ver', <PlanillaDiaria />) },

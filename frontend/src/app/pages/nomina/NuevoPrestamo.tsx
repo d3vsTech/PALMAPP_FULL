@@ -14,7 +14,7 @@ import { sortByFirstName } from '../../utils/personas';
 import { toast } from 'sonner';
 import { Button } from '../../components/ui/button';
 import PageHeader from '../../components/common/PageHeader';
-import { Eyebrow, SegmentedTabs } from '../../components/nomina/piezas';
+import { Eyebrow, SegmentedTabs, recortarAlTope } from '../../components/nomina/piezas';
 import { Card, CardContent, CardDescription, CardHeader } from '../../components/ui/card';
 import Avatar from '../../components/common/Avatar';
 import { Input } from '../../components/ui/input';
@@ -27,6 +27,7 @@ import { Save, Search, X, Loader2, AlertTriangle } from 'lucide-react';
 import { colaboradoresApi } from '../../../api/colaboradores';
 import type { ColaboradorSelectItem } from '../../../api/colaboradores';
 import { prestamosApi, PrestamoErrorCodes } from '../../../api/prestamos';
+import { MAX_MESES_PRESTAMO, maxCuotasPrestamo } from '../../../api/prestamos';
 import type { FrecuenciaPrestamo, OpcionesPrestamo } from '../../../api/prestamos';
 import type { ApiError } from '../../../api/client';
 import { formatThousands, parseCOP } from '../../components/lib/format';
@@ -164,6 +165,9 @@ export default function NuevoPrestamo() {
 
   const cuotaFinal = cuotaManual ? parseFloat(cuotaManual) || 0 : cuotaCalculada;
   const numCuotasNum = parseInt(numCuotas) || 0;
+  /** 120 quincenas o 60 meses: los mismos cinco años en las dos frecuencias. */
+  const tope = maxCuotasPrestamo(frecuencia);
+  const unidadPlural = frecuencia === 'QUINCENAL' ? 'quincenas' : 'meses';
   const totalCalculado = cuotaFinal * numCuotasNum;
   const totalIngresado = parseFloat(valorTotal) || 0;
 
@@ -182,6 +186,11 @@ export default function NuevoPrestamo() {
     const cuotas = Number(numCuotas);
     if (!total || total <= 0) return toast.error('Ingresa un valor total mayor a 0');
     if (!cuotas || cuotas <= 0) return toast.error('Ingresa un número de cuotas mayor a 0');
+    if (cuotas > tope) {
+      return toast.error(
+        `El descuento no puede pasar de ${MAX_MESES_PRESTAMO} meses: máximo ${tope} ${unidadPlural}`,
+      );
+    }
     if (frecuencia === 'QUINCENAL' && !inicioQuincena) {
       return toast.error('Selecciona la quincena de inicio');
     }
@@ -470,15 +479,16 @@ export default function NuevoPrestamo() {
               <Label htmlFor="prestamo-periodos">
                 Número de {frecuencia === 'QUINCENAL' ? 'quincenas' : 'meses'} {req}
               </Label>
+              {/* Solo enteros: no existe media quincena de descuento. El
+                  spinner de `type="number"` dejaba pasar decimales. */}
               <Input
                 id="prestamo-periodos"
-                type="number" step="0.001"
+                type="text"
+                inputMode="numeric"
                 placeholder="Ej: 4"
-                min="1"
-                max="48"
                 value={numCuotas}
                 onChange={(e) => {
-                  const raw = e.target.value;
+                  const raw = recortarAlTope(e.target.value, tope);
                   setNumCuotas(raw);
                   // Auto-rellenar la cuota con el valor calculado. Antes se
                   // dejaba vacío y solo se mostraba en texto — ahora el
@@ -492,13 +502,13 @@ export default function NuevoPrestamo() {
                   }
                 }}
               />
-              {numCuotasNum > 0 && (
-                <p className="text-xs text-muted-foreground">
-                  {frecuencia === 'QUINCENAL'
+              <p className="text-xs text-muted-foreground">
+                {numCuotasNum > 0
+                  ? (frecuencia === 'QUINCENAL'
                     ? `Equivale a ${Math.ceil(numCuotasNum / 2)} ${Math.ceil(numCuotasNum / 2) === 1 ? 'mes' : 'meses'}`
-                    : `Equivale a ${numCuotasNum * 2} quincenas`}
-                </p>
-              )}
+                    : `Equivale a ${numCuotasNum * 2} quincenas`)
+                  : `Máximo ${tope} ${unidadPlural}, que son ${MAX_MESES_PRESTAMO} meses`}
+              </p>
             </div>
             <div className="space-y-2">
               <Label htmlFor="prestamo-cuota">
@@ -526,11 +536,18 @@ export default function NuevoPrestamo() {
                   className="pl-7"
                 />
               </div>
-              {cuotaCalculada > 0 && !cuotaManual && (
+              {/* Las dos casillas se calculan una a la otra, pero las dos
+                  parten del valor entregado. Sin el, no hay de donde sacar
+                  la cuota y el campo se queda en cero sin decir por que. */}
+              {totalIngresado <= 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  Escribe primero el valor total del préstamo.
+                </p>
+              ) : cuotaCalculada > 0 && !cuotaManual ? (
                 <p className="text-xs text-muted-foreground">
                   Calculado: <span className="font-semibold text-foreground">${cuotaCalculada.toLocaleString('es-CO')}</span>
                 </p>
-              )}
+              ) : null}
             </div>
           </div>
 

@@ -28,7 +28,7 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '../../components/ui/alert-dialog';
 import {
-  Plus, Search, Eye, Loader2, Paperclip, Trash2, HandCoins, Wallet,
+  Plus, Search, Eye, Pencil, Loader2, Paperclip, Trash2, HandCoins, Wallet,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -313,6 +313,21 @@ export default function Prestamos() {
                             >
                               <Eye strokeWidth={2} />
                             </Button>
+                            {/* Ver y editar son dos cosas distintas: antes
+                                corregir un préstamo obligaba a entrar por el
+                                ojo. Un préstamo cancelado ya no se toca. */}
+                            {p.estado !== 'CANCELADO' && (
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="text-muted-foreground"
+                                onClick={() => navigate(`/nomina/prestamos/${p.id}/editar`)}
+                                aria-label="Editar el préstamo"
+                                title="Editar concepto, observaciones y plan de descuento"
+                              >
+                                <Pencil strokeWidth={2} />
+                              </Button>
+                            )}
                             <Button
                               variant="outline"
                               size="sm"

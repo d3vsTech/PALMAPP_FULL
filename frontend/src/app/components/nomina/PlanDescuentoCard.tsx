@@ -23,10 +23,12 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '../ui/select';
 import { formatThousands, parseCOP } from '../lib/format';
-import { FilaMonto, SegmentedTabs } from './piezas';
+import { FilaMonto, SegmentedTabs, recortarAlTope } from './piezas';
 import {
   prestamosApi,
   PrestamoErrorCodes,
+  MAX_MESES_PRESTAMO,
+  maxCuotasPrestamo,
   type EditarPrestamoPayload,
   type FrecuenciaPrestamo,
   type OpcionesPrestamo,
@@ -105,6 +107,9 @@ export function PlanDescuentoCard({ prestamo, onGuardado }: Props) {
     label: f === 'QUINCENAL' ? 'Quincenal' : 'Mensual',
   }));
   const quincenas = opciones?.quincenas?.length ? opciones.quincenas : QUINCENAS_FALLBACK;
+  /** 120 quincenas o 60 meses: los mismos cinco años en las dos frecuencias. */
+  const tope = maxCuotasPrestamo(frecuencia);
+  const unidadPlural = frecuencia === 'QUINCENAL' ? 'quincenas' : 'meses';
   const aniosDisponibles = Array.from(
     new Set([plan?.inicio_anio ?? ANIO_ACTUAL, ANIO_ACTUAL, ANIO_ACTUAL + 1]),
   ).sort((a, b) => a - b);
@@ -114,7 +119,13 @@ export function PlanDescuentoCard({ prestamo, onGuardado }: Props) {
     const total = parseFloat(valorTotal) || 0;
     const cuotas = parseInt(numCuotas) || 0;
     if (total <= 0) { toast.error('El valor del préstamo debe ser mayor a cero'); return null; }
-    if (cuotas < 1 || cuotas > 120) { toast.error('El número de cuotas va de 1 a 120'); return null; }
+    if (cuotas < 1) { toast.error('El número de cuotas debe ser mayor a cero'); return null; }
+    if (cuotas > tope) {
+      toast.error(
+        `El descuento no puede pasar de ${MAX_MESES_PRESTAMO} meses: máximo ${tope} ${unidadPlural}`,
+      );
+      return null;
+    }
     if (frecuencia === 'QUINCENAL' && !quincena) {
       toast.error('Selecciona la quincena de inicio');
       return null;
@@ -207,14 +218,19 @@ export function PlanDescuentoCard({ prestamo, onGuardado }: Props) {
             </p>
           </div>
           <div className="space-y-2">
-            <Label htmlFor="plan-cuotas">Cuotas en las que se reparte el saldo</Label>
+            <Label htmlFor="plan-cuotas">
+              Cuotas en las que se reparte el saldo
+            </Label>
             <Input
               id="plan-cuotas"
               inputMode="numeric"
               value={numCuotas}
-              onChange={(e) => { setNumCuotas(e.target.value.replace(/\D/g, '')); setPreview(null); }}
+              onChange={(e) => { setNumCuotas(recortarAlTope(e.target.value, tope)); setPreview(null); }}
               placeholder="Ej: 6"
             />
+            <p className="text-xs text-muted-foreground">
+              Máximo {tope} {unidadPlural}, que son {MAX_MESES_PRESTAMO} meses.
+            </p>
           </div>
         </div>
 

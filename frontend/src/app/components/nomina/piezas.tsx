@@ -18,6 +18,18 @@ import { cop } from '../../lib/formato';
 /** Pesos con punto de miles, sin redondear: hasta dos decimales. */
 export { cop };
 
+/**
+ * Lo que se escribe en un input de cantidad: entero y con techo.
+ *
+ * Devuelve cadena vacía cuando se borra todo, para que el campo se pueda
+ * dejar en blanco mientras se escribe.
+ */
+export function recortarAlTope(valor: string, tope: number): string {
+  const digitos = valor.replace(/\D/g, '');
+  if (!digitos) return '';
+  return String(Math.min(parseInt(digitos, 10), tope));
+}
+
 /** Selector segmentado para alternar vistas dentro de una pantalla. */
 export function SegmentedTabs<T extends string>({
   value,

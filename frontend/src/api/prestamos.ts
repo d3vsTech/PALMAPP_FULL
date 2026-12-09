@@ -61,6 +61,18 @@ export type EstadoCuota = 'PENDIENTE' | 'APLICADA';
  */
 export type FrecuenciaPrestamo = 'QUINCENAL' | 'MENSUAL';
 
+/** Un préstamo no se reparte en más de cinco años de descuentos. */
+export const MAX_MESES_PRESTAMO = 60;
+
+/**
+ * Tope de cuotas según la frecuencia: 120 quincenas o 60 meses, que son los
+ * mismos 60 meses. El backend valida 1–120 sin mirar la frecuencia, así que
+ * el límite de los mensuales lo pone el front.
+ */
+export function maxCuotasPrestamo(frecuencia: FrecuenciaPrestamo): number {
+  return frecuencia === 'QUINCENAL' ? MAX_MESES_PRESTAMO * 2 : MAX_MESES_PRESTAMO;
+}
+
 /** Una quincena del tenant, con sus días y la etiqueta ya armada (doc §9). */
 export interface QuincenaOpcion {
   quincena: number;
