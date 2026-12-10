@@ -8,7 +8,7 @@
  * Es el mismo archivo del diseño, con un ajuste de ruta: `cn` sale de
  * `components/lib/utils`.
  */
-import { ReactNode } from 'react';
+import { ReactNode, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
@@ -28,6 +28,68 @@ export function recortarAlTope(valor: string, tope: number): string {
   const digitos = valor.replace(/\D/g, '');
   if (!digitos) return '';
   return String(Math.min(parseInt(digitos, 10), tope));
+}
+
+/**
+ * Lo que se ve en un input de pesos mientras se escribe: punto de miles y,
+ * si la cifra los trae, hasta dos decimales después de la coma.
+ */
+export function textoPesos(valor: string): string {
+  const limpio = valor.replace(/[^\d,]/g, '');
+  const [enteros, ...resto] = limpio.split(',');
+  const miles = enteros.replace(/^0+(?=\d)/, '').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  if (resto.length === 0) return miles;
+  return `${miles},${resto.join('').slice(0, 2)}`;
+}
+
+/** El número que hay detrás de lo escrito en un input de pesos. */
+export function numeroPesos(texto: string): number {
+  return Number(texto.replace(/\./g, '').replace(',', '.')) || 0;
+}
+
+/**
+ * Campo de dinero: se teclea en claro y se ve con punto de miles.
+ *
+ * No es `type="number"` porque ese control no admite separadores; el precio
+ * es formatear a mano. Se recuerda lo tecleado para no borrar la coma a
+ * medio escribir, y si el valor cambia por fuera el texto se vuelve a armar.
+ */
+export function InputPesos({
+  value,
+  onChange,
+  className,
+  id,
+  ariaLabel,
+  placeholder = '0',
+}: {
+  value: number;
+  onChange: (valor: number) => void;
+  className?: string;
+  id?: string;
+  ariaLabel?: string;
+  placeholder?: string;
+}) {
+  const [tecleado, setTecleado] = useState('');
+  const texto = numeroPesos(tecleado) === value
+    ? tecleado
+    : (value ? value.toLocaleString('es-CO', { maximumFractionDigits: 2 }) : '');
+
+  return (
+    <Input
+      id={id}
+      type="text"
+      inputMode="decimal"
+      placeholder={placeholder}
+      value={texto}
+      onChange={(e) => {
+        const nuevo = textoPesos(e.target.value);
+        setTecleado(nuevo);
+        onChange(numeroPesos(nuevo));
+      }}
+      className={className}
+      aria-label={ariaLabel}
+    />
+  );
 }
 
 /** Selector segmentado para alternar vistas dentro de una pantalla. */
@@ -159,13 +221,11 @@ export function ConceptosEditables({
                 className="min-w-0 flex-1"
                 aria-label={`${titulo}: concepto`}
               />
-              <Input
-                type="number"
-                placeholder="0"
-                value={it.valor || ''}
-                onChange={(e) => onCambiar(index, 'valor', Number(e.target.value) || 0)}
+              <InputPesos
+                value={Number(it.valor) || 0}
+                onChange={(valor) => onCambiar(index, 'valor', valor)}
                 className="w-28 text-right sm:w-36"
-                aria-label={`${titulo}: valor`}
+                ariaLabel={`${titulo}: valor`}
               />
               <Button
                 type="button"

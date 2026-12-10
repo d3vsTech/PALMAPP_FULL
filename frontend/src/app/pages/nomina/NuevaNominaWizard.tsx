@@ -1835,10 +1835,13 @@ export default function NuevaNominaWizard() {
 
                 return (
                   <>
-                    {/* §4.4 — Banner de alerta cuando hay cosechas con gajos
-                        sin cargar a ningún camión. Es EL único caso donde se
-                        liquida DE MENOS. Se resuelve cargando la fruta al
-                        viaje y volviendo a liquidar. */}
+                    {/* §4.4 (2026-12-10) — Banner cuando hay cosechas con gajos
+                        sin cargar a ningún camión. Solo se liquida DE MENOS
+                        cuando la cosecha está cargada a medias: ahí el
+                        reconteo existe y manda. La que nunca se cargó se
+                        liquida completa sobre lo reportado, y el copy anterior
+                        decía lo contrario. La cifra que lo decide es
+                        `total_gajos_fuera_de_liquidacion`. */}
                     {(bundleCosecha?.cosechas_con_gajos_pendientes ?? 0) > 0 && (
                       <div className="flex flex-col gap-3 rounded-lg bg-warning-soft p-3 sm:flex-row sm:items-start">
                         <div className="flex flex-1 gap-2">
@@ -1848,7 +1851,10 @@ export default function NuevaNominaWizard() {
                               {bundleCosecha?.total_gajos_pendientes_enviar} gajos sin despachar en {bundleCosecha?.cosechas_con_gajos_pendientes} cosecha{(bundleCosecha?.cosechas_con_gajos_pendientes ?? 0) !== 1 ? 's' : ''}
                             </p>
                             <p className="mt-0.5 text-muted-foreground">
-                              Esa fruta se cortó en este período pero no está cargada a ningún camión, así que no entra en la liquidación. Cárgala a un viaje y vuelve a liquidar, o continúa si ya sabes que no va a despacharse.
+                              Esa fruta se cortó en este período pero no está cargada a ningún camión.{' '}
+                              {(bundleCosecha?.total_gajos_fuera_de_liquidacion ?? 0) > 0
+                                ? `${bundleCosecha?.total_gajos_fuera_de_liquidacion} de esos gajos no entran en la liquidación: cárgalos a un viaje y vuelve a liquidar, o continúa si ya sabes que no van a despacharse.`
+                                : 'Se liquidan completos sobre lo reportado en la planilla; falta despacharlos para que el peso de la báscula cuadre.'}
                             </p>
                           </div>
                         </div>

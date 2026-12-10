@@ -73,7 +73,20 @@ export type AplicaA = 'FIJO' | 'VARIABLE' | 'AMBOS';
 export interface AdvertenciaGajosSinDespachar {
   code: 'COSECHA_GAJOS_SIN_DESPACHAR';
   texto: string;
+  /** 2026-12-10 — Igual a `texto`, para pintar el mismo campo en todas las superficies. */
+  mensaje?: string;
+  /**
+   * ⚠ 2026-12-10 — CAMBIO DE CONTRATO: cuenta solo las cosechas ALTA (las
+   * de `cosecha_ids`). Antes sumaba también los clavijos BAJA, así que la
+   * cifra del aviso no correspondía al conteo de cosechas.
+   */
   total_gajos_pendientes_enviar: number;
+  /**
+   * 2026-12-10 — De esos pendientes, los que NO se pagan. `0` significa que
+   * la cosecha se liquidó completa sobre lo reportado (nunca se cargó a un
+   * camión, así que no hay reconteo): falta despachar, no falta plata.
+   */
+  total_gajos_fuera_de_liquidacion?: number;
   cosecha_ids: number[];
 }
 
@@ -1270,7 +1283,14 @@ export interface PreviewLiquidacion {
   alertas_cosecha?: {
     total_alta: number;
     total_baja: number;
+    /** Todas las cosechas con pendientes, ALTA y BAJA. NO usarlo junto a `total_alta`. */
     total_gajos_pendientes_enviar: number;
+    /** 2026-12-10 — Gajos pendientes de las cosechas ALTA. Es la cifra que acompaña a `total_alta`. */
+    total_gajos_pendientes_alta?: number;
+    /** 2026-12-10 — De esos, los que no se pagan. `0` = todo se liquida. */
+    total_gajos_fuera_de_liquidacion_alta?: number;
+    /** 2026-12-10 — Texto del aviso, ya con la distinción hecha. `null` si `total_alta = 0`. */
+    mensaje?: string | null;
     cosechas: Array<{
       cosecha_id: number;
       fecha: string;
@@ -1279,6 +1299,18 @@ export interface PreviewLiquidacion {
       gajos_reportados: number;
       gajos_asignados_a_viajes: number;
       gajos_pendientes_enviar: number;
+      /**
+       * 2026-12-10 — Lo que la nómina paga de la cosecha completa:
+       * `gajos_reconteo ?? gajos_reportados`, antes de repartir entre la
+       * cuadrilla. NO es `gajos_asignados_a_viajes`.
+       */
+      gajos_a_liquidar?: number;
+      /** 2026-12-10 — Gajos sin camión que NO se pagan. `0` si la cosecha nunca se cargó. */
+      gajos_fuera_de_liquidacion?: number;
+      /** 2026-12-10 — `true` cuando no se descuenta nada: solo falta despachar. */
+      se_liquida_completa?: boolean;
+      /** 2026-12-10 — Texto listo para la línea de la cosecha. */
+      mensaje?: string;
       alerta_despacho: 'ALTA' | 'BAJA';
       ajuste_gajos: {
         accion: 'MANTENIDO' | 'CLAVIJO' | 'REASIGNADO';
@@ -2030,6 +2062,13 @@ export interface ValidacionCosechaItem {
    */
   gajos_pendientes_enviar?: number;
   /**
+   * §4.4 (2026-12-10) — De esos pendientes, los que NO entran en la
+   * liquidación: `gajos_trabajados − gajos_verificados` cuando hay
+   * pendientes. `0` en la cosecha que nunca se cargó a un camión, porque
+   * sin reconteo se liquida completa.
+   */
+  gajos_fuera_de_liquidacion?: number;
+  /**
    * §4.4 — Severidad de la alerta:
    *  - "ALTA" → gajos_pendientes_enviar > 10 (probablemente fruta sin despachar)
    *  - "BAJA" → 1..10 (probablemente clavijo, informativa)
@@ -2254,6 +2293,11 @@ export interface ValidacionCosechaBundle {
    */
   cosechas_con_gajos_pendientes?: number;
   total_gajos_pendientes_enviar?: number;
+  /**
+   * §4.4 (2026-12-10) — De los pendientes, los que no se pagan. Es lo que
+   * decide si el aviso habla de plata perdida o solo de fruta sin despachar.
+   */
+  total_gajos_fuera_de_liquidacion?: number;
   /**
    * §4.1 — Cuando el período tiene varias nóminas, cuenta cuántos
    * colaboradores del bundle pertenecen a ESTA nómina.

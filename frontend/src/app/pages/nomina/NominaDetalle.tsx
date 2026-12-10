@@ -316,6 +316,12 @@ export default function NominaDetalle() {
   const [alertaGajosPreCierre, setAlertaGajosPreCierre] = useState<{
     cosechas_con_gajos_pendientes: number;
     total_gajos_pendientes_enviar: number;
+    /**
+     * 2026-12-10 — De esos, los que NO se pagan. Decide el texto: con `0`
+     * la fruta solo falta despachar y se liquidó completa sobre lo
+     * reportado, así que no hay nada que quede "fuera para siempre".
+     */
+    total_gajos_fuera_de_liquidacion: number;
   } | null>(null);
   const [cargandoValidacionPreCierre, setCargandoValidacionPreCierre] = useState(false);
   // §3.6 — Domingos/festivos que ninguna nómina del mes cubre (por cortes
@@ -779,7 +785,7 @@ export default function NominaDetalle() {
       // §4.4 — advertencia post-cierre si había cosechas con gajos sin
       // despachar. Cierre irreversible: aviso importante.
       if (res.advertencia?.code === 'COSECHA_GAJOS_SIN_DESPACHAR') {
-        toast.warning(res.advertencia.texto, { duration: 10000 });
+        toast.warning(res.advertencia.mensaje ?? res.advertencia.texto, { duration: 10000 });
       }
       /*
        * PR-L15 — El cierre acaba de pagar tramos de vacaciones `NOMINA`. Hay
@@ -1247,9 +1253,14 @@ export default function NominaDetalle() {
                       if (validRes.status === 'fulfilled') {
                         const pendientes = validRes.value.data.cosechas_con_gajos_pendientes ?? 0;
                         const totalGajos = validRes.value.data.total_gajos_pendientes_enviar ?? 0;
+                        const fueraGajos = validRes.value.data.total_gajos_fuera_de_liquidacion ?? 0;
                         setAlertaGajosPreCierre(
                           pendientes > 0
-                            ? { cosechas_con_gajos_pendientes: pendientes, total_gajos_pendientes_enviar: totalGajos }
+                            ? {
+                                cosechas_con_gajos_pendientes: pendientes,
+                                total_gajos_pendientes_enviar: totalGajos,
+                                total_gajos_fuera_de_liquidacion: fueraGajos,
+                              }
                             : null,
                         );
                       } else {
@@ -2031,9 +2042,11 @@ export default function NominaDetalle() {
               quedarán liquidadas y no podrán editarse.
             </AlertDialogDescription>
           </AlertDialogHeader>
-          {/* §4.4 — Aviso de gajos sin despachar. Es la única forma en que
-              la nómina paga de menos. El backend NO bloquea el cierre, pero
-              debe requerir confirmación explícita. */}
+          {/* §4.4 (2026-12-10) — Aviso de gajos sin despachar antes del cierre,
+              que es irreversible. Solo los que quedan FUERA de la liquidación
+              se pierden para siempre; la cosecha sin ningún camión se liquida
+              completa sobre lo reportado y solo falta despacharla. El backend
+              no bloquea, así que el freno es esta confirmación. */}
           {alertaGajosPreCierre && (
             <div className="flex gap-2 rounded-lg bg-warning-soft p-3">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-warning" strokeWidth={2} />
@@ -2041,9 +2054,15 @@ export default function NominaDetalle() {
                 <p className="font-medium">
                   Vas a cerrar con {alertaGajosPreCierre.total_gajos_pendientes_enviar} gajos sin despachar en {alertaGajosPreCierre.cosechas_con_gajos_pendientes} cosecha{alertaGajosPreCierre.cosechas_con_gajos_pendientes !== 1 ? 's' : ''}.
                 </p>
-                <p className="mt-0.5 text-muted-foreground">
-                  Esos gajos quedarán fuera de la liquidación de forma permanente: la cosecha pertenece a este período por fecha de operación, así que la nómina siguiente no los va a tomar.
-                </p>
+                {alertaGajosPreCierre.total_gajos_fuera_de_liquidacion > 0 ? (
+                  <p className="mt-0.5 text-muted-foreground">
+                    {alertaGajosPreCierre.total_gajos_fuera_de_liquidacion} de esos gajos quedarán fuera de la liquidación de forma permanente: la cosecha pertenece a este período por fecha de operación, así que la nómina siguiente no los va a tomar.
+                  </p>
+                ) : (
+                  <p className="mt-0.5 text-muted-foreground">
+                    Se liquidaron completos sobre lo reportado en la planilla, así que no falta plata: falta cargar la fruta a un camión para que el peso de la báscula cuadre.
+                  </p>
+                )}
               </div>
             </div>
           )}

@@ -19,6 +19,7 @@ import {
   Loader2,
   Check,
   AlertCircle,
+  Info,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { AdvertenciasBanner, NotaAntesDeConfirmar } from '../../components/nomina/AdvertenciasBanner';
@@ -55,7 +56,7 @@ import {
   type ValidacionCosechaDetalleColaborador,
 } from '../../../api/nomina';
 import type { ApiError } from '../../../api/client';
-import { ConceptosEditables, Eyebrow, FilaMonto, thead, th } from '../../components/nomina/piezas';
+import { ConceptosEditables, Eyebrow, FilaMonto, InputPesos, thead, th } from '../../components/nomina/piezas';
 
 interface BonificacionLocal {
   nombre: string;
@@ -725,7 +726,7 @@ export default function LiquidarColaborador() {
       // §4.4 — advertencia post-liquidación si había cosechas con
       // `alerta_despacho = "ALTA"`. No bloquea (la liquidación ya se hizo).
       if (res.advertencia?.code === 'COSECHA_GAJOS_SIN_DESPACHAR') {
-        toast.warning(res.advertencia.texto, { duration: 8000 });
+        toast.warning(res.advertencia.mensaje ?? res.advertencia.texto, { duration: 8000 });
       }
       /*
        * §5.3 — Si esta era la última fila PENDIENTE, el backend ya cerró la
@@ -1239,32 +1240,50 @@ export default function LiquidarColaborador() {
             );
           })()}
 
-          {/* §4.4 — Alerta de gajos sin despachar. Solo mostrar las cosechas
-              con `alerta_despacho = "ALTA"` (las BAJA son clavijos esperados
-              y convertirlas en incidentes hace que se pierda la señal). */}
-          {preview.alertas_cosecha
-            && (preview.alertas_cosecha.total_alta ?? 0) > 0 && (
-            <div className="flex gap-2 rounded-lg bg-warning-soft p-3">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-warning" strokeWidth={2} />
-              <div className="min-w-0 flex-1 text-sm text-foreground">
-                <p className="font-medium">
-                  {preview.alertas_cosecha.total_gajos_pendientes_enviar} gajos sin despachar en {preview.alertas_cosecha.total_alta} cosecha{preview.alertas_cosecha.total_alta !== 1 ? 's' : ''}
-                </p>
-                <p className="mt-0.5 text-muted-foreground">
-                  Esos gajos están reportados en la planilla pero no cargados a ningún camión, así que <strong className="font-medium text-foreground">no se van a pagar en esta liquidación</strong>. Carga la fruta al camión y vuelve a liquidar para incluirlos.
-                </p>
-                <div className="mt-2 space-y-1">
-                  {preview.alertas_cosecha.cosechas
-                    .filter((c) => c.alerta_despacho === 'ALTA')
-                    .map((c) => (
+          {/* §4.4 (2026-12-10) — Alerta de gajos sin despachar. Solo las
+              cosechas con `alerta_despacho = "ALTA"`: las BAJA son clavijos
+              esperados y convertirlas en incidentes pierde la señal.
+
+              El texto lo arma el backend (`mensaje` en la raíz y por cosecha)
+              porque "sin despachar" y "sin pagar" no son lo mismo: la cosecha
+              que nunca se cargó a un camión no tiene reconteo y se liquida
+              completa sobre lo reportado. El copy anterior
+              ("se pagarán 0 de 159", de `gajos_asignados_a_viajes`) quedó
+              derogado: contradecía la cifra de arriba. */}
+          {(() => {
+            const alertas = preview.alertas_cosecha;
+            if (!alertas || alertas.total_alta === 0) return null;
+            const alta = alertas.cosechas.filter((c) => c.alerta_despacho === 'ALTA');
+            // `total_gajos_pendientes_enviar` incluye los clavijos BAJA: no va
+            // con `total_alta`. La cifra del aviso es la de las ALTA.
+            const pendientes = alertas.total_gajos_pendientes_alta
+              ?? alta.reduce((s, c) => s + c.gajos_pendientes_enviar, 0);
+            // 0 = no se descuenta nada, solo falta despachar → informativo.
+            const fuera = alertas.total_gajos_fuera_de_liquidacion_alta ?? 0;
+            return (
+              <div className={`flex gap-2 rounded-lg p-3 ${fuera > 0 ? 'bg-warning-soft' : 'bg-info-soft'}`}>
+                {fuera > 0 ? (
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-warning" strokeWidth={2} />
+                ) : (
+                  <Info className="mt-0.5 h-4 w-4 shrink-0 text-info" strokeWidth={2} />
+                )}
+                <div className="min-w-0 flex-1 text-sm text-foreground">
+                  <p className="font-medium">
+                    {alertas.mensaje
+                      ?? `${pendientes} gajos sin despachar en ${alertas.total_alta} cosecha${alertas.total_alta !== 1 ? 's' : ''}.`}
+                  </p>
+                  <div className="mt-2 space-y-1">
+                    {alta.map((c) => (
                       <p key={c.cosecha_id} className="text-muted-foreground">
-                        {c.fecha} · {c.lote}{c.sublote ? ` · ${c.sublote}` : ''}: se pagarán {c.gajos_asignados_a_viajes} de {c.gajos_reportados} gajos
+                        {c.fecha} · {c.lote}{c.sublote ? ` · ${c.sublote}` : ''}:{' '}
+                        {c.mensaje ?? `${c.gajos_pendientes_enviar} gajos sin cargar a ningún camión`}
                       </p>
                     ))}
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* §9.9 — Advertencias no bloqueantes del preview (calendario
               desactualizado, recargo desactualizado, descanso perdido).
@@ -1860,14 +1879,12 @@ export default function LiquidarColaborador() {
                           aria-label="Observación"
                           className="min-w-0 flex-1"
                         />
-                        <Input
+                        <InputPesos
                           id={`liquidarco-valor-${idx}`}
-                          type="number" step="0.001"
-                          value={d.valor || ''}
-                          onChange={(e) => actualizarDeduccion(idx, 'valor', Number(e.target.value))}
+                          value={Number(d.valor) || 0}
+                          onChange={(valor) => actualizarDeduccion(idx, 'valor', valor)}
                           className="w-28 text-right sm:w-36"
-                          placeholder="0"
-                          aria-label="Valor"
+                          ariaLabel="Valor"
                         />
                         <div className="flex justify-end">
                           <Button
