@@ -36,6 +36,49 @@ export function sinJerga(texto: string | null | undefined): string {
 }
 
 /**
+ * 2026-12-10 — El análisis cierra cada descripción con el paso a seguir,
+ * detrás de "Qué hacer:". Se separa para resaltarlo en vez de dejarlo
+ * perdido en el último renglón del párrafo.
+ */
+const MARCA_QUE_HACER = /\s*Qu[\u00e9e] hacer\s*:\s*/;
+
+/** Los pasos de una acción sugerida: `1) … 2) …` en una sola cadena. */
+export function partirPasos(texto: string | null | undefined): string[] {
+  const limpio = sinJerga(texto);
+  if (!limpio) return [];
+  return limpio
+    .split(/\s*(?=\d+\)\s)/)
+    .map((paso) => paso.replace(/^\d+\)\s*/, '').trim())
+    .filter(Boolean);
+}
+
+/**
+ * El análisis nunca ve los nombres: los empleados viajan como `EMP-042` y
+ * el id real llega aparte (API_INSIGHTS §8.4). El código se cambia por el
+ * nombre solo cuando el texto menciona a uno: si agrupa a varios, el id
+ * apunta al del valor más alto y poner ese nombre en todos sería mentir.
+ */
+export function conNombreEmpleado(texto: string, nombre: string | undefined): string {
+  if (!nombre) return texto;
+  const codigos = new Set(texto.match(/EMP-\d+/g) ?? []);
+  if (codigos.size !== 1) return texto;
+  return texto.replace(/EMP-\d+/g, nombre);
+}
+
+/** Parte la descripción en contexto y paso a seguir. */
+export function partirQueHacer(
+  texto: string | null | undefined,
+): { contexto: string; queHacer: string | null } {
+  const limpio = sinJerga(texto);
+  const corte = limpio.search(MARCA_QUE_HACER);
+  if (corte < 0) return { contexto: limpio, queHacer: null };
+  return {
+    contexto: limpio.slice(0, corte).trim(),
+    queHacer: limpio.slice(corte).replace(MARCA_QUE_HACER, '').trim() || null,
+  };
+}
+
+/**
  * La primera frase del texto, ya limpio. Si pasa del largo máximo, se corta
  * en la última palabra que quepa y se cierra con puntos suspensivos.
  */

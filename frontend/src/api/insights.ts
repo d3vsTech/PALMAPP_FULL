@@ -320,14 +320,14 @@ export const SEVERIDAD_LABEL: Record<Severidad, { label: string; color: string; 
 };
 
 export const DOMINIO_LABEL: Record<Dominio, string> = {
-  rendimiento_lotes: 'Rendimiento de lotes',
-  calidad_post_cosecha: 'Calidad post-cosecha',
-  friccion_laboral: 'Fricción laboral',
-  cobertura_agronomica: 'Cobertura agronómica',
-  calidad_medicion: 'Calidad de medición',
-  contratistas_vs_propios: 'Contratistas vs propios',
-  impacto_lluvia: 'Impacto de lluvia',
-  comparativa_ano_ano: 'Comparativa año-año',
+  rendimiento_lotes: 'Producción por lote',
+  calidad_post_cosecha: 'Calidad del fruto',
+  friccion_laboral: 'Personal',
+  cobertura_agronomica: 'Labores del cultivo',
+  calidad_medicion: 'Conteo de gajos',
+  contratistas_vs_propios: 'Costo de contratistas',
+  impacto_lluvia: 'Lluvias',
+  comparativa_ano_ano: 'Frente al año pasado',
 };
 
 export const PRIORIDAD_LABEL: Record<Prioridad, { label: string; badgeClass: string }> = {

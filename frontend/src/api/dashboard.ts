@@ -49,10 +49,52 @@ export interface ParamsDashboard {
   predio_id?: number;
 }
 
+/**
+ * 2026-12-10 — De dónde sale el `kg_promedio` de un lote. Es la misma
+ * escalera con la que la nómina paga la cosecha: la báscula manda, sin
+ * mediciones en el rango manda la última medición, y el valor inicial solo
+ * cuando el lote nunca se ha pesado.
+ *
+ * Importa para el rótulo: hasta ahora la tarjeta decía "kg promedio en el
+ * período" de todos los lotes, incluidos los que no tuvieron un solo viaje
+ * pesado en el período.
+ */
+export type OrigenPromedioLote =
+  | 'BASCULA'
+  | 'PESO_CONFIRMADO'
+  | 'ULTIMO_PROMEDIO_LOTE'
+  | 'BASELINE'
+  | null;
+
+export interface LoteDashboard {
+  id: number;
+  codigo: string;
+  nombre: string;
+  kg_promedio: number;
+  /** 2026-12-10 — `null` cuando `kg_promedio` es 0: el lote no tiene ningún dato. */
+  origen?: OrigenPromedioLote;
+  /** 2026-12-10 — Viajes homogéneos del rango detrás del promedio. > 0 solo con `BASCULA`. */
+  mediciones?: number;
+}
+
 export interface DashboardData {
   periodo: { tipo: PeriodoDashboard; fecha_inicio: string; fecha_fin: string };
-  indicadores: { produccion_total_kg: number; promedio_kg_gajo: number };
-  lotes: { id: number; codigo: string; nombre: string; kg_promedio: number }[];
+  indicadores: {
+    produccion_total_kg: number;
+    promedio_kg_gajo: number;
+    /**
+     * 2026-12-10 — La parte de la producción que ya pasó por báscula:
+     * pesaje a mano más viajes FINALIZADOS.
+     */
+    produccion_pesada_kg?: number;
+    /**
+     * 2026-12-10 — La parte todavía sin pesar (cosecha sin viaje, o viaje
+     * sin finalizar), valorada con el promedio del lote. Si es > 0 hay que
+     * decirlo: la cifra de arriba no es toda báscula.
+     */
+    produccion_estimada_kg?: number;
+  };
+  lotes: LoteDashboard[];
   viajes: { id: number; remision: string; peso_viaje: number; fecha_viaje: string }[];
   lluvias: {
     semana_actual_mm: number;

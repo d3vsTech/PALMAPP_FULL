@@ -25,7 +25,8 @@ import {
 import { num } from '../../lib/formato';
 import {
   dashboardApi,
-  type DashboardData, type ParamsDashboard, type PeriodoDashboard, type QuincenaDashboard,
+  type DashboardData, type LoteDashboard, type ParamsDashboard,
+  type PeriodoDashboard, type QuincenaDashboard,
 } from '../../../api/dashboard';
 import { prediosApi } from '../../../api/plantacion';
 import { SeccionInsightsIA } from '../../components/insights/SeccionInsightsIA';
@@ -48,6 +49,34 @@ function saludo(): string {
   if (hora < 12) return 'Buenos días';
   if (hora < 19) return 'Buenas tardes';
   return 'Buenas noches';
+}
+
+/**
+ * De dónde sale el promedio del lote, en palabras del capataz. El número
+ * de la tarjeta no siempre es del período: sin viajes pesados en el rango
+ * es la última medición del lote, y hay que decirlo.
+ */
+function rotuloOrigen(lote: LoteDashboard): string | null {
+  // Campo ausente: API vieja. No se inventa rótulo.
+  if (lote.origen === undefined) return null;
+  if (lote.origen === 'BASCULA') {
+    const viajes = lote.mediciones ?? 0;
+    if (viajes <= 0) return 'medido en el período';
+    return `${viajes} viaje${viajes !== 1 ? 's' : ''} en el período`;
+  }
+  if (lote.origen === 'PESO_CONFIRMADO') return 'pesaje manual';
+  if (lote.origen === 'ULTIMO_PROMEDIO_LOTE') return 'última medición';
+  if (lote.origen === 'BASELINE') return 'valor inicial';
+  return 'sin datos';
+}
+
+/** Avisa cuánto de la producción todavía no pasó por báscula. */
+function notaProduccion(indicadores?: DashboardData['indicadores']): string {
+  const estimada = Number(indicadores?.produccion_estimada_kg ?? 0);
+  if (estimada <= 0) return 'en el período';
+  const total = Number(indicadores?.produccion_total_kg ?? 0);
+  if (estimada >= total) return 'estimado: la fruta aún no se ha pesado';
+  return `incluye ${num(estimada)} kg estimados, pendientes de pesar`;
 }
 
 export default function Dashboard() {
@@ -210,7 +239,7 @@ export default function Dashboard() {
             label: 'Producción total',
             value: num(Number(data?.indicadores.produccion_total_kg ?? 0), 2),
             unit: 'kg',
-            note: 'en el período',
+            note: notaProduccion(data?.indicadores),
           },
           {
             label: 'Promedio por gajo',
@@ -303,7 +332,7 @@ export default function Dashboard() {
         <CardHeader className="flex flex-row items-start justify-between gap-4">
           <div className="space-y-1">
             <CardTitle>Promedio por lote</CardTitle>
-            <CardDescription>kg promedio en el período</CardDescription>
+            <CardDescription>kilos por gajo</CardDescription>
           </div>
           <Link
             to="/plantacion"
@@ -322,18 +351,22 @@ export default function Dashboard() {
               {lotes.map((lote) => {
                 // La barra compara contra el lote que más rinde, que es la
                 // única referencia que trae el endpoint.
-                const ancho = mayorPromedio > 0
+                const ancho = mayorPromedio > 0 && lote.origen !== null
                   ? Math.max(4, Math.round((Number(lote.kg_promedio) / mayorPromedio) * 100))
                   : 0;
+                const rotulo = rotuloOrigen(lote);
                 return (
                   <li key={lote.id}>
                     <div className="flex items-baseline justify-between gap-3">
                       <div className="min-w-0">
                         <p className="break-words text-sm font-semibold text-foreground">{lote.nombre}</p>
-                        <p className="text-xs text-muted-foreground">{lote.codigo}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {lote.codigo}
+                          {rotulo ? ` · ${rotulo}` : ''}
+                        </p>
                       </div>
                       <span className="shrink-0 text-lg font-bold text-foreground">
-                        {num(Number(lote.kg_promedio), 1)}
+                        {lote.origen === null ? '—' : num(Number(lote.kg_promedio), 1)}
                       </span>
                     </div>
                     <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-muted" aria-hidden>

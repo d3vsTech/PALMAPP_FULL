@@ -15,7 +15,7 @@ import {
   TrendingDown, Users, type LucideIcon,
 } from 'lucide-react';
 import { cn } from '../lib/utils';
-import { primeraFrase, sinJerga } from '../../lib/texto';
+import { conNombreEmpleado, partirQueHacer, primeraFrase, sinJerga } from '../../lib/texto';
 import {
   SEVERIDAD_LABEL, DOMINIO_LABEL,
   type Alerta, type Dominio, type Severidad,
@@ -23,6 +23,8 @@ import {
 
 interface Props {
   alerta: Alerta;
+  /** Nombre real del empleado de `alerta.empleado_id`, si se pudo cargar. */
+  nombreEmpleado?: string;
 }
 
 /**
@@ -45,7 +47,8 @@ const METRICA_LABEL: Record<string, string> = {
   mal_formado_pct: 'Fruto mal formado (%)',
   horas_extra_semanales: 'Horas extra por semana',
   ausencias_injustificadas: 'Ausencias sin justificar',
-  dias_sin_labor: 'Días sin atender el lote',
+  dias_sin_labor: 'Días sin esa labor',
+  dias_sin_cosecha: 'Días sin cosecha',
   costo_por_palma: 'Costo por palma ($)',
   delta_costo_pct: 'Cambio en el costo (%)',
   podrido_pct_post_lluvia: 'Fruto podrido tras lluvia (%)',
@@ -73,6 +76,9 @@ const ICONO_DOMINIO: Record<Dominio, LucideIcon> = {
  */
 const RUTA_METRICA: Record<string, string> = {
   gajos_pendientes_clavijo: '/viajes/ajustes-cosecha',
+  // 2026-12-10 — "Sin planillas aprobadas" llega con dominio de
+  // rendimiento, pero se arregla aprobando en Operaciones, no en Plantación.
+  dias_sin_cosecha: '/operaciones',
 };
 
 /**
@@ -115,12 +121,18 @@ function formatearValor(v: string | null | undefined): string {
   return n.toLocaleString('es-CO', { maximumFractionDigits: 2, minimumFractionDigits: 0 });
 }
 
-export function CardAlerta({ alerta }: Props) {
+export function CardAlerta({ alerta, nombreEmpleado }: Props) {
   const severidad = SEVERIDAD_LABEL[alerta.severidad];
   const dominio = DOMINIO_LABEL[alerta.dominio] ?? alerta.dominio;
   const Icono = ICONO_DOMINIO[alerta.dominio] ?? AlertTriangle;
   const ruta = (alerta.metrica ? RUTA_METRICA[alerta.metrica] : undefined)
     ?? RUTA_DOMINIO[alerta.dominio];
+  const partes = partirQueHacer(alerta.descripcion);
+  const titulo = conNombreEmpleado(sinJerga(alerta.titulo), nombreEmpleado);
+  const contexto = conNombreEmpleado(partes.contexto, nombreEmpleado);
+  const queHacer = partes.queHacer
+    ? conNombreEmpleado(partes.queHacer, nombreEmpleado)
+    : null;
 
   return (
     <div className="flex h-full flex-col rounded-xl border border-border bg-card p-4 transition-colors duration-200 hover:border-muted-strong">
@@ -140,12 +152,18 @@ export function CardAlerta({ alerta }: Props) {
         </span>
       </div>
 
-      <p className="mt-3 line-clamp-2 text-[15px] font-semibold leading-snug text-foreground" title={sinJerga(alerta.titulo)}>
-        {sinJerga(alerta.titulo)}
+      <p className="mt-3 line-clamp-2 text-[15px] font-semibold leading-snug text-foreground" title={titulo}>
+        {titulo}
       </p>
-      <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground" title={sinJerga(alerta.descripcion)}>
-        {primeraFrase(alerta.descripcion)}
+      <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground" title={contexto}>
+        {primeraFrase(contexto)}
       </p>
+      {queHacer && (
+        <p className="mt-1.5 line-clamp-2 text-[13px] leading-relaxed text-foreground" title={queHacer}>
+          <span className="font-semibold">Qué hacer: </span>
+          {queHacer}
+        </p>
+      )}
 
       {!alerta.evidencia_verificada && (
         <p className="mt-2 flex items-center gap-1.5 text-xs text-warning">

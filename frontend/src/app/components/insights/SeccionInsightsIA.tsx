@@ -28,7 +28,22 @@ import {
   type Insight, type Prioridad, type Severidad,
 } from '../../../api/insights';
 import { CardAlerta } from './CardAlerta';
-import { primeraFrase, sinJerga } from '../../lib/texto';
+import { colaboradoresApi } from '../../../api/colaboradores';
+import { partirPasos, primeraFrase, sinJerga } from '../../lib/texto';
+
+/** Los pasos de una sugerencia, tal como los numera el análisis. */
+function PasosSugeridos({ texto }: { texto: string }) {
+  const pasos = partirPasos(texto);
+  if (pasos.length === 0) return null;
+  if (pasos.length === 1) {
+    return <p className="mt-2 text-[13px] leading-relaxed text-foreground">{pasos[0]}</p>;
+  }
+  return (
+    <ol className="mt-2 list-decimal space-y-0.5 pl-4 text-[13px] leading-relaxed text-foreground">
+      {pasos.map((paso) => <li key={paso}>{paso}</li>)}
+    </ol>
+  );
+}
 
 /** Lo que puede mostrar el bloque. Cada una es una lista distinta del informe. */
 type Vista = 'alertas' | 'recomendaciones';
@@ -69,6 +84,36 @@ export function SeccionInsightsIA() {
   const [severidad, setSeveridad] = useState<Severidad | 'TODAS'>('TODAS');
   const [prioridad, setPrioridad] = useState<Prioridad | 'TODAS'>('TODAS');
   const [mostrarTodas, setMostrarTodas] = useState(false);
+  /** Nombre real de los empleados que cita el informe, por id. */
+  const [nombresEmpleados, setNombresEmpleados] = useState<Record<number, string>>({});
+
+  /**
+   * Los empleados llegan como `EMP-042` en el texto y su id real viaja
+   * aparte. Se piden los pocos que cite el informe para poder nombrarlos.
+   * Si la consulta falla el código queda a la vista: la tarjeta se sigue
+   * leyendo y no se molesta con un error que no es del informe.
+   */
+  useEffect(() => {
+    const ids = [...new Set(
+      (insight?.alertas ?? [])
+        .map((a) => a.empleado_id)
+        .filter((id): id is number => typeof id === 'number'),
+    )];
+    if (ids.length === 0) return;
+
+    let vigente = true;
+    void Promise.allSettled(ids.map((id) => colaboradoresApi.ver(id))).then((res) => {
+      if (!vigente) return;
+      const nombres: Record<number, string> = {};
+      res.forEach((r) => {
+        if (r.status !== 'fulfilled') return;
+        const c = r.value.data;
+        nombres[c.id] = `${c.primer_nombre} ${c.primer_apellido}`.trim();
+      });
+      setNombresEmpleados(nombres);
+    });
+    return () => { vigente = false; };
+  }, [insight?.alertas]);
 
   // Al cambiar de lista o de filtro la selección empieza otra vez: dejar
   // abierto lo anterior muestra de golpe tarjetas que nadie pidió.
@@ -474,7 +519,10 @@ export function SeccionInsightsIA() {
               <div className="grid gap-3 md:gap-4 xl:grid-cols-3" role="list" aria-label="Hallazgos de tu finca">
                 {alertasVisibles.map((a) => (
                   <div key={a.id} role="listitem">
-                    <CardAlerta alerta={a} />
+                    <CardAlerta
+                      alerta={a}
+                      nombreEmpleado={a.empleado_id ? nombresEmpleados[a.empleado_id] : undefined}
+                    />
                   </div>
                 ))}
               </div>
@@ -503,6 +551,7 @@ export function SeccionInsightsIA() {
                   <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground" title={sinJerga(r.descripcion)}>
                     {primeraFrase(r.descripcion)}
                   </p>
+                  <PasosSugeridos texto={r.accion_sugerida} />
                   {r.kpi_objetivo && r.delta_pct_estimado && (
                     <p className="mt-1.5 text-xs text-primary">
                       Mejora esperada {r.delta_pct_estimado} %
