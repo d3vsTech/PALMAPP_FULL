@@ -5,6 +5,8 @@
  * por finca (API_NOVEDADES §3). Lo único que se fija en el front es qué ícono
  * acompaña a cada `tipo_base` y cómo se formatean fechas y días.
  */
+
+import { fechaISO } from '../../lib/fechas';
 import {
   Activity, Baby, Ban, CalendarCheck, Clock, FileX, Heart, Home,
   ShieldAlert, Umbrella, UserMinus, UserX, type LucideIcon,
@@ -168,7 +170,7 @@ export function iniciales(nombre: string): string {
 }
 
 export function hoyIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return fechaISO(new Date());
 }
 
 // ── Estados ───────────────────────────────────────────────────────────────────

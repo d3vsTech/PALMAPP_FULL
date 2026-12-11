@@ -55,6 +55,7 @@ import {
 } from './vacaciones/PiezasNuevaVacacion';
 import { ResumenVacacion, SaldoVacacion } from './vacaciones/ResumenNuevaVacacion';
 
+import { fechaISO } from '../../lib/fechas';
 const VOLVER = '/liquidaciones?tab=vacaciones';
 
 /** Solo la cobertura incompleta se puede forzar, y con motivo. */
@@ -112,7 +113,7 @@ export default function NuevaVacaciones() {
    * desarmaría el motivo de escoger el modo), así que se fuerza a pendiente.
    */
   const [tipoPago, setTipoPago] = useState<'pendiente' | 'anticipado'>('pendiente');
-  const [fechaPago, setFechaPago] = useState(() => new Date().toISOString().slice(0, 10));
+  const [fechaPago, setFechaPago] = useState(() => fechaISO(new Date()));
   const [metodoPago, setMetodoPago] = useState<MetodoPagoVacacion>('TRANSFERENCIA');
   const [referenciaPago, setReferenciaPago] = useState('');
 

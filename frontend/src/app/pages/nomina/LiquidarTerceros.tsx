@@ -46,6 +46,7 @@ import {
 } from '../../../api/nomina';
 import type { ApiError } from '../../../api/client';
 import { Eyebrow, FilaMonto, thead, th, td } from '../../components/nomina/piezas';
+import { cop } from '../../lib/formato';
 
 function toNumber(v: string | number | null | undefined): number {
   if (v == null) return 0;
@@ -403,7 +404,7 @@ export default function LiquidarTerceros() {
                               ${totalCosecha.toLocaleString('es-CO')}
                             </td>
                             <td className={`${td} text-right tabular-nums text-foreground`}>
-                              {totalDescuentos > 0 ? `−$${totalDescuentos.toLocaleString('es-CO')}` : '$0'}
+                              {totalDescuentos > 0 ? `−${cop(totalDescuentos)}` : '$0'}
                             </td>
                             <td className={`${td} pr-5 text-right font-semibold tabular-nums text-foreground`}>
                               ${subtotal.toLocaleString('es-CO')}

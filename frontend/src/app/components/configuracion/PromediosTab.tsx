@@ -44,6 +44,7 @@ import { lotesApi } from '../../../api/plantacion';
 import { formatFecha } from '../../utils/fecha';
 import { TabLoadingGate } from './TabLoadingGate';
 
+import { fechaISO } from '../../lib/fechas';
 interface LoteOpcion {
   id: number;
   nombre: string;
@@ -239,7 +240,7 @@ export function PromediosTab() {
             lote_id: loteId,
             promedio: valor,
             anio: anioSeleccionado,
-            fecha: new Date().toISOString().slice(0, 10),
+            fecha: fechaISO(new Date()),
           });
         }
       } catch (e: any) {

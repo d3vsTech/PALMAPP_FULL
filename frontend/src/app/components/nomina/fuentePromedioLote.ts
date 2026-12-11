@@ -13,6 +13,7 @@
  */
 import { configuracionApi, type PromedioLote } from '../../../api/configuracion';
 
+import { fechaISO } from '../../lib/fechas';
 export interface FuentePromedioLote {
   /** `Y-m-d` de la medición o del baseline. `null` si no se encontró. */
   fecha: string | null;
@@ -31,7 +32,7 @@ interface PromedioConOrigen {
 function diaAnterior(fecha: string): string {
   const d = new Date(`${fecha}T12:00:00`);
   d.setDate(d.getDate() - 1);
-  return d.toISOString().slice(0, 10);
+  return fechaISO(d);
 }
 
 function fechaDeFila(p: PromedioLote): string | null {

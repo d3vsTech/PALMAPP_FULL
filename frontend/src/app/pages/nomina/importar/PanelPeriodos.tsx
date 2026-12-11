@@ -16,12 +16,13 @@ import { AlertTriangle, Info } from 'lucide-react';
 import type { FaltanteDelPeriodo, FilaNominaCargue, NominaDelCargue } from '../../../../api/importarNominas';
 import { formatFecha } from '../../../utils/fecha';
 import { TablaFilasNominas } from './TablaFilasNominas';
+import { cop } from '../../../lib/formato';
 
 function pesos(valor: string | null | undefined): string {
   if (valor === null || valor === undefined) return '—';
   const n = Number(valor);
   if (Number.isNaN(n)) return '—';
-  return `$${n.toLocaleString('es-CO')}`;
+  return cop(n);
 }
 
 /** Cómo se llamará el período en el listado de nóminas. */

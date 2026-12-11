@@ -35,6 +35,7 @@ import type {
 import { NominaErrorCodes } from '../../../api/nomina';
 import { formatFecha } from '../../utils/fecha';
 import { nombrePredio, rutaPlanilla } from '../../utils/planillasEnBorrador';
+import { cop } from '../../lib/formato';
 
 /** Un rango de un solo día se lee mejor sin repetir la fecha. */
 function rango(desde: string, hasta: string): string {
@@ -143,7 +144,7 @@ function FilaBajoMinimo({
   col: ColaboradorBajoMinimoMensual;
   rutaReliquidar?: (nominaEmpleadoId: number) => string;
 }) {
-  const pesos = (n: number) => `$${n.toLocaleString('es-CO')}`;
+  const pesos = (n: number) => cop(n);
 
   return (
     <li className="rounded-md bg-card p-3">

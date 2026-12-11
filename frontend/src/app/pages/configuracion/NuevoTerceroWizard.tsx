@@ -72,6 +72,7 @@ import {
 import { cached, invalidate } from '../../../api/cache';
 import type { ApiError } from '../../../api/client';
 import { selectsApi } from '../../../api/operaciones';
+import { cop } from '../../lib/formato';
 
 // ─── Helper de error tipado ──────────────────────────────────────────────────
 
@@ -429,7 +430,7 @@ export function Paso2({ precios, onChange }: { precios: PreciosLabores; onChange
                         </div>
                         <p className="text-xs text-muted-foreground">
                           La finca paga{' '}
-                          {labor.precioRef ? `$${labor.precioRef.toLocaleString('es-CO')}` : 'nada configurado'}
+                          {labor.precioRef ? cop(labor.precioRef) : 'nada configurado'}
                           {' '}{unidad}. Vacío = este tercero cobra lo mismo.
                         </p>
                       </div>
@@ -462,7 +463,7 @@ export function Paso2({ precios, onChange }: { precios: PreciosLabores; onChange
                                       </p>
                                       <p className="text-xs text-muted-foreground">
                                         La finca paga{' '}
-                                        {fila.precioRef ? `$${fila.precioRef.toLocaleString('es-CO')}` : 'el de la labor'}
+                                        {fila.precioRef ? cop(fila.precioRef) : 'el de la labor'}
                                       </p>
                                     </td>
                                     <td className="p-3">

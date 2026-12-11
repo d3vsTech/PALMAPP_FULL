@@ -37,6 +37,7 @@ import PageHeader from '../../components/common/PageHeader';
 import StatStrip from '../../components/common/StatStrip';
 import { copCompacto, num } from '../../lib/formato';
 
+import { fechaISO } from '../../lib/fechas';
 const estadoConfig: Record<EstadoPedidoProv, { label: string; className: string; icon: any }> = {
   pendiente:   { label: 'Pendiente',    className: 'bg-warning-soft text-warning',         icon: Clock },
   confirmado:  { label: 'Confirmado',   className: 'bg-info-soft text-info',               icon: CheckCircle },
@@ -224,7 +225,7 @@ export default function ProveedorPedidos() {
         estado: estadoFiltro === 'todos' ? undefined : estadoFiltro,
         buscar: busqueda.trim() || undefined,
       });
-      const fecha = new Date().toISOString().slice(0, 10);
+      const fecha = fechaISO(new Date());
       descargarBlob(blob, `Pedidos-${fecha}.xlsx`);
     } catch (e: any) {
       toast.error(e?.message ?? 'No se pudo exportar');

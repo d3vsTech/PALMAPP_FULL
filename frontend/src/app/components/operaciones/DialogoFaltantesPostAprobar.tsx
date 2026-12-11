@@ -29,6 +29,7 @@ import {
 import { ausenciasApi } from '../../../api/operaciones';
 import type { FaltanteOmitido } from '../../../api/operaciones';
 
+import { enFrase } from '../../lib/texto';
 /**
  * Por qué el backend no le registró la novedad a todos.
  *
@@ -172,7 +173,7 @@ export function DialogoFaltantesPostAprobar({
                 <span className="font-medium">{f.nombre_completo}</span>
                 <span className="text-xs text-muted-foreground">
                   {f.documento ?? ''}
-                  {f.modalidad_pago && ` · ${f.modalidad_pago}`}
+                  {f.modalidad_pago && ` · ${enFrase(f.modalidad_pago)}`}
                 </span>
               </div>
             ))}

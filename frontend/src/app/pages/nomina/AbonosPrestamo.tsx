@@ -49,7 +49,9 @@ import type { ApiError } from '../../../api/client';
 import { formatThousands, parseCOP } from '../../components/lib/format';
 import { formatFecha } from '../../utils/fecha';
 import { FilaMonto, thead, th, td } from '../../components/nomina/piezas';
+import { cop } from '../../lib/formato';
 
+import { fechaISO } from '../../lib/fechas';
 const ESTADO_BADGE = {
   VIGENTE:   { label: 'Vigente',   variant: 'info' },
   PAGADO:    { label: 'Pagado',    variant: 'success' },
@@ -108,7 +110,7 @@ export default function AbonosPrestamo() {
     referencia: string;
     nota: string;
   }>({
-    fecha: new Date().toISOString().split('T')[0],
+    fecha: fechaISO(new Date()),
     valor: '',
     medioPago: 'TRANSFERENCIA',
     referencia: '',
@@ -199,7 +201,7 @@ export default function AbonosPrestamo() {
       });
       setHistorial(res.data);
       setForm({
-        fecha: new Date().toISOString().split('T')[0],
+        fecha: fechaISO(new Date()),
         valor: '',
         medioPago: 'TRANSFERENCIA',
         referencia: '',
@@ -246,16 +248,16 @@ export default function AbonosPrestamo() {
 
       <StatStrip
         items={[
-          { label: 'Monto total', value: `$${montoTotal.toLocaleString('es-CO')}`, icon: Landmark, tone: 'blue' },
+          { label: 'Monto total', value: cop(montoTotal), icon: Landmark, tone: 'blue' },
           {
             label: 'Total abonado',
-            value: `$${totalAbonado.toLocaleString('es-CO')}`,
+            value: cop(totalAbonado),
             note: `${abonos.length} abono${abonos.length === 1 ? '' : 's'} realizado${abonos.length === 1 ? '' : 's'}`,
             icon: CircleCheck,
             tone: 'green',
           },
-          { label: 'Saldo pendiente', value: `$${saldoPendiente.toLocaleString('es-CO')}`, icon: Wallet, tone: 'amber' },
-          { label: 'Cuota', value: `$${cuota.toLocaleString('es-CO')}`, icon: CalendarClock, tone: 'neutral' },
+          { label: 'Saldo pendiente', value: cop(saldoPendiente), icon: Wallet, tone: 'amber' },
+          { label: 'Cuota', value: cop(cuota), icon: CalendarClock, tone: 'neutral' },
         ]}
       />
 
@@ -364,7 +366,7 @@ export default function AbonosPrestamo() {
             <div className="rounded-lg bg-muted/60 px-4 py-3">
               <FilaMonto
                 label="Saldo pendiente actual"
-                value={`$${saldoPendiente.toLocaleString('es-CO')}`}
+                value={cop(saldoPendiente)}
                 strong
               />
             </div>
@@ -375,7 +377,7 @@ export default function AbonosPrestamo() {
                 <Input id="abono-fecha"
                   type="date"
                   value={form.fecha}
-                  max={new Date().toISOString().split('T')[0]}
+                  max={fechaISO(new Date())}
                   onChange={(e) => setForm((f) => ({ ...f, fecha: e.target.value }))}
                 />
               </div>
@@ -386,8 +388,8 @@ export default function AbonosPrestamo() {
                   type="text"
                   inputMode="numeric"
                   placeholder={saldarTodo
-                    ? `Saldo: $${saldoPendiente.toLocaleString('es-CO')}`
-                    : `Cuota: $${cuota.toLocaleString('es-CO')}`}
+                    ? `Saldo: ${cop(saldoPendiente)}`
+                    : `Cuota: ${cop(cuota)}`}
                   value={formatThousands(form.valor)}
                   onChange={(e) =>
                     setForm((f) => ({ ...f, valor: parseCOP(e.target.value) }))
@@ -463,14 +465,14 @@ export default function AbonosPrestamo() {
 
             {/* Vista previa */}
             <div className="space-y-1 rounded-lg bg-muted/60 px-4 py-3">
-              <FilaMonto label="Saldo antes" value={`$${saldoPendiente.toLocaleString('es-CO')}`} />
+              <FilaMonto label="Saldo antes" value={cop(saldoPendiente)} />
               <FilaMonto
                 label="Abono"
-                value={`−$${(saldarTodo ? saldoPendiente : cuota).toLocaleString('es-CO')}`}
+                value={`−${cop(saldarTodo ? saldoPendiente : cuota)}`}
               />
               <FilaMonto
                 label="Saldo después"
-                value={`$${saldarTodo ? 0 : Math.max(0, saldoPendiente - cuota).toLocaleString('es-CO')}`}
+                value={cop(saldarTodo ? 0 : Math.max(0, saldoPendiente - cuota))}
                 strong
                 className="border-t border-border pt-1"
               />

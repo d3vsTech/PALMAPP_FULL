@@ -37,13 +37,14 @@ import { fmtCOP, fmtDias, fmtFecha, mensajeErrorLiquidacion, tieneCodigo } from 
 import { FilaMonto } from '../../../components/nomina/piezas';
 import { LiquidacionFinalErrorCodes as E } from '../../../../api/liquidacionFinal';
 
+import { fechaISO } from '../../../lib/fechas';
 const METODOS: Array<{ valor: MetodoPagoLiquidacion; label: string }> = [
   { valor: 'TRANSFERENCIA', label: 'Transferencia' },
   { valor: 'EFECTIVO', label: 'Efectivo' },
   { valor: 'CHEQUE', label: 'Cheque' },
 ];
 
-const hoyISO = () => new Date().toISOString().slice(0, 10);
+const hoyISO = () => fechaISO(new Date());
 
 /** Colaborador y neto a pagar, en el recuadro gris de los diálogos del diseño. */
 function ResumenDialogo({ liquidacion }: { liquidacion: ComprobanteLiquidacionFinal }) {

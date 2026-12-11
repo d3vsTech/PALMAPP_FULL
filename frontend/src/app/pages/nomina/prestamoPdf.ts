@@ -17,6 +17,7 @@ import {
 } from '../../lib/pdf/palmappPDF';
 import type { AbonoPrestamo, Prestamo } from '../../../api/prestamos';
 import { formatFecha } from '../../utils/fecha';
+import { cop } from '../../lib/formato';
 
 const MARGEN = 14;
 /** Debajo de esta Y ya no cabe el bloque de firmas: se abre página nueva. */
@@ -25,12 +26,6 @@ const Y_MINIMA_FIRMAS = 215;
 const NOTA_RECIBO =
   'Este documento certifica el pago relacionado y el saldo pendiente a la fecha de su emisión. ' +
   'Conserve este comprobante.';
-
-/** Pesos colombianos con punto de miles. No redondea: un recibo cuadra al peso. */
-function cop(v: number | string | null | undefined): string {
-  const n = typeof v === 'number' ? v : parseFloat(String(v ?? 0)) || 0;
-  return `$${n.toLocaleString('es-CO', { maximumFractionDigits: 2 })}`;
-}
 
 function primerNombre(p: Prestamo): string {
   return (p.empleado.nombre_completo.split(' ')[0] ?? 'colaborador').toLowerCase();

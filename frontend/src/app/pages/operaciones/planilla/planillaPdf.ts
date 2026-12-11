@@ -18,6 +18,7 @@ import {
 import type { PlanillaDetalle } from '../../../../api/operaciones';
 import type { ResumenPlanilla } from './resumenPlanilla';
 
+import { enFrase } from '../../../lib/texto';
 const MARGEN = 14;
 
 const NOTA_LEGAL =
@@ -131,7 +132,7 @@ function seccionHorasExtra(doc: jsPDF, resumen: ResumenPlanilla, y: number): num
   autoTable(doc, {
     startY: yy,
     head: [['Colaborador', 'Tipo', 'Horas', 'Estado']],
-    body: resumen.horasExtra.map((h) => [h.colaborador, h.tipo, String(h.horas), h.estado]),
+    body: resumen.horasExtra.map((h) => [h.colaborador, enFrase(h.tipo), String(h.horas), enFrase(h.estado)]),
     foot: [[
       { content: 'Total de horas', colSpan: 2, styles: { halign: 'right' } },
       String(resumen.horasExtraSumadas),

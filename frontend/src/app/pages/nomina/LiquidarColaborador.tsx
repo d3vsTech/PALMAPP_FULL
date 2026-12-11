@@ -57,6 +57,7 @@ import {
 } from '../../../api/nomina';
 import type { ApiError } from '../../../api/client';
 import { ConceptosEditables, Eyebrow, FilaMonto, InputPesos, thead, th } from '../../components/nomina/piezas';
+import { cop } from '../../lib/formato';
 
 interface BonificacionLocal {
   nombre: string;
@@ -975,7 +976,7 @@ export default function LiquidarColaborador() {
                                   className="ml-2 align-middle text-[10px] font-normal"
                                   title={
                                     f.absorbido_por
-                                      ? `Paga el jornal de mayor valor del día: ${f.absorbido_por.labor} ($${Number(f.absorbido_por.valor ?? 0).toLocaleString('es-CO')})`
+                                      ? `Paga el jornal de mayor valor del día: ${f.absorbido_por.labor} (${cop(Number(f.absorbido_por.valor ?? 0))})`
                                       : 'Paga el jornal de mayor valor del día'
                                   }
                                 >
@@ -1043,7 +1044,7 @@ export default function LiquidarColaborador() {
                             {cat.filas.some((x) => x.precio_kg != null) ? (
                               <td className="whitespace-nowrap px-4 py-2.5 text-right tabular-nums">
                                 {f.precio_kg != null
-                                  ? `$${Number(f.precio_kg).toLocaleString('es-CO')}`
+                                  ? cop(Number(f.precio_kg))
                                   : '-'}
                               </td>
                             ) : cat.filas.some((x) => x.peso_kg !== undefined) && (
@@ -1052,7 +1053,7 @@ export default function LiquidarColaborador() {
                             {cat.filas.some((x) => x.total_cosecha != null) && (
                               <td className="hidden whitespace-nowrap px-4 py-2.5 text-right tabular-nums text-muted-foreground lg:table-cell">
                                 {f.total_cosecha != null
-                                  ? `$${Number(f.total_cosecha).toLocaleString('es-CO', { maximumFractionDigits: 2 })}`
+                                  ? cop(Number(f.total_cosecha))
                                   : '-'}
                               </td>
                             )}
@@ -1076,7 +1077,7 @@ export default function LiquidarColaborador() {
                                   <span className="text-muted-foreground">$0</span>
                                 </>
                               ) : (
-                                `$${f.jornal.toLocaleString('es-CO')}`
+                                cop(f.jornal)
                               )}
                             </td>
                           </tr>
@@ -1102,9 +1103,9 @@ export default function LiquidarColaborador() {
                           )}
                           {cat.filas.some((x) => x.total_cosecha != null) && (
                             <td className={`${cf} hidden text-right tabular-nums lg:table-cell`}>
-                              {`$${cat.filas
+                              {cop(cat.filas
                                 .reduce((suma, x) => suma + Number(x.total_cosecha ?? 0), 0)
-                                .toLocaleString('es-CO', { maximumFractionDigits: 2 })}`}
+                                )}
                             </td>
                           )}
                           {cat.filas.some((x) => x.palmas !== undefined) && (
@@ -1597,7 +1598,7 @@ export default function LiquidarColaborador() {
               por qué; sin esta tabla esa cifra no se puede verificar. */}
           <DetalleAusencias
             items={preview.detalle_ausencias}
-            formatMoney={(n) => `$${n.toLocaleString('es-CO')}`}
+            formatMoney={(n) => cop(n)}
             titulo="Ausencias y novedades del período"
           />
 
@@ -1605,7 +1606,7 @@ export default function LiquidarColaborador() {
               desprendible (mismo shape, distinta variante visual). */}
           <DetalleDescansos
             items={preview.detalle_dominicales_festivos}
-            formatMoney={(n) => `$${n.toLocaleString('es-CO')}`}
+            formatMoney={(n) => cop(n)}
             titulo="Descansos por día"
           />
 
@@ -1615,7 +1616,7 @@ export default function LiquidarColaborador() {
           <FaltasInjustificadas
             items={preview.detalle_faltas_injustificadas}
             total={preview.dias_injustificados}
-            formatMoney={(n) => `$${n.toLocaleString('es-CO')}`}
+            formatMoney={(n) => cop(n)}
             titulo="Faltas sin novedad registrada"
           />
 
@@ -1626,7 +1627,7 @@ export default function LiquidarColaborador() {
           <DiasVacaciones
             items={preview.detalle_vacaciones}
             total={preview.dias_vacaciones}
-            formatMoney={(n) => `$${n.toLocaleString('es-CO')}`}
+            formatMoney={(n) => cop(n)}
             titulo="Vacaciones del período"
           />
             </CardContent>
@@ -1646,7 +1647,7 @@ export default function LiquidarColaborador() {
                     <FilaMonto
                       key={c.concepto_id}
                       label={c.nombre}
-                      value={`$${c.valor.toLocaleString('es-CO')}`}
+                      value={cop(c.valor)}
                     />
                   ))}
                   {/* §9.4 — Sin el complemento el bruto baja y el descuento
@@ -1935,15 +1936,15 @@ export default function LiquidarColaborador() {
             <CardContent className="space-y-4">
               <div className="space-y-2">
                 <Eyebrow>Ingresos</Eyebrow>
-                <FilaMonto label="Total bruto" value={`$${totales.devengado.toLocaleString('es-CO')}`} />
+                <FilaMonto label="Total bruto" value={cop(totales.devengado)} />
                 {!esOperario && (
-                  <FilaMonto label="Subsidio de transporte" value={`$${totales.subsidio.toLocaleString('es-CO')}`} />
+                  <FilaMonto label="Subsidio de transporte" value={cop(totales.subsidio)} />
                 )}
-                <FilaMonto label="Bonificaciones" value={`$${totales.totalBoni.toLocaleString('es-CO')}`} />
+                <FilaMonto label="Bonificaciones" value={cop(totales.totalBoni)} />
               </div>
               <div className="space-y-2">
                 <Eyebrow>Deducciones</Eyebrow>
-                <FilaMonto label="Total deducciones" value={`−$${totales.deduccionesTot.toLocaleString('es-CO')}`} />
+                <FilaMonto label="Total deducciones" value={`−${cop(totales.deduccionesTot)}`} />
                 {esOperario && (
                   <p className="text-xs text-muted-foreground">
                     No aplican deducciones legales para operarios de terceros.

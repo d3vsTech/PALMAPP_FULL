@@ -40,6 +40,7 @@ import {
 import type { ApiError } from '../../../api/client';
 import { formatFecha } from '../../utils/fecha';
 import { thead, th, td } from '../../components/nomina/piezas';
+import { cop } from '../../lib/formato';
 
 const estadoConfig: Record<EstadoPrestamo, { label: string; variant: 'info' | 'success' | 'secondary' }> = {
   VIGENTE:   { label: 'Vigente',   variant: 'info' },
@@ -152,7 +153,7 @@ export default function Prestamos() {
 
       <StatStrip
         items={[
-          { label: 'Saldo pendiente', value: `$${totalVigente.toLocaleString('es-CO')}`, note: 'En préstamos vigentes', icon: Wallet, tone: 'amber' },
+          { label: 'Saldo pendiente', value: cop(totalVigente), note: 'En préstamos vigentes', icon: Wallet, tone: 'amber' },
           { label: 'Préstamos vigentes', value: countVigente, note: 'Con saldo pendiente', icon: HandCoins, tone: 'blue' },
         ]}
       />

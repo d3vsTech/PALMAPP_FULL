@@ -37,6 +37,7 @@ import type { ApiError } from '../../../api/client';
 import { formatFecha } from '../../utils/fecha';
 import { SoportePrestamoCard } from '../../components/nomina/SoportePrestamoCard';
 import { thead, th, td } from '../../components/nomina/piezas';
+import { cop } from '../../lib/formato';
 
 function toNumber(v: string | number | null | undefined): number {
   if (v == null) return 0;
@@ -284,11 +285,11 @@ Descarga el PDF: ${res.data.url}`;
 
       <StatStrip
         items={[
-          { label: 'Valor total', value: `$${total.toLocaleString('es-CO')}`, icon: Landmark, tone: 'blue' },
-          { label: 'Saldo pendiente', value: `$${saldo.toLocaleString('es-CO')}`, icon: Wallet, tone: 'amber' },
+          { label: 'Valor total', value: cop(total), icon: Landmark, tone: 'blue' },
+          { label: 'Saldo pendiente', value: cop(saldo), icon: Wallet, tone: 'amber' },
           {
             label: 'Cuota',
-            value: `$${cuota.toLocaleString('es-CO')}`,
+            value: cop(cuota),
             note: prestamo.frecuencia === 'QUINCENAL' ? 'Por quincena' : 'Por mes',
             icon: CalendarClock,
             tone: 'neutral',

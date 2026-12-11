@@ -29,6 +29,7 @@ import {
 } from '../../../api/rangosNumeracion';
 import { toast } from 'sonner';
 
+import { fechaISO } from '../../lib/fechas';
 /**
  * Valor centinela del dropdown de prefijo para "sin rango manual". Radix no
  * admite `value=""` en un `SelectItem`, y necesitamos una opción explícita
@@ -95,7 +96,7 @@ export default function NuevoEditarViaje() {
   const esEdicion = !!id;
 
   const [formData, setFormData] = useState({
-    fecha: new Date().toISOString().split('T')[0],
+    fecha: fechaISO(new Date()),
     prefijo: '',
     numeroRemision: '',
     /**

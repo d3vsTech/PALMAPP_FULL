@@ -20,6 +20,7 @@ import { AlertCircle, ArrowLeft, Palmtree, Save, Sprout, Loader2 } from 'lucide-
 import { lotesApi, prediosApi } from '../../../api/plantacion';
 import { toast } from 'sonner';
 
+import { fechaISO } from '../../lib/fechas';
 /** Lo mínimo que la pantalla necesita de cada predio del listado. */
 interface PredioOpcion {
   id: number;
@@ -199,7 +200,7 @@ export default function CrearEditarLote() {
                   Fecha de siembra
                 </Label>
                 <Input id="fechaSiembra" type="date" value={fechaSiembra}
-                  max={new Date().toISOString().split('T')[0]}
+                  max={fechaISO(new Date())}
                   onChange={e => setFecha(e.target.value)} className="h-12 text-base" />
                 <p className="text-sm text-muted-foreground">No puede ser una fecha futura.</p>
               </div>

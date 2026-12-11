@@ -14,6 +14,7 @@ import {
   ERROR_FILA_NOMINA_LABEL,
   type FilaNominaCargue,
 } from '../../../../api/importarNominas';
+import { cop } from '../../../lib/formato';
 
 const ESTADO_BADGE: Record<string, 'success' | 'destructive' | 'warning'> = {
   OK: 'success',
@@ -42,7 +43,7 @@ function pesos(valor: string | null | undefined): string {
   if (valor === null || valor === undefined) return '—';
   const n = Number(valor);
   if (Number.isNaN(n)) return '—';
-  return `$${n.toLocaleString('es-CO')}`;
+  return cop(n);
 }
 
 /** El colaborador que cruzó la cédula, con lo que decía el archivo debajo. */

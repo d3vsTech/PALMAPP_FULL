@@ -20,6 +20,7 @@ import {
 } from '../../../api/proveedorAuth';
 import { buildImagenUrl } from '../../../api/proveedor';
 
+import { enFrase } from '../../lib/texto';
 export default function SeleccionarProveedor() {
   const navigate = useNavigate();
   const [proveedores, setProveedores] = useState<ProveedorOpcion[]>([]);
@@ -146,7 +147,7 @@ export default function SeleccionarProveedor() {
                       <span className="flex flex-wrap items-center gap-2">
                         <span className="truncate font-semibold text-foreground">{p.nombre_empresa}</span>
                         <Badge variant="secondary">{p.rol}</Badge>
-                        {p.estado && <Badge variant="success" className="capitalize">{p.estado}</Badge>}
+                        {p.estado && <Badge variant="success">{enFrase(p.estado)}</Badge>}
                       </span>
                       <span className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
                         {p.nit && <span>NIT {p.nit}</span>}

@@ -36,11 +36,12 @@ import { COLUMNAS_NOMINAS, FILAS_NOMINAS } from './importar/plantillas';
 import { AyudaColumnas } from './importar/AyudaColumnas';
 import { PanelPeriodos } from './importar/PanelPeriodos';
 import { AvisosCargueNominas } from './importar/AvisosCargueNominas';
+import { cop } from '../../lib/formato';
 
 function pesos(valor: string | undefined): string {
   const n = Number(valor ?? 0);
   if (Number.isNaN(n)) return '—';
-  return `$${n.toLocaleString('es-CO')}`;
+  return cop(n);
 }
 
 export default function ImportarNominasPage() {

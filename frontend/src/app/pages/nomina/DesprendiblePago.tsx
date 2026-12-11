@@ -23,9 +23,10 @@ import { lineasAusenciasRemuneradas, motivosRemunerados } from '../../components
 import { FaltasInjustificadas } from '../../components/nomina/FaltasInjustificadas';
 import { DiasVacaciones } from '../../components/nomina/DiasVacaciones';
 import { imprimirPdf } from '../../lib/pdf/imprimirPdf';
+import { cop } from '../../lib/formato';
 
 function fmt(n: number): string {
-  return `$${n.toLocaleString('es-CO')}`;
+  return cop(n);
 }
 
 /**
@@ -102,7 +103,7 @@ export default function DesprendiblePago() {
     const neto = data?.liquidacion.total_neto ?? 0;
     const resumen =
       `Hola ${nombre}, adjunto tu desprendible de pago del período ${periodo}. `
-      + `Neto a pagar: $${neto.toLocaleString('es-CO')}.`;
+      + `Neto a pagar: ${cop(neto)}.`;
     try {
       const res = await nominaApi.desprendibleWhatsapp(nominaEmpleadoId);
       const text = encodeURIComponent(`${resumen}\n\nDescarga el PDF: ${res.data.url}`);

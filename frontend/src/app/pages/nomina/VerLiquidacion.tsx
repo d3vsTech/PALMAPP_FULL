@@ -18,14 +18,16 @@ import type { ApiError } from '../../../api/client';
 import { imprimirPdf } from '../../lib/pdf/imprimirPdf';
 import { Eyebrow, FilaMonto } from '../../components/nomina/piezas';
 import { lineasAusenciasRemuneradas, motivosRemunerados } from '../../components/nomina/ausenciasRemuneradas';
+import { cop } from '../../lib/formato';
 
+import { enFrase } from '../../lib/texto';
 function fmt(n: number | null | undefined): string {
   // Guardamos contra null/undefined que llegan del backend cuando la
   // liquidación aún no está totalmente calculada (bono/deducciones en null).
   if (n == null) return '$0';
   const num = typeof n === 'string' ? parseFloat(n) : n;
   if (!Number.isFinite(num)) return '$0';
-  return `$${num.toLocaleString('es-CO')}`;
+  return cop(num);
 }
 
 
@@ -86,7 +88,7 @@ export default function VerLiquidacion() {
     const neto = data?.liquidacion.total_neto ?? 0;
     const resumen =
       `Hola ${nombre}, adjunto tu desprendible de pago del período ${periodo}. `
-      + `Neto a pagar: $${neto.toLocaleString('es-CO')}.`;
+      + `Neto a pagar: ${cop(neto)}.`;
     try {
       const res = await nominaApi.desprendibleWhatsapp(nominaEmpleadoId);
       const text = encodeURIComponent(`${resumen}\n\nDescarga el PDF: ${res.data.url}`);
@@ -168,7 +170,7 @@ export default function VerLiquidacion() {
         title={
           <span className="flex flex-wrap items-center gap-3">
             {empleado.nombre_completo}
-            {empleado.salario_tipo && <Badge variant="outline">{empleado.salario_tipo}</Badge>}
+            {empleado.salario_tipo && <Badge variant="outline">{enFrase(empleado.salario_tipo)}</Badge>}
           </span>
         }
         description={[

@@ -30,6 +30,7 @@ import type {
 } from '../../../api/vacaciones';
 import type { ApiError } from '../../../api/client';
 import { formatFecha } from '../../utils/fecha';
+import { cop } from '../../lib/formato';
 
 /** El backend manda el total de las deducciones como número; un objeto es defensa. */
 export function montoDeducciones(d: ReintegroVacacion['deducciones']): number {
@@ -37,7 +38,7 @@ export function montoDeducciones(d: ReintegroVacacion['deducciones']): number {
   return Number(d?.total ?? 0);
 }
 
-const fmt = (v: number) => `$${Math.round(v).toLocaleString('es-CO')}`;
+const fmt = (v: number) => cop(v);
 
 interface Props {
   /** La vacación a interrumpir. `null` cierra el diálogo. */

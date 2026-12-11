@@ -47,6 +47,7 @@ import { fetchConToken } from '../../../api/request';
 import { useAuth } from '../../contexts/AuthContext';
 import { toast } from 'sonner';
 
+import { fechaISO } from '../../lib/fechas';
 // ── Tipos locales ────────────────────────────────────────────────────────────
 interface LoteLocal {
   id: string;
@@ -2519,7 +2520,7 @@ function FormLote({
           <Input id="nuevopredi-fecha-de-siembra"
             type="date"
             value={fecha}
-            max={new Date().toISOString().split('T')[0]}
+            max={fechaISO(new Date())}
             onChange={e => setFecha(e.target.value)}
           />
         </div>

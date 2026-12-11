@@ -35,6 +35,7 @@ import type { ApiError } from '../../../../api/client';
 import { fmtCOP } from './comunes';
 import { formatFecha } from '../../../utils/fecha';
 
+import { fechaISO } from '../../../lib/fechas';
 const METODOS: Array<{ valor: MetodoPagoVacacion; label: string }> = [
   { valor: 'TRANSFERENCIA', label: 'Transferencia' },
   { valor: 'EFECTIVO', label: 'Efectivo' },
@@ -67,7 +68,7 @@ export default function PagoVacacionDialog({ vacacion, onCerrar, onPagada }: Pro
 
   useEffect(() => {
     if (!vacacion) return;
-    setFechaPago(new Date().toISOString().slice(0, 10));
+    setFechaPago(fechaISO(new Date()));
     setMetodo('TRANSFERENCIA');
     setReferencia('');
     setObservacion('');

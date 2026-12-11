@@ -1,4 +1,5 @@
 import { esFestivo } from '../data/festivosColombianos';
+import { cop } from '../formato';
 
 /**
  * CONSTANTES LEGALES 2026
@@ -98,11 +99,9 @@ export function calcularValorVacaciones(salarioBase: number, diasHabiles: number
 }
 
 export function formatearMoneda(valor: number): string {
-  const valorRedondeado = Math.round(valor);
-  if (valorRedondeado < 0) {
-    return `-$${Math.abs(valorRedondeado).toLocaleString('es-CO')}`;
-  }
-  return `$${valorRedondeado.toLocaleString('es-CO')}`;
+  // Sin redondear: una liquidación cuadra al peso.
+  if (valor < 0) return `-${cop(Math.abs(valor))}`;
+  return cop(valor);
 }
 
 export function calcularDescuentosSeguridadSocial(salario: number): {

@@ -27,6 +27,7 @@ import type { ApiError } from '../../../../api/client';
 import { formatFecha } from '../../../utils/fecha';
 import { fmtCOP, METODO_PAGO_LABEL, type TipoPeriodoDetalle, TEXTOS_PERIODO } from './textos';
 
+import { fechaISO } from '../../../lib/fechas';
 const METODOS: MetodoPago[] = ['TRANSFERENCIA', 'EFECTIVO', 'CHEQUE', 'PILA'];
 
 /** null = todos los pendientes; una fila = solo ese colaborador. */
@@ -44,7 +45,7 @@ interface Props {
 export default function RegistrarPagoDialog({ periodoId, tipo, objetivo, onClose, onRegistrado }: Props) {
   const txt = TEXTOS_PERIODO[tipo];
   const esCesantias = tipo === 'CESANTIAS';
-  const hoy = new Date().toISOString().slice(0, 10);
+  const hoy = fechaISO(new Date());
 
   const [fechaPago, setFechaPago] = useState(hoy);
   const [metodoPago, setMetodoPago] = useState<string>('TRANSFERENCIA');

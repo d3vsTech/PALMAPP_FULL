@@ -5,6 +5,8 @@
  * al trabajador.
  */
 
+import { cop } from '../../../lib/formato';
+
 export type TipoPeriodoDetalle = 'CESANTIAS' | 'INTERESES_CESANTIAS' | 'PRIMA';
 
 export interface TextosPeriodo {
@@ -136,8 +138,7 @@ export const semestreLabel = (semestre: number) =>
   semestre === 1 ? '1° semestre' : semestre === 2 ? '2° semestre' : '';
 
 /** Las liquidaciones se presentan con centavos cuando los hay. */
-export const fmtCOP = (n: number) =>
-  `$${Number(n ?? 0).toLocaleString('es-CO', { maximumFractionDigits: 2 })}`;
+export const fmtCOP = (n: number) => cop(n);
 
 export const getIniciales = (nombre: string) =>
   nombre.split(' ').slice(0, 2).map(p => p[0]).join('').toUpperCase();

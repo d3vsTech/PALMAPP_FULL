@@ -7,6 +7,7 @@
  * Festivos variables: dependen de Semana Santa (Jueves Santo, Viernes Santo, Ascensión, Corpus Christi, Sagrado Corazón)
  */
 
+import { fechaISO } from '../fechas';
 export interface Festivo {
   fecha: string; // formato YYYY-MM-DD
   nombre: string;
@@ -161,7 +162,7 @@ export const festivosColombianos: Record<number, Festivo[]> = {
  */
 export function esFestivo(fecha: Date): boolean {
   const year = fecha.getFullYear();
-  const dateStr = fecha.toISOString().split('T')[0];
+  const dateStr = fechaISO(fecha);
   
   const festivosDelAnio = festivosColombianos[year];
   if (!festivosDelAnio) return false;
@@ -174,7 +175,7 @@ export function esFestivo(fecha: Date): boolean {
  */
 export function getNombreFestivo(fecha: Date): string | null {
   const year = fecha.getFullYear();
-  const dateStr = fecha.toISOString().split('T')[0];
+  const dateStr = fechaISO(fecha);
   
   const festivosDelAnio = festivosColombianos[year];
   if (!festivosDelAnio) return null;

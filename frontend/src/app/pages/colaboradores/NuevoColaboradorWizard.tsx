@@ -62,7 +62,9 @@ import { configuracionApi } from '../../../api/configuracion';
 import { toast } from 'sonner';
 import PageHeader from '../../components/common/PageHeader';
 import { useAvisoSalida } from '../../hooks/useAvisoSalida';
+import { cop } from '../../lib/formato';
 
+import { fechaISO } from '../../lib/fechas';
 // ─── Tipos ─────────────────────────────────────────────────────────────────────
 interface FormData {
   estado: boolean;
@@ -1557,7 +1559,7 @@ export default function NuevoColaboradorWizard() {
                                 setSoporteFinalizacion({
                                   file,
                                   nombre: file.name,
-                                  fecha: new Date().toISOString().split('T')[0],
+                                  fecha: fechaISO(new Date()),
                                   tamaño: `${(file.size / 1024 / 1024).toFixed(1)} MB`,
                                 });
                               }}
@@ -1925,7 +1927,7 @@ export default function NuevoColaboradorWizard() {
                 </div>
                 <div className="pb-3 border-b border-border">
                   <p className="mb-1 text-[13px] font-medium text-muted-foreground">Salario base</p>
-                  <p className="font-medium tabular-nums">{formData.salarioBase > 0 ? `$${formData.salarioBase.toLocaleString('es-CO')}` : '-'}</p>
+                  <p className="font-medium tabular-nums">{formData.salarioBase > 0 ? cop(formData.salarioBase) : '-'}</p>
                 </div>
                 <div className="pb-3 border-b border-border">
                   <p className="mb-1 text-[13px] font-medium text-muted-foreground">Seguridad social</p>

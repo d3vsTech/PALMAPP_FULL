@@ -42,6 +42,7 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { formatFecha } from '../../../utils/fecha';
 import { SEMAFORO, fmtDias, getIniciales } from './comunes';
 
+import { fechaISO } from '../../../lib/fechas';
 /** Errores del módulo con los extras que documenta §10.6.1. */
 type ErrorHistorico = ApiError & {
   detalle?: {
@@ -54,7 +55,7 @@ type ErrorHistorico = ApiError & {
   vacaciones?: Array<Record<string, unknown>>;
 };
 
-const HOY = () => new Date().toISOString().slice(0, 10);
+const HOY = () => fechaISO(new Date());
 
 /** Variante del badge del semáforo de vencimiento. */
 const VARIANTE_SEMAFORO: Record<string, 'destructive' | 'warning' | 'success' | 'secondary'> = {

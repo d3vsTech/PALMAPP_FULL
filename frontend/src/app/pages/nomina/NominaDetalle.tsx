@@ -68,7 +68,9 @@ import { mensajeDeError } from '../../../api/errores';
 import type { ApiError } from '../../../api/client';
 import { formatFecha } from '../../utils/fecha';
 import { Eyebrow, SegmentedTabs, thead, th, td } from '../../components/nomina/piezas';
+import { cop } from '../../lib/formato';
 
+import { enFrase } from '../../lib/texto';
 const MESES_NOMBRE: Record<number, string> = {
   1: 'Enero', 2: 'Febrero', 3: 'Marzo', 4: 'Abril', 5: 'Mayo', 6: 'Junio',
   7: 'Julio', 8: 'Agosto', 9: 'Septiembre', 10: 'Octubre', 11: 'Noviembre', 12: 'Diciembre',
@@ -799,7 +801,7 @@ export default function NominaDetalle() {
         const conSaldo = pagadas.filter((v) => v.pendiente > 0);
         toast.success(
           `Se pagaron ${pagadas.length} vacacion${pagadas.length !== 1 ? 'es' : ''} `
-          + `por $${totalPagado.toLocaleString('es-CO')}`,
+          + `por ${cop(totalPagado)}`,
           {
             duration: 10000,
             description: conSaldo.length > 0
@@ -1349,21 +1351,21 @@ export default function NominaDetalle() {
           items={[
             {
               label: 'Total devengado',
-              value: `$${totalDevengado.toLocaleString('es-CO')}`,
+              value: cop(totalDevengado),
               note: 'Lo que ganaron en el período',
               icon: Banknote,
               tone: 'green',
             },
             {
               label: 'Deducciones',
-              value: `$${totalDeducciones.toLocaleString('es-CO')}`,
+              value: cop(totalDeducciones),
               note: 'Salud, pensión y otros',
               icon: MinusCircle,
               tone: 'neutral',
             },
             {
               label: 'Neto a pagar',
-              value: `$${totalNeto.toLocaleString('es-CO')}`,
+              value: cop(totalNeto),
               note: 'Lo que recibe cada colaborador',
               icon: Wallet,
               tone: 'green',
@@ -1383,7 +1385,7 @@ export default function NominaDetalle() {
           items={[
             {
               label: 'Total a transferir',
-              value: `$${totalServiciosTerceros.toLocaleString('es-CO')}`,
+              value: cop(totalServiciosTerceros),
               note: 'A empresas contratistas',
               icon: Send,
               tone: 'green',
@@ -1772,7 +1774,7 @@ export default function NominaDetalle() {
                                     <span className="block text-xs text-muted-foreground">{cargo}</span>
                                   )}
                                   <span className="block text-xs text-muted-foreground sm:hidden">
-                                    {esOperario ? (terceroNombre ?? 'Tercero') : (emp.salario_tipo ?? '—')}
+                                    {esOperario ? (terceroNombre ?? 'Tercero') : (enFrase(emp.salario_tipo) || '—')}
                                   </span>
                                 </div>
                               </div>
@@ -1784,7 +1786,7 @@ export default function NominaDetalle() {
                                 </Badge>
                               ) : (
                                 <Badge variant="outline">
-                                  {emp.salario_tipo ?? '—'}
+                                  {enFrase(emp.salario_tipo) || '—'}
                                 </Badge>
                               )}
                             </td>

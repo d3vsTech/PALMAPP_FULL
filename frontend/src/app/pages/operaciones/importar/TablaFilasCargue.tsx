@@ -17,6 +17,7 @@ import {
 import { Badge } from '../../../components/ui/badge';
 import { IncidenciasFila } from '../../liquidaciones/historico/comunes';
 import { formatFecha } from '../../../utils/fecha';
+import { cop } from '../../../lib/formato';
 
 const ESTADO_BADGE: Record<string, string> = {
   OK: 'bg-success/10 text-success border-success/30',
@@ -32,7 +33,7 @@ function fmtPesos(valor: string | null | undefined): string {
   if (valor === null || valor === undefined) return '—';
   const n = Number(valor);
   if (Number.isNaN(n)) return '—';
-  return `$${n.toLocaleString('es-CO', { maximumFractionDigits: 0 })}`;
+  return cop(n);
 }
 
 /** Nombres de la fila. Con contratista se marca de quién son los operarios. */

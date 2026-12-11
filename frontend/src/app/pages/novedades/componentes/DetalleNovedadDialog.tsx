@@ -35,6 +35,7 @@ import { liquidacionFinalApi } from '../../../../api/liquidacionFinal';
 import type { ApiError } from '../../../../api/client';
 import Avatar from '../../../components/common/Avatar';
 import { EditarNovedadForm } from './EditarNovedadForm';
+import { enFrase } from '../../../lib/texto';
 import {
   ESTADO_BADGE, ESTADO_LABEL, ORIGEN_LABEL, etiquetaDias, listaDeCampos,
   formatFecha, formatPorcentaje,
@@ -442,7 +443,7 @@ export function DetalleNovedadDialog({ fila, permisos, init, onCerrar, onCambio 
                   <Dato label="Norma" valor={terminacion.terminacion.motivo.norma || '—'} />
                   {terminacion.contrato && (
                     <>
-                      <Dato label="Tipo de contrato" valor={terminacion.contrato.tipo_contrato} />
+                      <Dato label="Tipo de contrato" valor={enFrase(terminacion.contrato.tipo_contrato)} />
                       <Dato icono label="Inicio del contrato" valor={formatFecha(terminacion.contrato.fecha_inicio)} />
                     </>
                   )}

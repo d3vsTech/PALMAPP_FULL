@@ -3,6 +3,7 @@ import { Switch } from '../ui/switch';
 import { Badge } from '../ui/badge';
 import { formatFecha } from '../../utils/fecha';
 import type { GarantiaSmlv } from '../../../api/nomina';
+import { cop } from '../../lib/formato';
 
 /**
  * Complemento de salario mínimo opcional (2026-12-01, API_NOMINA §5.1).
@@ -16,7 +17,7 @@ import type { GarantiaSmlv } from '../../../api/nomina';
  * vuelve a pedir el preview cuando el usuario mueve el interruptor.
  */
 
-const pesos = (n: number) => `$${n.toLocaleString('es-CO')}`;
+const pesos = (n: number) => cop(n);
 
 /** El interruptor, con lo que paga al lado y el resumen del mes debajo. */
 export function InterruptorComplementoSmlv({

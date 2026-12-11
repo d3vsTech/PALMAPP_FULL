@@ -36,6 +36,7 @@ import {
   type ReprogramacionPrestamo,
 } from '../../../api/prestamos';
 import type { ApiError } from '../../../api/client';
+import { cop } from '../../lib/formato';
 
 const MESES = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -60,8 +61,7 @@ function toNumber(v: string | number | null | undefined): number {
   return parseFloat(v) || 0;
 }
 
-const cop = (v: string | number | null | undefined): string =>
-  `$${Math.round(toNumber(v)).toLocaleString('es-CO')}`;
+/* El redondeo local se quitó: un plan de descuento cuadra al peso. */
 
 export function PlanDescuentoCard({ prestamo, onGuardado }: Props) {
   const plan = prestamo.plan_pendiente;

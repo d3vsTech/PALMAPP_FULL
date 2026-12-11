@@ -19,6 +19,7 @@ import { Textarea } from '../ui/textarea';
 import { vacacionesApi } from '../../../api/vacaciones';
 import type { MarcarReintegroPayload, VacacionItem } from '../../../api/vacaciones';
 import type { ApiError } from '../../../api/client';
+import { cop } from '../../lib/formato';
 
 type Opcion = MarcarReintegroPayload['estado'];
 
@@ -75,7 +76,7 @@ export function MarcarReintegroDialog({ vacacionId, neto, onClose, onMarcado }: 
           <DialogTitle>Marcar el reintegro</DialogTitle>
           <DialogDescription>
             {neto != null
-              ? `Quedan $${Math.round(neto).toLocaleString('es-CO')} por recuperar.`
+              ? `Quedan ${cop(Math.round(neto))} por recuperar.`
               : 'Qué se hizo con lo pagado de más.'}
           </DialogDescription>
         </DialogHeader>

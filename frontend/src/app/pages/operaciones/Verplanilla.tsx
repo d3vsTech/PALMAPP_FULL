@@ -30,6 +30,7 @@ import {
 import { formatFecha } from '../../utils/fecha';
 import { descargarPlanillaPdf } from './planilla/planillaPdf';
 
+import { enFrase } from '../../lib/texto';
 function ColBadges({ nombres }: { nombres: string[] }) {
   if (nombres.length === 0) return <span className="text-xs text-muted-foreground">—</span>;
   return (
@@ -194,14 +195,14 @@ function HorasExtra({ resumen }: { resumen: ResumenPlanilla }) {
             {resumen.horasExtra.map((h) => (
               <tr key={h.id}>
                 <td className="px-5 py-2.5 font-medium">{h.colaborador}</td>
-                <td className="px-5 py-2.5 text-muted-foreground">{h.tipo}</td>
+                <td className="px-5 py-2.5 text-muted-foreground">{enFrase(h.tipo)}</td>
                 <td className="px-5 py-2.5 text-right tabular-nums">{h.horas}</td>
                 <td className="px-5 py-2.5">
                   <Badge
                     variant="outline"
                     className={`text-xs font-normal ${TONO_ESTADO[h.estado] ?? 'text-muted-foreground'}`}
                   >
-                    {h.estado}
+                    {enFrase(h.estado)}
                   </Badge>
                 </td>
               </tr>

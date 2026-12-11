@@ -80,6 +80,8 @@ import { operariosApi, tercerosApi, type OperarioSelectItem, type Tercero } from
 import type { ApiError } from '../../../api/client';
 import { Eyebrow, thead, th, td } from '../../components/nomina/piezas';
 import { formatFecha } from '../../utils/fecha';
+import { fechaISO } from '../../lib/fechas';
+import { enFrase } from '../../lib/texto';
 import {
   Dialog,
   DialogContent,
@@ -565,7 +567,7 @@ export default function NuevaNominaWizard() {
     }
     const a = parseInt(ano);
     const m = parseInt(mes);
-    const fmt = (d: Date) => d.toISOString().split('T')[0];
+    const fmt = (d: Date) => fechaISO(d);
     // Último día real del mes seleccionado (mes+1, día 0).
     const ultimoDiaMes = new Date(a, m, 0).getDate();
     const clamp = (d: number) => Math.min(Math.max(d, 1), ultimoDiaMes);
@@ -2383,7 +2385,7 @@ export default function NuevaNominaWizard() {
                         <li key={n.id}>
                           <span className="font-medium text-foreground">{n.etiqueta ?? 'Sin etiqueta'}</span>
                           {' · '}{formatFecha(n.fecha_inicio)} al {formatFecha(n.fecha_fin)}
-                          {' · '}{n.estado}
+                          {' · '}{enFrase(n.estado)}
                           {n.empleados_count != null && (
                             <> · {n.empleados_count} colaborador{n.empleados_count !== 1 ? 'es' : ''}</>
                           )}
@@ -2823,7 +2825,7 @@ export default function NuevaNominaWizard() {
                   {n.etiqueta ?? 'Sin etiqueta'} · {formatFecha(n.fecha_inicio)} al {formatFecha(n.fecha_fin)}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  Estado: {n.estado} · {n.empleados_count ?? 0} colaboradores
+                  Estado: {enFrase(n.estado)} · {n.empleados_count ?? 0} colaboradores
                 </p>
               </div>
             ))}

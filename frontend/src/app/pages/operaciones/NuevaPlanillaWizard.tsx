@@ -95,6 +95,7 @@ import { TabSanidad } from './planilla/TabSanidad';
 import { TabOtros } from './planilla/TabOtros';
 import { useConfirmDelete } from '../../hooks/useConfirmDelete';
 
+import { fechaISO } from '../../lib/fechas';
 // Los fertilizantes se cargan desde Configuración → Insumos vía el bundle
 // `selectsApi.wizardInit` (campo `parametricas.insumos`). Se persisten en
 // `insumosLista` (nombres) e `insumosMap` (nombre → id). El Select de tipo
@@ -503,7 +504,7 @@ export default function NuevaPlanillaWizard({ modoLectura = false }: NuevaPlanil
 
 
   // Información General
-  const [fecha, setFecha] = useState(() => new Date().toISOString().split('T')[0]);
+  const [fecha, setFecha] = useState(() => fechaISO(new Date()));
   /**
    * Predio de la planilla (§2.1, 2026-12-01). Obligatorio para crear: el
    * backend no asume ninguno ni cuando el tenant tiene uno solo. Vacío

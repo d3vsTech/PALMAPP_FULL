@@ -24,6 +24,7 @@ import {
 } from '../../../api/nomina';
 import { formatThousands, parseCOP } from '../../components/lib/format';
 
+import { fechaISO } from '../../lib/fechas';
 /**
  * Tipos visuales del formulario — coinciden 1:1 con el API §6.
  * "Aporte Legal" representa conceptos con aporte empleado + empresa (SALUD,
@@ -103,7 +104,7 @@ const FORM_VACIO: FormState = {
   afectaSalarioMinimo: false,
   afectaNomina: true,
   tipoRemuneracion: 'REMUNERADO',
-  vigenciaDesde: new Date().toISOString().split('T')[0],
+  vigenciaDesde: fechaISO(new Date()),
   vigenciaHasta: '',
 };
 
@@ -160,7 +161,7 @@ export default function NuevoConceptoNomina() {
           // UI con default true para compatibilidad visual con el diseño V.12+1.
           afectaNomina: true,
           tipoRemuneracion: c.tipo_remuneracion ?? 'REMUNERADO',
-          vigenciaDesde: aIso(c.vigente_desde) || new Date().toISOString().split('T')[0],
+          vigenciaDesde: aIso(c.vigente_desde) || fechaISO(new Date()),
           vigenciaHasta: aIso(c.vigente_hasta),
         });
       })

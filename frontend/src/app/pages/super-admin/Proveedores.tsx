@@ -26,6 +26,7 @@ import {
 } from '../../../api/marketProveedoresAdmin';
 import { num } from '../../lib/formato';
 
+import { enFrase } from '../../lib/texto';
 const POR_PAGINA = 10;
 
 function aNumero(valor: unknown, porDefecto = 0) {
@@ -386,7 +387,7 @@ export default function Proveedores() {
                     </td>
 
                     <td className="px-4 py-3">
-                      <Badge variant={VARIANTE_ESTADO[p.estado]} className="capitalize">{p.estado}</Badge>
+                      <Badge variant={VARIANTE_ESTADO[p.estado]}>{enFrase(p.estado)}</Badge>
                     </td>
 
                     <td className="px-4 py-3 text-right">

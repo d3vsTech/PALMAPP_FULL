@@ -25,6 +25,7 @@ import { formatCOP } from '../../components/lib/format';
 import { formatFecha } from '../../utils/fecha';
 import PageHeader from '../../components/common/PageHeader';
 
+import { fechaISO } from '../../lib/fechas';
 /**
  * Días entre dos fechas YYYY-MM-DD, inclusivo en ambos extremos.
  * Calculado en cliente porque el backend devuelve `dias` como float con drift
@@ -124,7 +125,7 @@ export default function ProveedorEstadisticas() {
         : tipo === 'productos'
           ? await proveedorApi.reporteProductos(paramsActuales)
           : await proveedorApi.reporteClientes(paramsActuales);
-      const nombreFecha = new Date().toISOString().slice(0, 10);
+      const nombreFecha = fechaISO(new Date());
       const nombreCapital = tipo.charAt(0).toUpperCase() + tipo.slice(1);
       descargarBlob(blob, `Reporte-${nombreCapital}-${nombreFecha}.xlsx`);
     } catch (e: any) {

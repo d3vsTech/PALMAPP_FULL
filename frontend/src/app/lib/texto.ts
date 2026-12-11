@@ -97,3 +97,15 @@ export function primeraFrase(texto: string | null | undefined, largo = LARGO_MAX
   const ultimoEspacio = recorte.lastIndexOf(' ');
   return `${(ultimoEspacio > 40 ? recorte.slice(0, ultimoEspacio) : recorte).trimEnd()}…`;
 }
+
+/**
+ * Un valor de catálogo del backend en frase normal: "VARIABLE" → "Variable",
+ * "PAGO_PARCIAL" → "Pago parcial". Las tablas y las insignias no gritan en
+ * mayúsculas. Un texto que ya viene en minúsculas o mezclado se deja como está.
+ */
+export function enFrase(valor: string | null | undefined): string {
+  const t = (valor ?? '').trim();
+  if (!t || t !== t.toUpperCase() || !/[A-ZÁÉÍÓÚÑ]/.test(t)) return t;
+  const bajo = t.replace(/_/g, ' ').toLowerCase();
+  return bajo.charAt(0).toUpperCase() + bajo.slice(1);
+}

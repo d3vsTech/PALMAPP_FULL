@@ -2,13 +2,42 @@
  * Helpers de formateo de fechas seguros — evitan "Invalid Date" cuando el API
  * devuelve null, strings malformados o ISO con timestamp.
  *
+ * Una sola forma de escribir las fechas en la app (auditoría de diseño 2026-12):
+ *   - En listas, tablas y datos: "14 nov 2026" (o "14 nov" / "nov 2026" según lo que se pida).
+ *   - Con mes largo o día de la semana (títulos): "sábado, 14 de noviembre de 2026".
+ *
  * Uso típico:
- *   formatFecha(viaje.fecha_viaje)            → "15/01/2026"
- *   formatFecha(viaje.fecha_viaje, { month: 'long', day: 'numeric' })
- *   formatFechaHora(audit.creado_at)          → "15/01/2026, 14:30:25"
+ *   formatFecha(viaje.fecha_viaje)                          → "15 ene 2026"
+ *   formatFecha(viaje.fecha_viaje, { day: '2-digit', month: '2-digit', year: 'numeric' }) → "15 ene 2026"
+ *   formatFecha(viaje.fecha_viaje, { month: 'long', day: 'numeric' })                     → "15 de enero"
+ *   formatFechaHora(audit.creado_at)                        → "15/01/2026, 14:30:25"
  */
 
 const FALLBACK = '—';
+
+const MESES_CORTOS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+
+/**
+ * "14 nov 2026". Se arma a mano porque es-CO da "14 de nov de 2026" o "14/11/2026",
+ * y cada pantalla terminaba con su propio formato.
+ */
+function fechaCompacta(d: Date, opts: Intl.DateTimeFormatOptions): string {
+  const vacio = !opts.day && !opts.month && !opts.year;
+  const partes: string[] = [];
+  if (vacio || opts.day) partes.push(String(d.getDate()));
+  if (vacio || opts.month) partes.push(MESES_CORTOS[d.getMonth()]);
+  if (vacio || opts.year) partes.push(String(d.getFullYear()));
+  return partes.join(' ');
+}
+
+/** Con mes largo, día de la semana u hora se deja el formato de Intl (títulos y textos). */
+const esLarga = (opts: Intl.DateTimeFormatOptions) =>
+  opts.month === 'long' || opts.month === 'narrow' || !!opts.weekday || !!opts.hour || !!opts.dateStyle || !!opts.era;
+
+function escribir(d: Date, opts: Intl.DateTimeFormatOptions): string {
+  if (isNaN(d.getTime())) return FALLBACK;
+  return esLarga(opts) ? d.toLocaleDateString('es-CO', opts) : fechaCompacta(d, opts);
+}
 
 /** Formatea una fecha (solo día/mes/año). Acepta YYYY-MM-DD, ISO con timestamp, etc. */
 export function formatFecha(
@@ -18,22 +47,18 @@ export function formatFecha(
   if (raw === null || raw === undefined || raw === '') return FALLBACK;
 
   // Si ya es Date válido, formatear directamente
-  if (raw instanceof Date) {
-    return isNaN(raw.getTime()) ? FALLBACK : raw.toLocaleDateString('es-CO', opts);
-  }
+  if (raw instanceof Date) return escribir(raw, opts);
 
   const s = String(raw);
   // Tomar solo los primeros 10 caracteres si tiene formato YYYY-MM-DD (con o sin timestamp)
   const ymd = s.slice(0, 10);
   if (/^\d{4}-\d{2}-\d{2}$/.test(ymd)) {
     // Construir fecha local a las 12:00 para evitar problemas de timezone
-    const d = new Date(ymd + 'T12:00:00');
-    return isNaN(d.getTime()) ? FALLBACK : d.toLocaleDateString('es-CO', opts);
+    return escribir(new Date(ymd + 'T12:00:00'), opts);
   }
 
   // Otros formatos: intentar parsing genérico
-  const d = new Date(s);
-  return isNaN(d.getTime()) ? FALLBACK : d.toLocaleDateString('es-CO', opts);
+  return escribir(new Date(s), opts);
 }
 
 /** Formatea fecha + hora. Para audit logs, timestamps, etc. */

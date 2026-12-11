@@ -49,6 +49,7 @@ import {
 } from '../../../api/nomina';
 import type { ApiError } from '../../../api/client';
 import { Eyebrow, FilaMonto, thead, th, td } from '../../components/nomina/piezas';
+import { cop } from '../../lib/formato';
 
 function toNumber(v: string | number | null | undefined): number {
   if (v == null) return 0;
@@ -379,7 +380,7 @@ export default function LiquidarTerceroDetalle() {
       await descargarPdf();
       const mensaje = encodeURIComponent(
         `Hola, adjunto el acta de liquidación del período ${detalle.nomina.periodo_label} `
-        + `por un total de $${totalLiquidado.toLocaleString('es-CO')}.`,
+        + `por un total de ${cop(totalLiquidado)}.`,
       );
       const tel = (detalle.tercero.telefono ?? '').replace(/\D/g, '');
       const base = tel ? `https://wa.me/${tel}` : 'https://wa.me/';
@@ -646,7 +647,7 @@ export default function LiquidarTerceroDetalle() {
                       <div className="px-5 py-3">
                         <Eyebrow>Descuentos</Eyebrow>
                         <p className="text-sm font-semibold tabular-nums text-foreground">
-                          {totalDescuentos > 0 ? `−$${totalDescuentos.toLocaleString('es-CO')}` : '$0'}
+                          {totalDescuentos > 0 ? `−${cop(totalDescuentos)}` : '$0'}
                         </p>
                       </div>
                       <div className="px-5 py-3">
@@ -889,9 +890,9 @@ export default function LiquidarTerceroDetalle() {
               ))}
               {totalDescuentosActa > 0 && (
                 <div className="space-y-1 border-t border-border pt-2">
-                  <FilaMonto label="Subtotal labores" value={`$${subtotalLabores.toLocaleString('es-CO')}`} />
-                  <FilaMonto label="Descuentos" value={`−$${totalDescuentosActa.toLocaleString('es-CO')}`} />
-                  <FilaMonto label="Neto" value={`$${totalEmpresa.toLocaleString('es-CO')}`} strong />
+                  <FilaMonto label="Subtotal labores" value={cop(subtotalLabores)} />
+                  <FilaMonto label="Descuentos" value={`−${cop(totalDescuentosActa)}`} />
+                  <FilaMonto label="Neto" value={cop(totalEmpresa)} strong />
                 </div>
               )}
             </div>

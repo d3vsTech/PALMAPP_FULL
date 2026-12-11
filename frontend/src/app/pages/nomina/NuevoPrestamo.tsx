@@ -32,6 +32,7 @@ import type { FrecuenciaPrestamo, OpcionesPrestamo } from '../../../api/prestamo
 import type { ApiError } from '../../../api/client';
 import { formatThousands, parseCOP } from '../../components/lib/format';
 
+import { enFrase } from '../../lib/texto';
 const MESES = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
   'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
@@ -323,7 +324,7 @@ export default function NuevoPrestamo() {
                       <span className="min-w-0">
                         <span className="block break-words text-sm font-medium text-foreground">{c.nombre_completo}</span>
                         <span className="block break-words text-xs text-muted-foreground">
-                          {c.documento} · {c.modalidad_pago}
+                          {c.documento} · {enFrase(c.modalidad_pago)}
                         </span>
                       </span>
                     </button>
@@ -338,7 +339,7 @@ export default function NuevoPrestamo() {
               <div className="min-w-0">
                 <p className="break-words text-sm font-semibold text-foreground">{empleadoSeleccionado.nombre_completo}</p>
                 <p className="break-words text-xs text-muted-foreground">
-                  {empleadoSeleccionado.documento} · {empleadoSeleccionado.modalidad_pago}
+                  {empleadoSeleccionado.documento} · {enFrase(empleadoSeleccionado.modalidad_pago)}
                 </p>
               </div>
             </div>
