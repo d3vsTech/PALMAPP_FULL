@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useParams, Link } from 'react-router';
 import { Button } from '../../components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
@@ -154,6 +154,7 @@ const MODULOS: Modulo[] = [
           { id: 'nomina.importar', nombre: 'Importar', descripcion: 'Cargar nóminas históricas desde Excel y borrar lo importado' },
           { id: 'nomina.liquidar', nombre: 'Liquidar', descripcion: 'Liquidar empleados de la nómina' },
           { id: 'nomina.cerrar',   nombre: 'Cerrar',   descripcion: 'Cerrar y procesar nómina' },
+          { id: 'nomina.pagar-tercero', nombre: 'Pagar a contratistas', descripcion: 'Registrar el pago del acta de un contratista' },
         ],
       },
       {
@@ -221,6 +222,39 @@ const permisosDeModulo = (m: Modulo): Permiso[] => {
   return [];
 };
 
+/**
+ * Deja del catálogo escrito acá solo lo que el backend reconoce.
+ *
+ * Los nombres y las descripciones viven en el front, pero qué permisos existen
+ * lo decide el backend y lo manda en `permisos_disponibles`. Sin este filtro la
+ * pantalla ofrecía casillas que al guardar devuelven 422, y un permiso nuevo
+ * del backend no aparecía hasta que alguien editara esta lista a mano.
+ *
+ * Un backend viejo que no mande el campo deja la lista completa: es preferible
+ * ofrecer de más a dejar la pantalla en blanco.
+ */
+function soloDisponibles(modulos: Modulo[], disponibles: Set<string>): Modulo[] {
+  if (disponibles.size === 0) return modulos;
+  const filtrar = (lista: Permiso[]) => lista.filter((p) => disponibles.has(p.id));
+  return modulos
+    .map((m) => ({
+      ...m,
+      permisos: m.permisos ? filtrar(m.permisos) : undefined,
+      secciones: m.secciones
+        ? m.secciones
+          .map((sec) => ({ ...sec, permisos: filtrar(sec.permisos) }))
+          .filter((sec) => sec.permisos.length > 0)
+        : undefined,
+    }))
+    .map((m) => ({
+      ...m,
+      permisos: m.permisos && m.permisos.length > 0 ? m.permisos : undefined,
+      secciones: m.secciones && m.secciones.length > 0 ? m.secciones : undefined,
+    }))
+    // Un módulo sin permisos y sin nota no tiene nada que mostrar.
+    .filter((m) => m.permisos || m.secciones || m.nota);
+}
+
 export default function UsuarioPermisos() {
   const navigate = useNavigate();
   const { id } = useParams();
@@ -229,6 +263,8 @@ export default function UsuarioPermisos() {
   const [usuarioNombre, setUsuarioNombre] = useState('');
   const [isAdmin, setIsAdmin]   = useState(false);
   const [dependencias, setDependencias] = useState<Record<string, string[]>>({});
+  /** Catálogo real del backend. Vacío mientras carga o si el servidor es viejo. */
+  const [disponibles, setDisponibles] = useState<Set<string>>(new Set());
   const [loading, setLoading]   = useState(true);
   const [saving, setSaving]     = useState(false);
 
@@ -241,6 +277,7 @@ export default function UsuarioPermisos() {
         setUsuarioNombre(pRes.user_name ?? '');
         setIsAdmin(!!pRes.is_admin);
         setDependencias(pRes.dependencias ?? {});
+        setDisponibles(new Set(pRes.permisos_disponibles ?? []));
         // Para ADMIN, permisos_directos viene vacío; mostramos los efectivos
         // como referencia (todos marcados, deshabilitados).
         const inicial = pRes.is_admin
@@ -252,6 +289,8 @@ export default function UsuarioPermisos() {
       } finally { setLoading(false); }
     })();
   }, [id]);
+
+  const modulos = useMemo(() => soloDisponibles(MODULOS, disponibles), [disponibles]);
 
   /** Aplica el mapa de dependencias del backend para auto-marcar hijos. */
   const expandirConDependencias = (set: Set<string>): Set<string> => {
@@ -267,7 +306,13 @@ export default function UsuarioPermisos() {
   const handleGuardar = async () => {
     setSaving(true);
     try {
-      const finales = Array.from(expandirConDependencias(activos));
+      // Lo que el backend ya no reconoce no se reenvía: el usuario pudo
+      // tenerlo de antes y la casilla ya no se muestra, pero seguía viajando
+      // en el guardado y hacía fallar el PUT entero con 422.
+      const todos = expandirConDependencias(activos);
+      const finales = Array.from(todos).filter(
+        (pid) => disponibles.size === 0 || disponibles.has(pid),
+      );
       await usuariosApi.updatePermisos(Number(id), { permisos: finales });
       toast.success('Permisos guardados correctamente');
       navigate('/usuarios');
@@ -306,7 +351,7 @@ export default function UsuarioPermisos() {
   };
 
   const seleccionarTodos = () => {
-    setActivos(new Set(MODULOS.flatMap(m => permisosDeModulo(m).map(p => p.id))));
+    setActivos(new Set(modulos.flatMap(m => permisosDeModulo(m).map(p => p.id))));
   };
 
   const quitarTodos = () => {
@@ -378,7 +423,7 @@ export default function UsuarioPermisos() {
 
       {/* Grid 2 columnas — una card por ítem del menú lateral */}
       <div className="grid gap-6 lg:grid-cols-2">
-        {MODULOS.map(modulo => {
+        {modulos.map(modulo => {
           const tieneSecciones = !!modulo.secciones;
           const tienePermisosPlanos = !!modulo.permisos;
           const sinPermisos = !tieneSecciones && !tienePermisosPlanos;

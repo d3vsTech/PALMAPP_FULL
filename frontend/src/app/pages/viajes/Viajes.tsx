@@ -504,13 +504,16 @@ export default function Viajes() {
         description="Despachos de fruto hacia la extractora."
         actions={
           <>
-            {/* El cargue del histórico: los despachos de antes del sistema. Va
-                visible siempre, como el resto del módulo, y el backend es el
-                que decide con el permiso `viajes.importar`. */}
-            <Button variant="outline" onClick={() => navigate('/viajes/importar')}>
-              <Upload className="h-4 w-4" strokeWidth={2} />
-              Importar viajes
-            </Button>
+            {/* El cargue del histórico: los despachos de antes del sistema.
+                `viajes.importar` es aparte de `viajes.ver`, así que sin él el
+                botón no se muestra: antes llevaba a una pantalla que fallaba
+                al subir el archivo. */}
+            {hasPermiso('viajes.importar') && (
+              <Button variant="outline" onClick={() => navigate('/viajes/importar')}>
+                <Upload className="h-4 w-4" strokeWidth={2} />
+                Importar viajes
+              </Button>
+            )}
             <Button onClick={() => navigate('/viajes/nuevo')}>
               <Plus className="h-4 w-4" strokeWidth={2} />
               Nuevo viaje

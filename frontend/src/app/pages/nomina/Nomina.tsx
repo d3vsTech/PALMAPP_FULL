@@ -45,6 +45,7 @@ import {
   type EstadoNomina, type NominaTerceroActaResumen,
 } from '../../../api/nomina';
 import type { ApiError } from '../../../api/client';
+import { useAuth } from '../../contexts/AuthContext';
 
 const MESES_NOMBRE: Record<number, string> = {
   1: 'Enero', 2: 'Febrero', 3: 'Marzo', 4: 'Abril', 5: 'Mayo', 6: 'Junio',
@@ -150,6 +151,7 @@ function totalizarActas(actas: NominaTerceroActaResumen[]): TotalesTerceros {
 
 export default function Nomina() {
   const navigate = useNavigate();
+  const { hasPermiso } = useAuth();
 
   // ── Filtros de la tabla ───────────────────────────────────────────────────
   const [filtroEstado, setFiltroEstado] = useState<string>('todos');
@@ -419,11 +421,15 @@ export default function Nomina() {
               Préstamos
             </Button>
             {/* Los períodos que la finca pagó antes del sistema. Entra por
-                archivo y queda como nómina cerrada, con su desprendible. */}
-            <Button variant="outline" onClick={() => navigate('/nomina/importar')}>
-              <Upload strokeWidth={2} />
-              Importar pagos
-            </Button>
+                archivo y queda como nómina cerrada, con su desprendible.
+                `nomina.importar` es aparte de `nomina.ver`: sin él el botón no
+                se muestra, porque la pantalla fallaba al subir el archivo. */}
+            {hasPermiso('nomina.importar') && (
+              <Button variant="outline" onClick={() => navigate('/nomina/importar')}>
+                <Upload strokeWidth={2} />
+                Importar pagos
+              </Button>
+            )}
             <Button onClick={() => navigate('/nomina/nueva')}>
               <Plus strokeWidth={2} />
               Nuevo período de pago

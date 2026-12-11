@@ -360,7 +360,7 @@ export const router = createBrowserRouter([
       { path: 'nomina/prestamos/:id',                   element: protegida('nomina.ver', <PrestamoDetalle />) },
       { path: 'nomina/prestamos/:id/editar',            element: protegida('nomina.editar', <EditarPrestamo />) },
       { path: 'nomina/nuevo-prestamo',                  element: protegida('nomina.ver', <NuevoPrestamo />) },
-      { path: 'nomina/importar',            element: protegida('nomina.ver', <ImportarNominasPage />) },
+      { path: 'nomina/importar',            element: protegida('nomina.importar', <ImportarNominasPage />) },
       { path: 'nomina/planilla-diaria',     element: protegida('nomina.ver', <PlanillaDiaria />) },
       /*
        * Prototipo del asistente de liquidación, fuera del build de producción.
@@ -417,7 +417,7 @@ export const router = createBrowserRouter([
       { path: 'viajes/ajustes-cosecha',    element: protegida('viajes.ver', <AjustesCosecha />) },
       { path: 'viajes/nuevo',              element: protegida('viajes.ver', <NuevoEditarViaje />) },
       { path: 'viajes/editar/:id',         element: protegida('viajes.ver', <NuevoEditarViaje />) },
-      { path: 'viajes/importar',           element: protegida('viajes.ver', <ImportarViajesPage />) },
+      { path: 'viajes/importar',           element: protegida('viajes.importar', <ImportarViajesPage />) },
       { path: 'viajes/:id/conteo',         element: protegida('viajes.ver', <ConteoCosecha />) },
       { path: 'viajes/:id',                element: protegida('viajes.ver', <DetalleViaje />) },
       { path: 'remisiones',                element: protegida('viajes.ver', <Viajes />) },
