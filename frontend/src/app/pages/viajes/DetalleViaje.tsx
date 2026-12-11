@@ -13,7 +13,7 @@ import {
   ArrowLeft, ArrowRight, Check, Truck, Leaf, Trash2, Edit, X,
   CheckCircle, Sparkles, Upload, Loader2,
   AlertTriangle, Download, Settings, Weight, Save,
-  RotateCcw, Undo2,
+  RotateCcw, Undo2, Keyboard,
 } from 'lucide-react';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
@@ -45,16 +45,23 @@ const ETAPAS = [
   { numero: 3, nombre: 'Soporte de extractora' },
 ];
 
+/**
+ * `''` es "el operador no ha escrito nada", distinto de un 0 que sí digitó.
+ * Sin esa distinción los campos arrancaban con un cero que parecía un dato
+ * real y que al guardar se mandaba como tal.
+ */
+type CampoNumerico = number | '';
+
 interface DatosExtractora {
   numeroRemision: string;
   fechaLlegada: string;
   horaLlegada: string;
-  pesoRecibido: number;
-  frutoVerde: number;
-  sobreMaduro: number;
-  podrido: number;
-  pedunculoLargo: number;
-  malFormado: number;
+  pesoRecibido: CampoNumerico;
+  frutoVerde: CampoNumerico;
+  sobreMaduro: CampoNumerico;
+  podrido: CampoNumerico;
+  pedunculoLargo: CampoNumerico;
+  malFormado: CampoNumerico;
   observaciones: string;
 }
 
@@ -219,6 +226,13 @@ export default function DetalleViaje() {
 
   // Validación con IA — flujo real OCR (API_VIAJES_OCR_BASCULA.md)
   const [imagenFormulario, setImagenFormulario] = useState<File | null>(null);
+  /*
+   * Captura manual de la báscula: `PATCH /validar` y `/finalizar` solo exigen
+   * el peso, no el documento. Sin esta vía un viaje no se podía cerrar sin IA
+   * configurada ni sin señal para subir la foto, y eso bloqueaba en cadena el
+   * cierre de la nómina.
+   */
+  const [capturaManual, setCapturaManual] = useState(false);
   const [imagenPreview, setImagenPreview] = useState<string | null>(null);
   const [procesandoIA, setProcesandoIA] = useState(false);
   const [documentoOcrId, setDocumentoOcrId] = useState<number | null>(null);
@@ -227,8 +241,8 @@ export default function DetalleViaje() {
   const [errorOCR, setErrorOCR] = useState<string | null>(null);
   const [datosExtractora, setDatosExtractora] = useState<DatosExtractora>({
     numeroRemision: '', fechaLlegada: '', horaLlegada: '',
-    pesoRecibido: 0,
-    frutoVerde: 0, sobreMaduro: 0, podrido: 0, pedunculoLargo: 0, malFormado: 0,
+    pesoRecibido: '',
+    frutoVerde: '', sobreMaduro: '', podrido: '', pedunculoLargo: '', malFormado: '',
     observaciones: '',
   });
 
@@ -472,7 +486,7 @@ export default function DetalleViaje() {
         const s = String(apiVal).trim();
         return s.length > 0 ? s : prev;
       };
-      const pickNum = (apiVal: any, prev: number): number => {
+      const pickNum = (apiVal: any, prev: CampoNumerico): CampoNumerico => {
         if (apiVal === undefined || apiVal === null || apiVal === '') return prev;
         const n = typeof apiVal === 'number' ? apiVal : parseFloat(String(apiVal).replace(/[^\d.,-]/g, '').replace(',', '.'));
         return Number.isFinite(n) ? n : prev;
@@ -1398,7 +1412,7 @@ export default function DetalleViaje() {
                         <p className="text-sm text-muted-foreground">
                           {estadoActual === 'Finalizado'
                             ? 'Documento validado de la extractora'
-                            : 'Carga el formulario enviado por la extractora para validación automática'}
+                            : 'Sube la foto del formulario para que la IA lo lea, o digita los datos a mano'}
                         </p>
                       </div>
                     </div>
@@ -1456,6 +1470,12 @@ export default function DetalleViaje() {
                               <p className="font-semibold text-foreground">Carga una imagen del formulario</p>
                               <p className="text-sm text-muted-foreground">La IA extraerá automáticamente los datos.</p>
                             </div>
+                            {!capturaManual && (
+                              <Button type="button" variant="outline" onClick={() => setCapturaManual(true)}>
+                                <Keyboard className="h-4 w-4" strokeWidth={2} />
+                                Digitar los datos a mano
+                              </Button>
+                            )}
                           </div>
                         )}
                       </>
@@ -1568,12 +1588,16 @@ export default function DetalleViaje() {
                 )}
 
                 {/* Datos extraídos — solo visible después de subir el archivo */}
-                {imagenFormulario && (
+                {(imagenFormulario || capturaManual) && (
                   <Card>
                     <CardHeader>
                       <CardTitle>Datos de la extractora</CardTitle>
                       <p className="text-sm text-muted-foreground">
-                        {procesandoIA ? 'Transcribiendo formulario… esto toma 5-15 segundos' : 'Verifica y edita los datos extraídos'}
+                        {procesandoIA
+                          ? 'Transcribiendo formulario… esto toma 5-15 segundos'
+                          : imagenFormulario
+                            ? 'Verifica y edita los datos extraídos'
+                            : 'Digita los datos de la remisión de la extractora. El peso recibido es obligatorio.'}
                       </p>
                     </CardHeader>
                     <CardContent className="space-y-4">
@@ -1603,12 +1627,15 @@ export default function DetalleViaje() {
                             disabled={procesandoIA || estadoActual === 'Finalizado'} />
                         </div>
                         <div className="space-y-2">
-                          <Label>Peso Recibido (kg)</Label>
+                          <Label htmlFor="detallevia-peso-recibido-2">
+                            Peso recibido (kg) <span className="text-destructive">*</span>
+                          </Label>
                           {/* §9 API_NOMINA — `peso_viaje` valida decimal:0,4. */}
-                          <Input type="number" step="0.0001" value={datosExtractora.pesoRecibido}
+                          <Input id="detallevia-peso-recibido-2" type="number" step="0.0001" min={0} required
+                            value={datosExtractora.pesoRecibido}
                             onChange={(e) => {
                               const raw = parseFloat(e.target.value);
-                              const val = isNaN(raw) ? 0 : Math.round(raw * 10000) / 10000;
+                              const val = isNaN(raw) ? '' : Math.round(raw * 10000) / 10000;
                               setDatosExtractora({ ...datosExtractora, pesoRecibido: val });
                             }}
                             disabled={procesandoIA || estadoActual === 'Finalizado'} />
@@ -1622,31 +1649,31 @@ export default function DetalleViaje() {
                         <div className="space-y-2">
                           <Label htmlFor="detallevia-fruto-verde-2">Fruto verde</Label>
                           <Input id="detallevia-fruto-verde-2" type="number" step="0.01" max={100} value={datosExtractora.frutoVerde}
-                            onChange={(e) => setDatosExtractora({ ...datosExtractora, frutoVerde: parseFloat(e.target.value) || 0 })}
+                            onChange={(e) => setDatosExtractora({ ...datosExtractora, frutoVerde: parseFloat(e.target.value) || '' })}
                             disabled={procesandoIA || estadoActual === 'Finalizado'} />
                         </div>
                         <div className="space-y-2">
                           <Label htmlFor="detallevia-sobre-maduro-2">Sobre maduro</Label>
                           <Input id="detallevia-sobre-maduro-2" type="number" step="0.01" max={100} value={datosExtractora.sobreMaduro}
-                            onChange={(e) => setDatosExtractora({ ...datosExtractora, sobreMaduro: parseFloat(e.target.value) || 0 })}
+                            onChange={(e) => setDatosExtractora({ ...datosExtractora, sobreMaduro: parseFloat(e.target.value) || '' })}
                             disabled={procesandoIA || estadoActual === 'Finalizado'} />
                         </div>
                         <div className="space-y-2">
                           <Label htmlFor="detallevia-podrido-2">Podrido</Label>
                           <Input id="detallevia-podrido-2" type="number" step="0.01" max={100} value={datosExtractora.podrido}
-                            onChange={(e) => setDatosExtractora({ ...datosExtractora, podrido: parseFloat(e.target.value) || 0 })}
+                            onChange={(e) => setDatosExtractora({ ...datosExtractora, podrido: parseFloat(e.target.value) || '' })}
                             disabled={procesandoIA || estadoActual === 'Finalizado'} />
                         </div>
                         <div className="space-y-2">
                           <Label htmlFor="detallevia-pedunculo-largo-2">Pedúnculo largo</Label>
                           <Input id="detallevia-pedunculo-largo-2" type="number" step="0.01" max={100} value={datosExtractora.pedunculoLargo}
-                            onChange={(e) => setDatosExtractora({ ...datosExtractora, pedunculoLargo: parseFloat(e.target.value) || 0 })}
+                            onChange={(e) => setDatosExtractora({ ...datosExtractora, pedunculoLargo: parseFloat(e.target.value) || '' })}
                             disabled={procesandoIA || estadoActual === 'Finalizado'} />
                         </div>
                         <div className="space-y-2 md:col-span-2">
                           <Label htmlFor="detallevia-mal-formado-2">Mal formado</Label>
                           <Input id="detallevia-mal-formado-2" type="number" step="0.01" max={100} value={datosExtractora.malFormado}
-                            onChange={(e) => setDatosExtractora({ ...datosExtractora, malFormado: parseFloat(e.target.value) || 0 })}
+                            onChange={(e) => setDatosExtractora({ ...datosExtractora, malFormado: parseFloat(e.target.value) || '' })}
                             disabled={procesandoIA || estadoActual === 'Finalizado'} />
                         </div>
                         <div className="space-y-2 md:col-span-2">
@@ -1696,7 +1723,13 @@ export default function DetalleViaje() {
                     <ArrowRight className="h-4 w-4" strokeWidth={2} />
                   </Button>
                 ) : estadoActual === 'En Validación' && etapaActual === 3 ? (
-                  <Button onClick={guardarValidacion} disabled={!imagenFormulario || procesandoIA || procesando}>
+                  <Button
+                    onClick={guardarValidacion}
+                    disabled={
+                      (!imagenFormulario && !capturaManual) || procesandoIA || procesando ||
+                      !(Number(datosExtractora.pesoRecibido) > 0)
+                    }
+                  >
                     <Check className="h-4 w-4" strokeWidth={2} />
                     {procesando ? 'Procesando…' : 'Guardar y finalizar'}
                   </Button>

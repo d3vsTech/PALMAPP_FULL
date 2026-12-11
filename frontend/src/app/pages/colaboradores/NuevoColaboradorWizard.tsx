@@ -61,6 +61,7 @@ import { fetchConToken } from '../../../api/request';
 import { configuracionApi } from '../../../api/configuracion';
 import { toast } from 'sonner';
 import PageHeader from '../../components/common/PageHeader';
+import { useAvisoSalida } from '../../hooks/useAvisoSalida';
 
 // ─── Tipos ─────────────────────────────────────────────────────────────────────
 interface FormData {
@@ -529,8 +530,17 @@ export default function NuevoColaboradorWizard() {
   }, []);
 
   // ─── Helpers ───────────────────────────────────────────────────────────────
-  const handleInputChange = (field: keyof FormData, value: string | number) =>
+  /*
+   * Cualquier cambio del usuario marca el formulario como "con cambios", para
+   * avisar antes de salir. Antes, en un asistente de 6 pasos, un toque en el
+   * menú borraba todo sin preguntar.
+   */
+  const [tocado, setTocado] = useState(false);
+  const { permitirSalida, dialogoSalida } = useAvisoSalida(tocado && !guardando);
+  const handleInputChange = (field: keyof FormData, value: string | number) => {
+    setTocado(true);
     setFormData(prev => ({ ...prev, [field]: value }));
+  };
 
   const validarEtapa = (etapa: number): boolean => {
     switch (etapa) {
@@ -903,6 +913,7 @@ export default function NuevoColaboradorWizard() {
           console.warn('No se pudo subir la foto:', err);
         }
       }
+      permitirSalida();
       navigate('/colaboradores');
     } catch (err) {
       const e = err as { status?: number; message?: string };
@@ -925,6 +936,7 @@ export default function NuevoColaboradorWizard() {
   // ─── Render ─────────────────────────────────────────────────────────────────
   return (
     <div className="relative space-y-6">
+      {dialogoSalida}
       {/* Overlay de carga (solo edición) — montado en <body> vía portal para
           que ignore cualquier transform/contexto de stacking de los padres. */}
       {cargandoColaborador && createPortal(

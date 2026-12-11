@@ -93,6 +93,7 @@ import { TabPoda } from './planilla/TabPoda';
 import { TabFertilizacion } from './planilla/TabFertilizacion';
 import { TabSanidad } from './planilla/TabSanidad';
 import { TabOtros } from './planilla/TabOtros';
+import { useConfirmDelete } from '../../hooks/useConfirmDelete';
 
 // Los fertilizantes se cargan desde Configuración → Insumos vía el bundle
 // `selectsApi.wizardInit` (campo `parametricas.insumos`). Se persisten en
@@ -198,6 +199,25 @@ export default function NuevaPlanillaWizard({ modoLectura = false }: NuevaPlanil
    * los registros en el backend al pulsar "Guardar Planilla".
    */
   const isBackendId = (id: string): boolean => /^\d+$/.test(id);
+
+  /*
+   * Borrar un registro ya guardado llama a la API al instante y no se puede
+   * deshacer: un toque en el ícono de 16 px borraba trabajo que se paga. Se
+   * pide confirmación solo cuando el registro existe en el servidor; lo que
+   * todavía no se ha guardado se quita directo, que es lo esperable.
+   */
+  const { confirmDelete, ConfirmDeleteDialog: dialogoBorrado } = useConfirmDelete();
+  const conConfirmacion = (eliminar: (id: string) => unknown, que: string) => (id: string): void => {
+    if (!isBackendId(id)) {
+      void eliminar(id);
+      return;
+    }
+    confirmDelete({
+      title: `¿Eliminar ${que}?`,
+      description: 'Ya está guardado en la planilla. Se borrará del sistema y no se puede deshacer.',
+      onConfirm: async () => { await eliminar(id); },
+    });
+  };
 
   /**
    * Dirty tracking: snapshot serializado de cada item hidratado del backend
@@ -2798,6 +2818,7 @@ export default function NuevaPlanillaWizard({ modoLectura = false }: NuevaPlanil
 
   return (
     <div className="relative space-y-6">
+      {dialogoBorrado}
       {/* Overlay de carga durante el guardado */}
       {guardando && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm">
@@ -3003,7 +3024,7 @@ export default function NuevaPlanillaWizard({ modoLectura = false }: NuevaPlanil
                         cancelarCosecha={cancelarCosecha}
                         guardarCosecha={guardarCosecha}
                         editarCosecha={editarCosecha}
-                        eliminarCosecha={eliminarCosecha}
+                        eliminarCosecha={conConfirmacion(eliminarCosecha, 'esta cosecha')}
                         eliminarColaboradorEnEdicion={eliminarColaboradorEnEdicion}
                         setFormRef={setFormRef}
                       />
@@ -3022,7 +3043,7 @@ export default function NuevaPlanillaWizard({ modoLectura = false }: NuevaPlanil
                         cancelarPlateo={cancelarPlateo}
                         guardarPlateo={guardarPlateo}
                         editarPlateo={editarPlateo}
-                        eliminarPlateo={eliminarPlateo}
+                        eliminarPlateo={conConfirmacion(eliminarPlateo, 'este plateo')}
                         setFormRef={setFormRef}
                       />
                     </TabsContent>
@@ -3041,7 +3062,7 @@ export default function NuevaPlanillaWizard({ modoLectura = false }: NuevaPlanil
                         cancelarPoda={cancelarPoda}
                         guardarPoda={guardarPoda}
                         editarPoda={editarPoda}
-                        eliminarPoda={eliminarPoda}
+                        eliminarPoda={conConfirmacion(eliminarPoda, 'esta poda')}
                         setFormRef={setFormRef}
                       />
                     </TabsContent>
@@ -3061,7 +3082,7 @@ export default function NuevaPlanillaWizard({ modoLectura = false }: NuevaPlanil
                         cancelarFertilizacion={cancelarFertilizacion}
                         guardarFertilizacion={guardarFertilizacion}
                         editarFertilizacion={editarFertilizacion}
-                        eliminarFertilizacion={eliminarFertilizacion}
+                        eliminarFertilizacion={conConfirmacion(eliminarFertilizacion, 'esta fertilización')}
                         setFormRef={setFormRef}
                       />
                     </TabsContent>
@@ -3082,7 +3103,7 @@ export default function NuevaPlanillaWizard({ modoLectura = false }: NuevaPlanil
                         cancelarSanidad={cancelarSanidad}
                         guardarSanidad={guardarSanidad}
                         editarSanidad={editarSanidad}
-                        eliminarSanidad={eliminarSanidad}
+                        eliminarSanidad={conConfirmacion(eliminarSanidad, 'esta labor de sanidad')}
                         setFormRef={setFormRef}
                       />
                     </TabsContent>
@@ -3101,7 +3122,7 @@ export default function NuevaPlanillaWizard({ modoLectura = false }: NuevaPlanil
                         cancelarOtros={cancelarOtros}
                         guardarOtros={guardarOtros}
                         editarOtros={editarOtros}
-                        eliminarOtros={eliminarOtros}
+                        eliminarOtros={conConfirmacion(eliminarOtros, 'esta labor')}
                         setFormRef={setFormRef}
                       />
                     </TabsContent>
@@ -3124,7 +3145,7 @@ export default function NuevaPlanillaWizard({ modoLectura = false }: NuevaPlanil
                 cancelarAuxiliar={cancelarAuxiliar}
                 guardarAuxiliar={guardarAuxiliar}
                 editarAuxiliar={editarAuxiliar}
-                eliminarAuxiliar={eliminarAuxiliar}
+                eliminarAuxiliar={conConfirmacion(eliminarAuxiliar, 'esta labor de finca')}
                 setFormRef={setFormRef}
               />
               </div>
@@ -3144,7 +3165,7 @@ export default function NuevaPlanillaWizard({ modoLectura = false }: NuevaPlanil
                 cancelarHoraExtra={cancelarHoraExtra}
                 guardarHoraExtra={guardarHoraExtra}
                 editarHoraExtra={editarHoraExtra}
-                eliminarHoraExtra={eliminarHoraExtra}
+                eliminarHoraExtra={conConfirmacion(eliminarHoraExtra, 'esta hora extra')}
                 setFormRef={setFormRef}
               />
               </div>
@@ -3175,7 +3196,7 @@ export default function NuevaPlanillaWizard({ modoLectura = false }: NuevaPlanil
                 motivosLista={motivosLista}
                 motivosMap={motivosMap}
                 agregarAusente={agregarAusente}
-                eliminarAusente={eliminarAusente}
+                eliminarAusente={conConfirmacion(eliminarAusente, 'esta novedad')}
               />
               </div>
             )}

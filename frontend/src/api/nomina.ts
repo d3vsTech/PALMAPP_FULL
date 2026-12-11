@@ -1863,6 +1863,11 @@ export interface DesprendibleData {
     dias_trabajados: number;
     total_jornales: number;
     total_cosecha: number;
+    /**
+     * §9.2 — Garantía del SMLV para quien gana por producción. Ausente en
+     * nóminas liquidadas antes del cambio, y en las que no lo aplicaron.
+     */
+    complemento_smlv?: number;
     total_horas_extra: number;
     total_recargos: number;
     total_incapacidades: number;

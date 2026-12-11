@@ -212,6 +212,12 @@ export default function VerLiquidacion() {
               {liquidacion.total_cosecha > 0 && (
                 <FilaMonto label="Cosecha" value={fmt(liquidacion.total_cosecha)} />
               )}
+              {(liquidacion.complemento_smlv ?? 0) > 0 && (
+                <FilaMonto
+                  label="Complemento al salario mínimo"
+                  value={fmt(liquidacion.complemento_smlv)}
+                />
+              )}
               {liquidacion.total_horas_extra > 0 && (
                 <FilaMonto label={etiquetaHorasExtra} value={fmt(liquidacion.total_horas_extra)} />
               )}

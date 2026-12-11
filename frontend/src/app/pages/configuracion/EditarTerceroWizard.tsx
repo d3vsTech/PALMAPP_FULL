@@ -19,6 +19,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import PageHeader from '../../components/common/PageHeader';
+import { useAvisoSalida } from '../../hooks/useAvisoSalida';
 import { Button } from '../../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Badge } from '../../components/ui/badge';
@@ -244,6 +245,14 @@ export default function EditarTerceroWizard() {
   const [paso, setPaso] = useState(1);
   const [cargando, setCargando] = useState(true);
   const [guardando, setGuardando] = useState(false);
+  /*
+   * El asistente de terceros tiene 3 pasos y perdía lo escrito con un toque
+   * en el menú. Solo cuenta lo que el usuario cambió, no la carga inicial.
+   */
+  const [tocado, setTocado] = useState(false);
+  const { permitirSalida, dialogoSalida } = useAvisoSalida(tocado && !guardando);
+  const marcar = <T,>(set: React.Dispatch<React.SetStateAction<T>>) =>
+    (v: React.SetStateAction<T>) => { setTocado(true); set(v); };
 
   // Estado actual del wizard (lo que se está editando).
   const [datos, setDatos] = useState<Partial<EmpresaTercero>>({ tipoPersona: 'Jurídica', estado: 'Activa' });
@@ -629,6 +638,7 @@ export default function EditarTerceroWizard() {
       }
 
       invalidate(TercerosCacheKeys.LISTADO);
+      permitirSalida();
       navigate('/configuracion');
     } catch (e) {
       console.error('[EditarTerceroWizard] Error al guardar:', e);
@@ -651,6 +661,7 @@ export default function EditarTerceroWizard() {
 
   return (
     <div className="space-y-6">
+      {dialogoSalida}
       <PageHeader
         backTo="/configuracion"
         eyebrow="Configuración"
@@ -694,12 +705,12 @@ export default function EditarTerceroWizard() {
           </ol>
 
           {/* Contenido del paso */}
-          {paso === 1 && <Paso1 data={datos} onChange={setDatos} />}
-          {paso === 2 && <Paso2 precios={precios} onChange={setPrecios} />}
+          {paso === 1 && <Paso1 data={datos} onChange={marcar(setDatos)} />}
+          {paso === 2 && <Paso2 precios={precios} onChange={marcar(setPrecios)} />}
           {paso === 3 && (
             <Paso3
               operarios={operarios}
-              onChange={setOperarios}
+              onChange={marcar(setOperarios)}
               epsOptions={epsOptions}
               arlOptions={arlOptions}
             />

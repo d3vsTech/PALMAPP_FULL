@@ -146,8 +146,11 @@ export default function DesprendiblePago() {
     month: 'long',
     year: 'numeric',
   });
+  // Garantía del SMLV para quien gana por producción. Ausente en nóminas
+  // liquidadas antes del cambio del backend.
+  const complementoSmlv = liquidacion.complemento_smlv ?? 0;
   const totalBruto =
-    liquidacion.total_jornales + liquidacion.total_cosecha +
+    liquidacion.total_jornales + liquidacion.total_cosecha + complementoSmlv +
     liquidacion.total_horas_extra + liquidacion.total_recargos +
     liquidacion.total_incapacidades +
     // §9.9 — Descansos + recargos dominicales/festivos. Fallback a 0
@@ -166,6 +169,22 @@ export default function DesprendiblePago() {
   const diasVacacionesPagados = (liquidacion.detalle_vacaciones ?? [])
     .filter((v) => v.pagada_aqui)
     .reduce((acumulado, v) => acumulado + (v.dias_remunerados ?? v.dias), 0);
+  /*
+   * El colaborador firma este papel: si las líneas no suman el neto, se
+   * avisa en pantalla en vez de entregar un documento que no cuadra. El
+   * umbral es de un peso para no gritar por el redondeo de los centavos.
+   *
+   * Solo se revisa cuando el desprendible trae `complemento_smlv`: en un
+   * backend que no lo manda no se puede saber si la diferencia es un
+   * descuadre real o el complemento que no vemos, y acusar al documento
+   * en falso es peor que no avisar. API_NOMINA §6.2 no lo documenta
+   * todavía; cuando el contrato lo confirme, se quita la guarda.
+   */
+  const sumaVerificable = typeof liquidacion.complemento_smlv === 'number';
+  const netoSegunLineas =
+    totalBruto + liquidacion.subsidio_transporte +
+    (liquidacion.total_bonificaciones ?? 0) - liquidacion.total_deducciones;
+  const descuadre = Math.round((liquidacion.total_neto - netoSegunLineas) * 100) / 100;
   const adelantos = liquidacion.deducciones
     .filter((d) => /adelant|prestam/i.test(d.nombre))
     .reduce((s, d) => s + d.valor, 0);
@@ -228,6 +247,20 @@ export default function DesprendiblePago() {
           </>
         }
       />
+
+      {sumaVerificable && Math.abs(descuadre) >= 1 && (
+        <div
+          role="alert"
+          className="mx-auto max-w-3xl rounded-lg border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive print:hidden"
+        >
+          <p className="font-semibold">Este desprendible no cuadra</p>
+          <p>
+            Las líneas suman {fmt(netoSegunLineas)} pero el neto liquidado es{' '}
+            {fmt(liquidacion.total_neto)}, una diferencia de {fmt(descuadre)}.
+            Revisa la liquidación antes de entregarlo.
+          </p>
+        </div>
+      )}
 
       {/* Documento: se imprime */}
       <Card className="mx-auto max-w-3xl gap-0 bg-card p-6 text-foreground sm:p-10 print:max-w-none print:border-0 print:p-0">
@@ -304,6 +337,9 @@ export default function DesprendiblePago() {
               />
               {liquidacion.total_cosecha > 0 && (
                 <Fila label="Cosecha" value={fmt(liquidacion.total_cosecha)} />
+              )}
+              {complementoSmlv > 0 && (
+                <Fila label="Complemento al salario mínimo" value={fmt(complementoSmlv)} />
               )}
               {/* §16 - En una nomina historica no hay planillas detras, asi
                   que la unica traza de como se pago la cosecha es lo que

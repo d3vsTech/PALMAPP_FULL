@@ -515,8 +515,8 @@ export function PreciosLaboresTab() {
     } catch (e: any) { reportarErrorRango(e); }
   };
 
-  /** Elimina un rango guardado. Sin modal de confirmación — el trash es
-   *  acción directa para alinear con el resto de la UI inline. */
+  /** Elimina un rango guardado. El botón pide confirmación antes de llamar
+   *  aquí: borraba al primer toque, sin vuelta atrás. */
   const handleDeleteAbonoInline = async (rango: PrecioAbono) => {
     try {
       await configuracionApi.preciosAbono.eliminar(rango.id);
@@ -1026,7 +1026,11 @@ export function PreciosLaboresTab() {
                               </TableCell>
                               <TableCell className="pr-5 text-right">
                                 <Button
-                                  onClick={() => handleDeleteAbonoInline(rango)}
+                                  onClick={() => confirmDelete({
+                                    title: '¿Eliminar este rango de precio?',
+                                    description: 'Se borra del sistema y deja de aplicarse a las fertilizaciones nuevas. No se puede deshacer.',
+                                    onConfirm: () => handleDeleteAbonoInline(rango),
+                                  })}
                                   variant="ghost"
                                   size="icon"
                                   aria-label="Eliminar rango"

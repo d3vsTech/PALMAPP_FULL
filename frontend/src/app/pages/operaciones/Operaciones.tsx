@@ -42,6 +42,7 @@ import {
   type ParamsIndicadores, type Quincena,
 } from '../../../api/operaciones';
 import { prediosApi } from '../../../api/plantacion';
+import { configuracionApi } from '../../../api/configuracion';
 import { sortByFirstName } from '../../utils/personas';
 import { avisarOtraPlanillaEnBorrador } from '../../utils/avisosAprobarPlanilla';
 import { num } from '../../lib/formato';
@@ -199,6 +200,12 @@ export default function Operaciones() {
   // Al confirmar "Aprobar de todas formas" desde el modal, se retoma la
   // aprobación de esta planilla saltándose las validaciones.
   const [planillaPendiente, setPlanillaPendiente] = useState<Planilla | null>(null);
+  /**
+   * Confirmación antes de aprobar. `lotesSinPrecio` no vacío convierte el
+   * diálogo en advertencia: esa cosecha se pagaría a $0 en la nómina.
+   */
+  const [confirmarAprobacion, setConfirmarAprobacion] =
+    useState<{ planilla: Planilla; lotesSinPrecio: string[] } | null>(null);
 
   /**
    * Llamada real al backend para aprobar. Sin validaciones previas —
@@ -264,7 +271,52 @@ export default function Operaciones() {
       console.warn('[cobertura] fallo consultar faltantes:', err);
     }
 
-    // Cobertura OK → aprobar directo.
+    // Cobertura OK → se confirma antes de aprobar y se avisa si hay
+    // cosecha en lotes sin precio del año.
+    setConfirmarAprobacion({ planilla: p, lotesSinPrecio: await lotesSinPrecioDe(p) });
+    setAprobandoId(null);
+  };
+
+  /**
+   * Lotes con cosecha en la planilla y sin precio de cosecha para su año: en
+   * la nómina esa cosecha se paga a $0. Si la consulta falla no se bloquea el
+   * flujo; el aviso es informativo y aprobar sigue siendo decisión del usuario.
+   */
+  const lotesSinPrecioDe = async (p: Planilla): Promise<string[]> => {
+    if ((p.cosechas_count ?? 0) <= 0) return [];
+    try {
+      const anio = Number(String(p.fecha).slice(0, 4));
+      const [det, precios] = await Promise.all([
+        operacionesApi.ver(p.id),
+        configuracionApi.preciosCosecha.listar({ anio, per_page: 500 }),
+      ]);
+      const conPrecio = new Set(
+        (precios.data ?? [])
+          .filter((pc) => Number(pc.anio) === anio && Number(pc.precio) > 0)
+          .map((pc) => pc.lote_id),
+      );
+      const nombres = new Map<number, string>();
+      for (const c of det.data?.cosechas ?? []) {
+        if (conPrecio.has(c.lote_id)) continue;
+        nombres.set(c.lote_id, c.lote?.nombre ?? `Lote #${c.lote_id}`);
+      }
+      return [...nombres.values()];
+    } catch (err) {
+      console.warn('[precios] no se pudo verificar el precio de cosecha:', err);
+      return [];
+    }
+  };
+
+  /**
+   * "Aprobar de todas formas" en los avisos de cobertura o planilla vacía: ya
+   * se confirmó una vez, así que solo se vuelve a preguntar si falta precio.
+   */
+  const aprobarTrasAviso = async (p: Planilla) => {
+    const lotesSinPrecio = await lotesSinPrecioDe(p);
+    if (lotesSinPrecio.length > 0) {
+      setConfirmarAprobacion({ planilla: p, lotesSinPrecio });
+      return;
+    }
     await ejecutarAprobar(p);
   };
 
@@ -693,6 +745,79 @@ export default function Operaciones() {
         </AlertDialogContent>
       </AlertDialog>
 
+      {/* Confirmación de aprobación; advierte cosecha en lotes sin precio. */}
+      <AlertDialog
+        open={!!confirmarAprobacion}
+        onOpenChange={(o) => !o && setConfirmarAprobacion(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle
+              className={
+                confirmarAprobacion?.lotesSinPrecio.length
+                  ? 'flex items-center gap-2 text-warning'
+                  : undefined
+              }
+            >
+              {confirmarAprobacion?.lotesSinPrecio.length ? (
+                <>
+                  <AlertCircle className="h-5 w-5" />
+                  Hay cosecha sin precio
+                </>
+              ) : (
+                <>
+                  ¿Aprobar la planilla del{' '}
+                  {confirmarAprobacion ? formatearFecha(confirmarAprobacion.planilla.fecha) : ''}?
+                </>
+              )}
+            </AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-2">
+                {confirmarAprobacion?.lotesSinPrecio.length ? (
+                  <>
+                    <p>
+                      Estos lotes no tienen precio de cosecha configurado para el año de
+                      la planilla. Si la apruebas así, su cosecha se pagará a $0 en la
+                      nómina:
+                    </p>
+                    <p className="font-medium text-foreground">
+                      {confirmarAprobacion.lotesSinPrecio.join(', ')}
+                    </p>
+                    <p>Configúralo en Configuración, Pagos y liquidaciones, Precios de labores.</p>
+                  </>
+                ) : (
+                  <p>Una vez aprobada, sus labores y cosechas entran a la nómina y a los viajes.</p>
+                )}
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              onClick={() => {
+                setConfirmarAprobacion(null);
+                setPlanillaPendiente(null);
+              }}
+            >
+              Cancelar
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={async () => {
+                const p = confirmarAprobacion?.planilla;
+                setConfirmarAprobacion(null);
+                if (p) await ejecutarAprobar(p);
+              }}
+              className={
+                confirmarAprobacion?.lotesSinPrecio.length
+                  ? 'bg-warning text-warning-foreground hover:bg-warning/90'
+                  : undefined
+              }
+            >
+              {confirmarAprobacion?.lotesSinPrecio.length ? 'Aprobar de todas formas' : 'Aprobar'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       {/* Bloqueo: planilla vacía. No permite aprobar hasta agregar al menos
           un jornal, cosecha, ausencia u hora extra. */}
       <AlertDialog open={alertaPlanillaVacia} onOpenChange={setAlertaPlanillaVacia}>
@@ -721,7 +846,7 @@ export default function Operaciones() {
               onClick={async () => {
                 setAlertaPlanillaVacia(false);
                 if (planillaPendiente) {
-                  await ejecutarAprobar(planillaPendiente);
+                  await aprobarTrasAviso(planillaPendiente);
                 }
               }}
               className="bg-warning text-warning-foreground hover:bg-warning/90"
@@ -821,7 +946,7 @@ export default function Operaciones() {
               onClick={async () => {
                 setCoberturaFaltantes(null);
                 if (planillaPendiente) {
-                  await ejecutarAprobar(planillaPendiente);
+                  await aprobarTrasAviso(planillaPendiente);
                 }
               }}
               className="bg-warning text-warning-foreground hover:bg-warning/90"

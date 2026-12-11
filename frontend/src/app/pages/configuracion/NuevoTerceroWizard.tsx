@@ -15,6 +15,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import PageHeader from '../../components/common/PageHeader';
+import { useAvisoSalida } from '../../hooks/useAvisoSalida';
 import { Button } from '../../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
@@ -701,6 +702,14 @@ export default function NuevoTerceroWizard() {
   const [precios, setPrecios] = useState<PreciosLabores>(() => preciosVacios());
   const [operarios, setOperarios] = useState<Partial<ColaboradorTercero>[]>([]);
   const [guardando, setGuardando] = useState(false);
+  /*
+   * El asistente de terceros tiene 3 pasos y perdía lo escrito con un toque
+   * en el menú. Solo cuenta lo que el usuario cambió, no la carga inicial.
+   */
+  const [tocado, setTocado] = useState(false);
+  const { permitirSalida, dialogoSalida } = useAvisoSalida(tocado && !guardando);
+  const marcar = <T,>(set: React.Dispatch<React.SetStateAction<T>>) =>
+    (v: React.SetStateAction<T>) => { setTocado(true); set(v); };
   /**
    * Bundle `/terceros/wizard-init` — provee los IDs reales de labores, lotes y
    * los catálogos EPS/ARL.
@@ -946,6 +955,7 @@ export default function NuevoTerceroWizard() {
       toast.success('Tercero creado correctamente');
       // Forzar refresh del listado — sin esto TercerosTab serviría desde caché
       invalidate(TercerosCacheKeys.LISTADO);
+      permitirSalida();
       navigate('/configuracion');
     } catch (e) {
       console.error('[NuevoTerceroWizard] Error al guardar:', e);
@@ -958,6 +968,7 @@ export default function NuevoTerceroWizard() {
           toast.warning('Tercero creado. La configuración de precios/operarios falló; puedes completarla desde edición.');
         }
         invalidate(TercerosCacheKeys.LISTADO);
+        permitirSalida();
         navigate('/configuracion');
       } else {
         toast.error(err.message ?? 'No se pudo crear el tercero');
@@ -969,6 +980,7 @@ export default function NuevoTerceroWizard() {
 
   return (
     <div className="space-y-6">
+      {dialogoSalida}
       <PageHeader
         backTo="/configuracion"
         eyebrow="Configuración"
@@ -1012,12 +1024,12 @@ export default function NuevoTerceroWizard() {
           </ol>
 
           {/* Contenido del paso */}
-          {paso === 1 && <Paso1 data={datos} onChange={setDatos} />}
-          {paso === 2 && <Paso2 precios={precios} onChange={setPrecios} />}
+          {paso === 1 && <Paso1 data={datos} onChange={marcar(setDatos)} />}
+          {paso === 2 && <Paso2 precios={precios} onChange={marcar(setPrecios)} />}
           {paso === 3 && (
             <Paso3
               operarios={operarios}
-              onChange={setOperarios}
+              onChange={marcar(setOperarios)}
               epsOptions={epsOptions}
               arlOptions={arlOptions}
             />
