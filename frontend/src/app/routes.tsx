@@ -321,11 +321,22 @@ export const router = createBrowserRouter([
 
       { path: 'agente-ia', element: conSuspense(<AgenteIA />) },
 
-      { path: 'metricas/productividad-colaboradores', element: conSuspense(<ProductividadColaboradores />) },
-      { path: 'metricas/precios-cosecha',             element: conSuspense(<PreciosCosecha />) },
-      { path: 'metricas/promedios-lote',              element: conSuspense(<PromediosLote />) },
-      { path: 'metricas/estadisticas-generales',      element: conSuspense(<EstadisticasGenerales />) },
-      { path: 'metricas/comparativos-historicos',     element: conSuspense(<ComparativosHistoricos />) },
+      /*
+       * Métricas, fuera del build de producción mientras se terminan.
+       * Tres de las cinco pintan cifras de `mockData.ts` y las otras dos no
+       * llaman a ninguna API, así que en manos de un usuario son números
+       * inventados. Siguen vivas en desarrollo. Al conectarlas al backend se
+       * quita la guarda y se les pone su permiso, que hoy tampoco tienen.
+       */
+      ...(import.meta.env.DEV
+        ? [
+          { path: 'metricas/productividad-colaboradores', element: conSuspense(<ProductividadColaboradores />) },
+          { path: 'metricas/precios-cosecha',             element: conSuspense(<PreciosCosecha />) },
+          { path: 'metricas/promedios-lote',              element: conSuspense(<PromediosLote />) },
+          { path: 'metricas/estadisticas-generales',      element: conSuspense(<EstadisticasGenerales />) },
+          { path: 'metricas/comparativos-historicos',     element: conSuspense(<ComparativosHistoricos />) },
+        ]
+        : []),
 
       { path: 'plantacion',               element: protegida('lotes.ver', <MiPlantacion />) },
       { path: 'plantacion/predio/nuevo',  element: protegida('lotes.ver', <NuevoPredioWizard />) },
@@ -351,7 +362,15 @@ export const router = createBrowserRouter([
       { path: 'nomina/nuevo-prestamo',                  element: protegida('nomina.ver', <NuevoPrestamo />) },
       { path: 'nomina/importar',            element: protegida('nomina.ver', <ImportarNominasPage />) },
       { path: 'nomina/planilla-diaria',     element: protegida('nomina.ver', <PlanillaDiaria />) },
-      { path: 'nomina/liquidacion/nueva',   element: protegida('nomina.ver', <NuevaLiquidacionWizard />) },
+      /*
+       * Prototipo del asistente de liquidación, fuera del build de producción.
+       * Lista colaboradores de `mockData.ts` y no llama a ninguna API: se
+       * recorren los pasos completos y no guarda nada, así que se lee como una
+       * liquidación hecha. Sigue vivo en desarrollo.
+       */
+      ...(import.meta.env.DEV
+        ? [{ path: 'nomina/liquidacion/nueva', element: protegida('nomina.ver', <NuevaLiquidacionWizard />) }]
+        : []),
       { path: 'nomina/:id',                 element: protegida('nomina.ver', <NominaDetalle />) },
       { path: 'nomina/:nominaId/liquidar/:colaboradorId',     element: protegida('nomina.ver', <LiquidarColaborador />) },
       { path: 'nomina/:nominaId/ver/:colaboradorId',          element: protegida('nomina.ver', <VerLiquidacion />) },
