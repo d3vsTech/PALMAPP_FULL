@@ -219,6 +219,8 @@ export function DatosEmpresaTab() {
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
+  /** URL del logo que no cargó, por archivo borrado del servidor. */
+  const [logoRoto, setLogoRoto] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
 
   useEffect(() => {
@@ -383,12 +385,15 @@ export function DatosEmpresaTab() {
           {/* Vista previa. Punteado y con la leyenda "Sin logo" mientras la
               finca no tenga uno cargado. */}
           <div className="shrink-0">
-            {logoPreview || logoUrl ? (
+            {(logoPreview || logoUrl) && logoRoto !== (logoPreview ?? logoUrl) ? (
               <div className="flex h-28 w-48 items-center justify-center overflow-hidden rounded-lg border border-border bg-muted/60">
                 <img
                   src={logoPreview ?? logoUrl ?? ''}
                   alt="Logo de la empresa"
                   className="max-h-full max-w-full object-contain p-2"
+                  /* Si el archivo ya no está en el servidor se ve el recuadro
+                     "Sin logo", no el ícono de imagen rota. */
+                  onError={() => setLogoRoto(logoPreview ?? logoUrl)}
                 />
               </div>
             ) : (

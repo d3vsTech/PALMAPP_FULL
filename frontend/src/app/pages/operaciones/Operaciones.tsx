@@ -8,6 +8,7 @@ import PageHeader from '../../components/common/PageHeader';
 import StatStrip from '../../components/common/StatStrip';
 import SelectorPeriodo, { type OpcionPeriodo } from '../../components/common/SelectorPeriodo';
 import EmptyState from '../../components/common/EmptyState';
+import ErrorState from '../../components/common/ErrorState';
 import TableSkeleton from '../../components/common/TableSkeleton';
 import { Input } from '../../components/ui/input';
 import {
@@ -320,8 +321,12 @@ export default function Operaciones() {
     await ejecutarAprobar(p);
   };
 
+  /* El fallo de la lista se queda en pantalla; el toast solo no basta. */
+  const [errorLista, setErrorLista] = useState<string | null>(null);
+
   const cargarLista = useCallback(async () => {
     setCargandoLista(true);
+    setErrorLista(null);
     try {
       const res = await operacionesApi.listar({
         per_page: PER_PAGE,
@@ -334,7 +339,7 @@ export default function Operaciones() {
       setPlanillas(res.data);
       setMetaLista(res.meta);
     } catch (e: any) {
-      toast.error(e?.message ?? 'Error al cargar planillas');
+      setErrorLista(e?.message ?? 'Error al cargar planillas');
     } finally {
       setCargandoLista(false);
     }
@@ -538,6 +543,14 @@ export default function Operaciones() {
         {cargandoLista ? (
           <Card className="gap-0">
             <TableSkeleton rows={6} columns={5} />
+          </Card>
+        ) : errorLista ? (
+          <Card className="gap-0">
+            <ErrorState
+              title="No se pudieron cargar las planillas"
+              description={errorLista}
+              onRetry={() => void cargarLista()}
+            />
           </Card>
         ) : planillas.length === 0 ? (
           <Card className="gap-0">

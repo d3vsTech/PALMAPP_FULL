@@ -24,6 +24,10 @@ const Toaster = ({ ...props }: ToasterProps) => {
       offset={{ top: "5rem", right: "1.5rem" }}
       mobileOffset={{ top: "4.25rem", right: "1rem", left: "1rem" }}
       closeButton
+      /* Tres a la vez y cinco segundos: apilados tapaban la pantalla y el
+         texto se iba antes de que alcanzara a leerse. */
+      visibleToasts={3}
+      duration={5000}
       style={
         {
           "--normal-bg": "var(--popover)",

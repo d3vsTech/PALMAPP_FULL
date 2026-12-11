@@ -22,6 +22,7 @@ import PageHeader from '../../components/common/PageHeader';
 import StatStrip from '../../components/common/StatStrip';
 import SelectorPeriodo, { type OpcionPeriodo } from '../../components/common/SelectorPeriodo';
 import EmptyState from '../../components/common/EmptyState';
+import ErrorState from '../../components/common/ErrorState';
 import TableSkeleton from '../../components/common/TableSkeleton';
 import { num } from '../../lib/formato';
 import { useEstadoPersistido } from '../../hooks/useEstadoPersistido';
@@ -312,8 +313,15 @@ export default function Viajes() {
     }
   };
 
+  /*
+   * Antes el fallo moria en un console.warn y la tabla quedaba igual que una
+   * lista vacía. Ahora se dice que falló y se puede reintentar.
+   */
+  const [errorLista, setErrorLista] = useState<string | null>(null);
+
   const cargarViajes = useCallback(async () => {
     setLoadingList(true);
+    setErrorLista(null);
     try {
       const f = filtrosAplicados;
       const params: ListarViajesParams = { per_page: PER_PAGE, page: pagina };
@@ -331,7 +339,7 @@ export default function Viajes() {
       setViajes((res.data ?? []).map(mapViaje));
       setTotalLista(res.meta?.total ?? (res.data ?? []).length);
       setUltimaPagina(res.meta?.last_page ?? 1);
-    } catch (e) { console.warn('listar viajes error', e); }
+    } catch (e: any) { setErrorLista(e?.message ?? 'Error al cargar los viajes'); }
     finally { setLoadingList(false); }
   }, [filtrosAplicados, pagina, rangoPeriodo]);
 
@@ -655,6 +663,14 @@ export default function Viajes() {
         {loadingList ? (
           <Card className="gap-0">
             <TableSkeleton rows={6} columns={6} />
+          </Card>
+        ) : errorLista ? (
+          <Card className="gap-0">
+            <ErrorState
+              title="No se pudieron cargar los viajes"
+              description={errorLista}
+              onRetry={() => void cargarViajes()}
+            />
           </Card>
         ) : viajesFiltrados.length === 0 ? (
           <Card className="gap-0">

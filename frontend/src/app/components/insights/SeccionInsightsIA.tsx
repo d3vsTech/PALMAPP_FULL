@@ -79,6 +79,12 @@ export function SeccionInsightsIA() {
   const [progreso, setProgreso] = useState<number>(0);
   const [error, setError] = useState<string | null>(null);
   const [retryAfter, setRetryAfter] = useState<number | null>(null);
+  /*
+   * El servidor no tiene IA configurada. No es algo que el usuario pueda
+   * arreglar, así que la sección se oculta en vez de dejar un panel en rojo
+   * encima del panel todos los días.
+   */
+  const [noDisponible, setNoDisponible] = useState(false);
   /** Las dos listas comparten sitio: una u otra, no las dos apiladas. */
   const [vista, setVista] = useState<Vista>('alertas');
   const [severidad, setSeveridad] = useState<Severidad | 'TODAS'>('TODAS');
@@ -169,7 +175,7 @@ export function SeccionInsightsIA() {
             : `Se alcanzó el límite de análisis de esta hora. Espere unos minutos.`,
         );
       } else if (code === InsightErrorCodes.ANTHROPIC_SIN_CONFIGURAR) {
-        setError('El servicio de IA no está configurado. Contacta al soporte.');
+        setNoDisponible(true);
       } else {
         setError(err?.message ?? 'No se pudo generar el diagnóstico');
       }
@@ -202,7 +208,11 @@ export function SeccionInsightsIA() {
         }
       } catch (err: any) {
         if (cancelado) return;
-        // Si el listar falla (403 permiso, 503 anthropic), mostramos error.
+        if ((err?.code ?? err?.error_code) === InsightErrorCodes.ANTHROPIC_SIN_CONFIGURAR) {
+          setNoDisponible(true);
+          return;
+        }
+        // Si el listar falla por otra cosa (403 permiso), se muestra el error.
         setError(err?.message ?? 'No se pudo cargar el diagnóstico');
         setEstadoUi('error');
       }
@@ -298,6 +308,8 @@ export function SeccionInsightsIA() {
       completa: new Date(insight.procesado_at).toLocaleString('es-CO'),
     }
     : null;
+
+  if (noDisponible) return null;
 
   return (
     <div className="space-y-4">

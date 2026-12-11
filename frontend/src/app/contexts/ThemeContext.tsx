@@ -2,8 +2,9 @@
  * Tema claro u oscuro de la app.
  *
  * Los dos juegos de tokens viven en `theme.css`: la clase `dark` en el `html`
- * es la que cambia de uno al otro. La preferencia se recuerda por navegador,
- * y la primera visita toma la del sistema operativo.
+ * es la que cambia de uno al otro. La app abre siempre en el tema claro; el
+ * oscuro solo queda si el usuario lo elige con el botón, y esa elección se
+ * recuerda por navegador.
  */
 import { createContext, useContext, useEffect, useMemo, useState, ReactNode } from 'react';
 
@@ -15,19 +16,32 @@ interface ThemeContextType {
   toggleTheme: () => void;
 }
 
-const CLAVE = 'theme';
+/**
+ * Clave nueva: la anterior ('theme') se guardaba sola con el tema del sistema
+ * en la primera visita, y quien tenía el celular en oscuro quedaba en oscuro
+ * sin haberlo pedido. Aquí solo se guarda lo que el usuario elige.
+ */
+const CLAVE = 'tema-elegido';
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
-/** Lo que eligió el usuario; si nunca eligió, lo que pida el sistema. */
+/** Lo que eligió el usuario; si nunca eligió, el tema claro. */
 function temaInicial(): Theme {
   try {
     const guardado = localStorage.getItem(CLAVE);
     if (guardado === 'dark' || guardado === 'light') return guardado;
   } catch {
-    /* sin almacenamiento: se decide por el sistema */
+    /* sin almacenamiento: tema claro */
   }
-  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  return 'light';
+}
+
+function recordar(theme: Theme) {
+  try {
+    localStorage.setItem(CLAVE, theme);
+  } catch {
+    /* sin almacenamiento: el tema dura lo que dure la pestaña */
+  }
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
@@ -39,18 +53,21 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     raiz.classList.add(theme);
     // La barra de estado del celular se pinta del color del marco.
     raiz.style.colorScheme = theme;
-    try {
-      localStorage.setItem(CLAVE, theme);
-    } catch {
-      /* sin almacenamiento: el tema dura lo que dure la pestaña */
-    }
   }, [theme]);
 
   const valor = useMemo<ThemeContextType>(
     () => ({
       theme,
-      setTheme,
-      toggleTheme: () => setTheme((previo) => (previo === 'dark' ? 'light' : 'dark')),
+      setTheme: (t: Theme) => {
+        recordar(t);
+        setTheme(t);
+      },
+      toggleTheme: () =>
+        setTheme((previo) => {
+          const siguiente: Theme = previo === 'dark' ? 'light' : 'dark';
+          recordar(siguiente);
+          return siguiente;
+        }),
     }),
     [theme],
   );

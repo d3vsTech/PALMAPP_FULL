@@ -124,6 +124,9 @@ export default function Sidebar() {
   const { user, hasPermiso } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [colapsado, setColapsado] = useMenuColapsado();
+  /* Un logo que no carga, por archivo borrado o URL vieja, deja el ícono roto
+     del navegador. Con esto se cae a las iniciales de la finca. */
+  const [logoRoto, setLogoRoto] = useState<string | null>(null);
 
   const abrir = useCallback(() => setMobileOpen(true), []);
   useEventoShell(EVT_ABRIR_MENU, abrir);
@@ -204,8 +207,13 @@ export default function Sidebar() {
           )}
         >
           <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white/10">
-            {finca?.logo_url ? (
-              <img src={finca.logo_url} alt={finca.nombre} className="h-full w-full object-contain" />
+            {finca?.logo_url && finca.logo_url !== logoRoto ? (
+              <img
+                src={finca.logo_url}
+                alt={finca.nombre}
+                className="h-full w-full object-contain"
+                onError={() => setLogoRoto(finca.logo_url ?? null)}
+              />
             ) : (
               <span className="text-[11px] font-bold text-sidebar-primary">{inicialesFinca(finca?.nombre)}</span>
             )}

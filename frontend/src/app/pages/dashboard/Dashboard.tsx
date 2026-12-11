@@ -1,13 +1,14 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { ArrowRight, Cloud, Truck } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Cloud, RefreshCw, Truck } from 'lucide-react';
 import { Link } from 'react-router';
 import {
   Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
 import { useAuth } from '../../contexts/AuthContext';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
+import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
@@ -23,6 +24,7 @@ import {
   gridProps, tooltipProps, xAxisProps, yAxisProps,
 } from '../../components/common/chartTheme';
 import { num } from '../../lib/formato';
+import { formatFecha } from '../../utils/fecha';
 import {
   dashboardApi,
   type DashboardData, type LoteDashboard, type ParamsDashboard,
@@ -117,13 +119,25 @@ export default function Dashboard() {
     return () => { cancelado = true; };
   }, []);
 
+  /*
+   * Si la API falla, el panel no puede quedarse en ceros: eso se lee como
+   * "no se produjo nada". Se dice que falló y se deja reintentar con los
+   * mismos parámetros de la última consulta.
+   */
+  const [errorCarga, setErrorCarga] = useState<string | null>(null);
+  const ultimosParams = useRef<ParamsDashboard | null>(null);
+
   const cargar = useCallback(async (params: ParamsDashboard) => {
+    ultimosParams.current = params;
     setLoading(true);
+    setErrorCarga(null);
     try {
       const res = await dashboardApi.get(params);
       setData(res.data);
-    } catch (e) {
+    } catch (e: any) {
       console.error('Error cargando el panel', e);
+      setData(null);
+      setErrorCarga(e?.message ?? 'No se pudo cargar el panel.');
     } finally {
       setLoading(false);
     }
@@ -170,6 +184,20 @@ export default function Dashboard() {
 
   const lotes = data?.lotes ?? [];
   const mayorPromedio = lotes.reduce((max, l) => Math.max(max, Number(l.kg_promedio) || 0), 0);
+
+  /*
+   * Qué fechas cubren las cifras. Con el selector arriba no siempre es obvio
+   * qué semana o qué quincena se está mirando. Las fechas las manda el
+   * backend, no se calculan acá.
+   */
+  const fi = data?.periodo?.fecha_inicio;
+  const ff = data?.periodo?.fecha_fin;
+  const mismoAnio = !!fi && !!ff && fi.slice(0, 4) === ff.slice(0, 4);
+  const rangoPeriodo = !fi || !ff
+    ? null
+    : fi === ff
+      ? formatFecha(fi)
+      : `Del ${formatFecha(fi, mismoAnio ? { day: 'numeric', month: 'short' } : {})} al ${formatFecha(ff)}`;
 
   const lluvias = [
     { label: 'Semana actual', valor: data?.lluvias.semana_actual_mm, nota: 'mm acumulados' },
@@ -231,6 +259,33 @@ export default function Dashboard() {
       />
 
       <SeccionInsightsIA />
+
+      {errorCarga && (
+        <Card role="alert" className="border-destructive/30 bg-destructive/5">
+          <CardContent className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-destructive" />
+              <div>
+                <p className="font-medium text-destructive">No se pudieron cargar los indicadores</p>
+                <p className="text-sm text-muted-foreground">
+                  {errorCarga} Las cifras de abajo no están disponibles.
+                </p>
+              </div>
+            </div>
+            <Button
+              size="sm"
+              onClick={() => ultimosParams.current && void cargar(ultimosParams.current)}
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Reintentar
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {rangoPeriodo && !errorCarga && (
+        <p className="text-sm text-muted-foreground">{rangoPeriodo}</p>
+      )}
 
       <StatStrip
         loading={loading}

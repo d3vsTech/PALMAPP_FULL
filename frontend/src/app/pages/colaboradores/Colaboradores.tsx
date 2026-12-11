@@ -14,6 +14,7 @@ import {
 import PageHeader from '../../components/common/PageHeader';
 import StatStrip from '../../components/common/StatStrip';
 import EmptyState from '../../components/common/EmptyState';
+import ErrorState from '../../components/common/ErrorState';
 import TableSkeleton from '../../components/common/TableSkeleton';
 import Avatar from '../../components/common/Avatar';
 import { num } from '../../lib/formato';
@@ -35,14 +36,21 @@ export default function Colaboradores() {
   // internamente (incluye botón de "Descargar Plantilla").
   const searchMounted = useRef(false);
 
+  /*
+   * El error de carga se pinta en la tarjeta, no solo en un toast: el toast
+   * se va y la tabla vacía se lee como "no hay colaboradores".
+   */
+  const [errorCarga, setErrorCarga] = useState<string | null>(null);
+
   const cargar = useCallback(async (search?: string) => {
     setLoading(true);
+    setErrorCarga(null);
     try {
       const res = await colaboradoresApi.listar({ search: search?.trim() || undefined, per_page: 50 });
       setColaboradores(res.data ?? []);
       setMeta(res.meta ?? {});
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Error al cargar colaboradores');
+      setErrorCarga(err instanceof Error ? err.message : 'Error al cargar colaboradores');
     } finally { setLoading(false); }
   }, []);
 
@@ -189,6 +197,14 @@ export default function Colaboradores() {
         {loading ? (
           <Card className="gap-0">
             <TableSkeleton rows={6} columns={5} avatar />
+          </Card>
+        ) : errorCarga ? (
+          <Card className="gap-0">
+            <ErrorState
+              title="No se pudieron cargar los colaboradores"
+              description={errorCarga}
+              onRetry={() => void cargar(searchTerm)}
+            />
           </Card>
         ) : colaboradores.length === 0 ? (
           <Card className="gap-0">
