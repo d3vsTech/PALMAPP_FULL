@@ -247,7 +247,6 @@ export default function CargaHistoricoVacacionesArchivo() {
     <div className="mx-auto max-w-4xl space-y-6">
       <PageHeader
         backTo="/liquidaciones?tab=vacaciones"
-        eyebrow="Vacaciones"
         title="Cargar histórico de vacaciones"
         description="Registra las vacaciones que tus colaboradores ya disfrutaron antes de usar el sistema. Un archivo por año de inicio del disfrute."
       />

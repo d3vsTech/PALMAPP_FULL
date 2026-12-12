@@ -228,7 +228,6 @@ export default function CargaMasivaProductos() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Mis productos"
         title="Carga masiva"
         description="Sube varios productos con sus imágenes desde un archivo ZIP."
         backTo="/proveedor/productos"

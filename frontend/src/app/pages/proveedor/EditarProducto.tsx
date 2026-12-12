@@ -161,7 +161,7 @@ export default function EditarProducto() {
   if (cargando) {
     return (
       <div className="space-y-6">
-        <PageHeader eyebrow="Mis productos" title="Cargando…" backTo="/proveedor/productos" />
+        <PageHeader title="Cargando…" backTo="/proveedor/productos" />
         <div className="flex items-center justify-center py-20 gap-2 text-muted-foreground">
           <Loader2 className="h-5 w-5 animate-spin" />
           Cargando producto...
@@ -173,7 +173,6 @@ export default function EditarProducto() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Mis productos"
         title="Editar producto"
         description={producto?.nombre ?? 'Actualiza la información del producto'}
         backTo="/proveedor/productos"

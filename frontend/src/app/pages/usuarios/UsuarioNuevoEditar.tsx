@@ -160,7 +160,6 @@ export default function UsuarioNuevoEditar() {
     <div className="space-y-6">
       <PageHeader
         backTo="/usuarios"
-        eyebrow="Usuarios"
         title={esEdicion ? 'Editar usuario' : 'Nuevo usuario'}
         description={esEdicion ? 'Modifica la información del usuario.' : 'Registra un nuevo usuario en el sistema.'}
       />

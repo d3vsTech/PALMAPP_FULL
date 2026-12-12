@@ -77,7 +77,6 @@ export default function CrearLinea() {
     <div className="mx-auto max-w-3xl space-y-8">
       <PageHeader
         backTo={`/plantacion/lote/${loteId}`}
-        eyebrow="Mi plantación"
         title="Nueva línea"
         description={`Crea una línea dentro de ${nombreSublote}.`}
       />

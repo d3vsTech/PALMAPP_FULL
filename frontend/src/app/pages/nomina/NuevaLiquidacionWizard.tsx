@@ -176,7 +176,6 @@ export default function NuevaLiquidacionWizard() {
     <div className="space-y-6">
       <PageHeader
         backTo="/nomina"
-        eyebrow="Pagos"
         title="Nueva liquidación"
         description="Crea una liquidación de prestaciones sociales."
       />

@@ -170,7 +170,6 @@ export default function VacacionesHistorico() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Vacaciones"
         title="Histórico de vacaciones"
         description="Registro de todas las vacaciones liquidadas."
         backTo="/liquidaciones?tab=vacaciones"

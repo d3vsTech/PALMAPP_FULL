@@ -743,14 +743,10 @@ export default function LiquidacionFinalDetalle() {
       onEliminar={() => void eliminar()}
     />
   ) : undefined;
-  const eyebrow = liq.numero_comprobante
-    ? `Liquidación final de contrato · ${liq.numero_comprobante}`
-    : 'Liquidación final de contrato';
 
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow={eyebrow}
         title={liq.empleado.nombre_completo}
         description={mostrarResumen ? 'Resumen de la liquidación final.' : 'Detalle de la liquidación final.'}
         backTo={VOLVER}

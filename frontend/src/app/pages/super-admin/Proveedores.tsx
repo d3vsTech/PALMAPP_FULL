@@ -252,7 +252,6 @@ export default function Proveedores() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Super admin"
         title="Proveedores"
         description="Empresas proveedoras del marketplace."
         actions={

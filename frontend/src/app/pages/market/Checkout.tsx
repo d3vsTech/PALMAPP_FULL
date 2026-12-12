@@ -293,7 +293,6 @@ export default function Checkout() {
     <div className="space-y-6">
       <PageHeader
         backTo="/market/carrito"
-        eyebrow="Tienda de insumos"
         title="Finalizar compra"
         description="Completa la información para procesar tu pedido."
       />

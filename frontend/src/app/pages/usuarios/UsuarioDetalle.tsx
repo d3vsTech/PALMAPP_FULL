@@ -56,7 +56,7 @@ export default function UsuarioDetalle() {
   if (loading) {
     return (
       <div className="space-y-6">
-        <PageHeader backTo="/usuarios" eyebrow="Usuarios" title="Usuario" />
+        <PageHeader backTo="/usuarios" title="Usuario" />
         <Card className="items-center py-14 text-center">
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" strokeWidth={2} />
@@ -70,7 +70,7 @@ export default function UsuarioDetalle() {
   if (!usuario) {
     return (
       <div className="space-y-6">
-        <PageHeader backTo="/usuarios" eyebrow="Usuarios" title="Usuario no encontrado" />
+        <PageHeader backTo="/usuarios" title="Usuario no encontrado" />
         <Card className="items-center py-14 text-center">
           <div className="space-y-1">
             <h3>No encontramos este usuario</h3>
@@ -102,7 +102,6 @@ export default function UsuarioDetalle() {
     <div className="space-y-6">
       <PageHeader
         backTo="/usuarios"
-        eyebrow="Usuarios"
         title={usuario.name}
         description={finca ? `${rol} · ${finca}` : rol}
         actions={

@@ -1,5 +1,5 @@
 import { useState, useEffect, type ReactNode } from 'react';
-import { Link, useParams, useNavigate } from 'react-router';
+import { useParams, useNavigate } from 'react-router';
 
 import { formatFecha } from '../../utils/fecha';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
@@ -154,7 +154,6 @@ export default function ColaboradorDetail() {
     <div className="space-y-6">
       <PageHeader
         backTo="/colaboradores"
-        eyebrow={<Link to="/colaboradores" className="hover:text-foreground">Colaboradores</Link>}
         title={nombre}
         description={[colaborador.cargo, modalidad].filter(Boolean).join(' · ')}
         actions={

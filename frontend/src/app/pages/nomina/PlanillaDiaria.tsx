@@ -241,7 +241,6 @@ export default function PlanillaDiaria() {
     <div className="space-y-6">
       <PageHeader
         backTo="/nomina"
-        eyebrow="Pagos"
         title="Planilla diaria de trabajo"
         description="Registro diario de operaciones y cosecha."
         actions={

@@ -415,7 +415,7 @@ export default function UsuariosFinca() {
   if (!tenantId) {
     return (
       <div className="space-y-6">
-        <PageHeader eyebrow="Super admin" title="Usuarios de la finca" backTo="/super-admin/fincas" />
+        <PageHeader title="Usuarios de la finca" backTo="/super-admin/fincas" />
         <p className="text-sm text-destructive">La finca indicada no es válida.</p>
       </div>
     );
@@ -424,7 +424,6 @@ export default function UsuariosFinca() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow={tenant ? `Finca · NIT ${tenant.nit || '—'}` : 'Super admin'}
         title={tenant?.nombre ? `Usuarios de ${tenant.nombre}` : 'Usuarios de la finca'}
         description="Quién tiene acceso a esta finca y con qué rol."
         backTo="/super-admin/fincas"

@@ -167,7 +167,6 @@ export default function ImportarNovedadesPage() {
     <div className="mx-auto max-w-4xl space-y-6">
       <PageHeader
         backTo="/novedades"
-        eyebrow="Novedades"
         title="Importar novedades"
         description="Carga permisos, incapacidades y licencias en lote desde un archivo."
       />

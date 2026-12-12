@@ -229,7 +229,6 @@ export default function CargaHistoricoPrima() {
     <div className="mx-auto max-w-4xl space-y-6">
       <PageHeader
         backTo="/liquidaciones?tab=prima"
-        eyebrow="Prima de servicios"
         title="Cargar histórico de prima de servicios"
         description="Registra la prima que ya pagaste antes de usar el sistema. Un archivo por semestre."
       />

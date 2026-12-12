@@ -115,7 +115,6 @@ export default function ImportarViajesPage() {
     <div className="space-y-6">
       <PageHeader
         backTo="/viajes"
-        eyebrow="Viajes"
         title="Importar histórico"
         description="Carga los despachos de fruta de antes del sistema desde un archivo."
       />

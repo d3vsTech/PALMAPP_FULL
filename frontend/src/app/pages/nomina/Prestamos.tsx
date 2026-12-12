@@ -140,7 +140,6 @@ export default function Prestamos() {
     <div className="space-y-6">
       <PageHeader
         backTo="/nomina"
-        eyebrow="Pagos"
         title="Préstamos"
         description="Adelantos y préstamos registrados a colaboradores."
         actions={

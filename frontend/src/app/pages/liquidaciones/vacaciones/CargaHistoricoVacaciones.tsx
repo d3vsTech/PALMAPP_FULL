@@ -242,7 +242,6 @@ export default function CargaHistoricoVacaciones() {
     <div className="space-y-6">
       <PageHeader
         backTo="/liquidaciones?tab=vacaciones"
-        eyebrow="Vacaciones"
         title="Cargar vacaciones anteriores"
         description="Vacaciones que los colaboradores ya disfrutaron antes de usar PalmApp."
       />

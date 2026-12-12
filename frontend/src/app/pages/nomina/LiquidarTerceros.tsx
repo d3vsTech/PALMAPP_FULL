@@ -17,7 +17,6 @@
  * documentada al patrón "CERRADA = inmutable".
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { periodoLabel } from '../../utils/periodoNomina';
 import { useParams, useNavigate } from 'react-router';
 import { sortByFirstName } from '../../utils/personas';
 import { Button } from '../../components/ui/button';
@@ -64,15 +63,6 @@ export default function LiquidarTerceros() {
    * NO trae operarios ni datos bancarios; para eso usamos `detalles`.
    */
   const [actas, setActas] = useState<NominaTerceroActaResumen[]>([]);
-  /** Período de la nómina para el encabezado. Si no carga, queda el número. */
-  const [periodo, setPeriodo] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!nominaId) return;
-    nominaApi.ver(nominaId)
-      .then((res) => setPeriodo(periodoLabel(res.data)))
-      .catch(() => setPeriodo(null));
-  }, [nominaId]);
   /**
    * Detalle completo del acta (§7.2) indexado por `tercero_id`. Se carga en
    * paralelo tras el listado para poder renderizar la tabla de operarios y
@@ -221,7 +211,6 @@ export default function LiquidarTerceros() {
     }
   };
 
-  const etiquetaPeriodo = periodo ?? `Nómina #${nominaId}`;
   const terceroSeleccionadoPago = modalPagoTerceroId
     ? actas.find((a) => a.tercero_id === modalPagoTerceroId)
     : null;
@@ -245,7 +234,6 @@ export default function LiquidarTerceros() {
     <div className="space-y-6">
       <PageHeader
         backTo={`/nomina/${nominaId}`}
-        eyebrow={etiquetaPeriodo}
         title="Liquidación de terceros"
         description="Revisa las labores de cada operario, agrega descuentos y registra el pago de la orden por empresa."
       />

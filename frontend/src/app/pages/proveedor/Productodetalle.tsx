@@ -87,7 +87,6 @@ export default function ProductoDetalle() {
     return (
       <div className="space-y-6">
         <PageHeader
-          eyebrow="Mis productos"
           title="Producto no encontrado"
           backTo="/proveedor/productos"
         />
@@ -136,7 +135,6 @@ export default function ProductoDetalle() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Mis productos"
         title={producto.nombre}
         description={producto.destacado ? 'Producto destacado del catálogo' : 'Detalle del producto'}
         backTo="/proveedor/productos"

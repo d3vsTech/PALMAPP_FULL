@@ -160,7 +160,6 @@ export default function MiPerfilProveedor() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Portal de proveedores"
         title="Mi perfil"
         description="Tus datos de acceso y tu contraseña."
         backTo="/proveedor/dashboard"

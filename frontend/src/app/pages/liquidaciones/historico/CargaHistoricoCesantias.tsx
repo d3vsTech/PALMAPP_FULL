@@ -217,7 +217,6 @@ export default function CargaHistoricoCesantias() {
     <div className="mx-auto max-w-4xl space-y-6">
       <PageHeader
         backTo="/liquidaciones?tab=cesantias"
-        eyebrow="Cesantías"
         title="Cargar histórico de cesantías"
         description="Registra lo que ya consignaste y pagaste antes de usar el sistema. Un archivo por año."
       />

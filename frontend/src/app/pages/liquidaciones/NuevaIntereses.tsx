@@ -136,7 +136,6 @@ export default function NuevaIntereses() {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <PageHeader
-        eyebrow="Liquidaciones"
         title="Nuevo período de intereses"
         description="Define el período anual (tasa 12 %, Ley 52 de 1975). Los colaboradores se agregan al liquidar."
         backTo="/liquidaciones?tab=intereses"

@@ -224,7 +224,6 @@ export default function DesprendiblePago() {
       <PageHeader
         className="print:hidden"
         backTo={`/nomina/${nominaId}`}
-        eyebrow={nomina.periodo_label}
         title="Desprendible generado"
         description="Liquidación confirmada."
         actions={

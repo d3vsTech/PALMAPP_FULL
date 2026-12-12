@@ -228,7 +228,6 @@ export default function AbonosPrestamo() {
     <div className="space-y-6">
       <PageHeader
         backTo="/nomina/prestamos"
-        eyebrow={p.concepto}
         title={
           <span className="flex flex-wrap items-center gap-3">
             Abonos del préstamo

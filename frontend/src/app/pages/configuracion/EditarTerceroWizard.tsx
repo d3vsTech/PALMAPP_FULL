@@ -664,7 +664,6 @@ export default function EditarTerceroWizard() {
       {dialogoSalida}
       <PageHeader
         backTo="/configuracion?seccion=terceros"
-        eyebrow="Configuración"
         title="Editar tercero"
         description="Actualiza los datos, precios y operarios del contratista."
       />

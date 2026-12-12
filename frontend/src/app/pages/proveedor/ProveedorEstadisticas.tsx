@@ -188,7 +188,6 @@ export default function ProveedorEstadisticas() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Portal de proveedores"
         title="Estadísticas"
         description="Cómo van tus ventas y qué se mueve más."
       />

@@ -823,7 +823,6 @@ export default function ConteoCosecha() {
     <div className="space-y-6">
       <PageHeader
         backTo="/viajes"
-        eyebrow={placa ? `Viaje · ${placa}` : 'Viajes'}
         title="Conteo de cosecha"
         description="Registra las cosechas que van en este viaje."
       />

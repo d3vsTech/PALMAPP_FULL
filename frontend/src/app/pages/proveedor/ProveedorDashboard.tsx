@@ -62,7 +62,6 @@ export default function ProveedorDashboard() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Portal de proveedores"
         title={`Hola, ${nombreProveedor}`}
         description="Resumen de tu actividad en el marketplace."
         actions={

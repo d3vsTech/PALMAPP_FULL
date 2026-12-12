@@ -121,7 +121,6 @@ export default function ProveedorProductos() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Portal de proveedores"
         title="Mis productos"
         description="Tu catálogo publicado en el marketplace."
         actions={

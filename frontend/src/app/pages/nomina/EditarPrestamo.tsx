@@ -126,7 +126,6 @@ export default function EditarPrestamo() {
     <div className="space-y-6">
       <PageHeader
         backTo={`/nomina/prestamos/${prestamo.id}`}
-        eyebrow={`Préstamos · #${prestamo.id}`}
         title={
           <span className="flex flex-wrap items-center gap-3">
             Editar préstamo

@@ -60,7 +60,6 @@ const METODO_LABEL: Record<string, string> = {
 };
 
 /** "cesantías" → "Cesantías", para el eyebrow del encabezado. */
-const mayuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 // ── Desprendible del paso 3 ──────────────────────────────────────────────────
 
@@ -416,7 +415,7 @@ export default function PeriodoLiquidacionDetalle({ tipo }: { tipo: TipoPeriodoD
   if (!periodo) {
     return (
       <div className="space-y-6">
-        <PageHeader eyebrow={mayuscula(txt.nombre)} title="Período no encontrado" backTo={txt.rutaTab} />
+        <PageHeader title="Período no encontrado" backTo={txt.rutaTab} />
         <Card className="items-center py-12 text-center">
           <p className="text-sm text-muted-foreground">No se encontró el período de liquidación.</p>
         </Card>
@@ -465,7 +464,6 @@ export default function PeriodoLiquidacionDetalle({ tipo }: { tipo: TipoPeriodoD
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow={mayuscula(txt.nombre)}
         title={periodo.descripcion}
         description={
           <>

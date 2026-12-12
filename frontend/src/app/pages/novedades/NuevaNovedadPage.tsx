@@ -184,7 +184,6 @@ export default function NuevaNovedadPage() {
     <div className="space-y-6">
       <PageHeader
         backTo="/novedades"
-        eyebrow="Novedades"
         title="Registrar novedad"
         description="Reporta permisos, incapacidades, ausencias, vacaciones o terminaciones de contrato."
       />

@@ -270,7 +270,6 @@ export default function NuevoPrestamo() {
     <div className="mx-auto max-w-3xl space-y-6">
       <PageHeader
         backTo="/nomina/prestamos"
-        eyebrow="Préstamos"
         title="Nuevo préstamo"
         description="Registra el préstamo y programa los descuentos por quincena."
       />

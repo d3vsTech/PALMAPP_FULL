@@ -344,7 +344,6 @@ export default function ProveedorPedidos() {
     <TooltipProvider delayDuration={200}>
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Portal de proveedores"
         title="Pedidos"
         description="Lo que te piden las fincas y en qué va cada entrega."
         actions={

@@ -27,7 +27,6 @@ import {
   type GrupoLaborPalma,
   type ResumenPlanilla,
 } from './planilla/resumenPlanilla';
-import { formatFecha } from '../../utils/fecha';
 import { descargarPlanillaPdf } from './planilla/planillaPdf';
 
 import { enFrase } from '../../lib/texto';
@@ -352,12 +351,6 @@ export default function Verplanilla() {
 
   const datos = resumirPlanilla(planilla, resumen);
   const aprobada = planilla.estado === 'APROBADA';
-  // El backend manda la fecha a secas o con hora según el endpoint. El mediodía
-  // fijo evita que la zona horaria la corra un día hacia atrás.
-  const fechaLarga = formatFecha(`${String(planilla.fecha).slice(0, 10)}T12:00:00`, {
-    weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
-  });
-
   const descargar = async () => {
     setDescargando(true);
     try {
@@ -380,14 +373,6 @@ export default function Verplanilla() {
 
       <PageHeader
         backTo="/operaciones"
-        eyebrow={
-          <span className="capitalize">
-            {fechaLarga}
-            {/* 2026-12-01: la fecha ya no identifica la planilla; el predio sí.
-                Una histórica sin predio sigue mostrando solo la fecha. */}
-            {planilla.predio?.nombre ? ` · ${planilla.predio.nombre}` : ''}
-          </span>
-        }
         title={
           <span className="flex flex-wrap items-center gap-2">
             Planilla del día

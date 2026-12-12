@@ -253,7 +253,6 @@ export default function NuevoConceptoNomina() {
     <div className="space-y-6">
       <PageHeader
         backTo="/configuracion?seccion=conceptos"
-        eyebrow="Configuración"
         title={isEditing ? 'Editar concepto' : 'Nuevo concepto de nómina'}
         description={isEditing
           ? 'Modifica los datos del concepto.'

@@ -167,7 +167,6 @@ export default function Dashboard() {
   }, [preset, mes, quincena, anio, fechaInicio, fechaFin, predioLluvia, cargar]);
 
   const primerNombre = (user?.nombre ?? '').split(' ')[0] || 'Hola';
-  const hoyTexto = format(new Date(), "d 'de' MMMM", { locale: es });
 
   // El total de viajes y los kilos salen del mismo arreglo que grafica abajo.
   const viajes = (data?.viajes ?? []).map((v) => ({
@@ -210,7 +209,6 @@ export default function Dashboard() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow={`${user?.fincaActual?.nombre ?? 'Finca'} · ${hoyTexto}`}
         title={`${saludo()}, ${primerNombre}`}
         description="Así va la plantación en el período seleccionado."
         actions={

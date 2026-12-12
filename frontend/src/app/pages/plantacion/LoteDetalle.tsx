@@ -9,7 +9,7 @@
  */
 import { useState, useEffect, useCallback, useRef, memo } from 'react';
 import { comoBoton } from '../../hooks/comoBoton';
-import { useParams, useNavigate, useLocation, Link } from 'react-router';
+import { useParams, useNavigate, useLocation } from 'react-router';
 import { Button } from '../../components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import { Badge } from '../../components/ui/badge';
@@ -504,7 +504,6 @@ export default function LoteDetalle() {
 
       <PageHeader
         backTo="/plantacion"
-        eyebrow={<><Link to="/plantacion" className="hover:text-foreground">Mi plantación</Link> · {predio.nombre}</>}
         title={lote.nombre}
         description={subtitulo || undefined}
         actions={

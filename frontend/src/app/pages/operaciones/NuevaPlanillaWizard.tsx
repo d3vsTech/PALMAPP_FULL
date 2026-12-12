@@ -2834,7 +2834,6 @@ export default function NuevaPlanillaWizard({ modoLectura = false }: NuevaPlanil
           /operaciones y en el paso 5 del wizard en modo lectura. */}
       <PageHeader
         backTo="/operaciones"
-        eyebrow="Operaciones"
         title={modoLectura
           ? 'Ver planilla del día'
           : isEditMode

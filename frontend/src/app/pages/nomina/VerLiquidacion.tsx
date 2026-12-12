@@ -166,7 +166,6 @@ export default function VerLiquidacion() {
     <div className="space-y-6">
       <PageHeader
         backTo={`/nomina/${nominaId}`}
-        eyebrow={`Liquidación · ${nomina.periodo_label}`}
         title={
           <span className="flex flex-wrap items-center gap-3">
             {empleado.nombre_completo}

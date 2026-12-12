@@ -939,7 +939,6 @@ export default function DetalleViaje() {
       <div className="space-y-6">
         <PageHeader
           backTo="/viajes"
-          eyebrow={remisionId || 'Viajes'}
           title={modoGestion ? 'Editar viaje' : 'Detalle del viaje'}
           description={
             <span className="flex flex-wrap items-center gap-2">
@@ -1234,7 +1233,6 @@ export default function DetalleViaje() {
     <div className="space-y-6">
       <PageHeader
         backTo="/viajes"
-        eyebrow={remisionId || 'Viajes'}
         title="Cargar remisión"
         description={<Badge variant={tonoEstado}>{estadoActual}</Badge>}
       />

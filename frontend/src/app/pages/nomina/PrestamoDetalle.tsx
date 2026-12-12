@@ -212,7 +212,6 @@ Descarga el PDF: ${res.data.url}`;
     <div className="space-y-6">
       <PageHeader
         backTo="/nomina/prestamos"
-        eyebrow={`Préstamos · #${prestamo.id}`}
         title={
           <span className="flex flex-wrap items-center gap-3">
             {prestamo.concepto}

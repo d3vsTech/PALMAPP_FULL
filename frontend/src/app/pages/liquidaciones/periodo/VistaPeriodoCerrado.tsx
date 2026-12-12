@@ -209,7 +209,6 @@ export default function VistaPeriodoCerrado({ periodo, tipo, onReload }: Props) 
     }
   };
 
-  const eyebrow = txt.nombre.charAt(0).toUpperCase() + txt.nombre.slice(1);
   // Prima: "jul – dic 2026", como el dato Período del desprendible del diseño.
   const periodoDesprendible = esPrima
     ? `${formatFecha(periodo.fecha_inicio, { month: 'short' })} – ${formatFecha(periodo.fecha_fin, { month: 'short', year: 'numeric' })}`
@@ -218,7 +217,6 @@ export default function VistaPeriodoCerrado({ periodo, tipo, onReload }: Props) 
   return (
     <div className="space-y-6 print:space-y-3">
       <PageHeader
-        eyebrow={eyebrow}
         title={periodo.descripcion}
         description={
           <>

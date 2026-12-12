@@ -984,7 +984,6 @@ export default function NuevoTerceroWizard() {
       {dialogoSalida}
       <PageHeader
         backTo="/configuracion?seccion=terceros"
-        eyebrow="Configuración"
         title="Nuevo tercero"
         description="Contratista o empresa que presta servicios en la finca."
       />

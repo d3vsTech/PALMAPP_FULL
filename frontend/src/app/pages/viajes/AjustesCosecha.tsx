@@ -230,7 +230,6 @@ export default function AjustesCosecha() {
       <PageHeader
         backTo={destino.to}
         backState={destino.state}
-        eyebrow={vieneDeNomina ? 'Nómina' : 'Viajes'}
         title="Ajustes de cosecha"
         description="Cosechas con gajos pendientes desde hace 3 viajes o más. Decide qué hacer con ellos."
       />

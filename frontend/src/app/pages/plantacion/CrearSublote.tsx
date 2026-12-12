@@ -85,7 +85,6 @@ export default function CrearSublote() {
     <div className="mx-auto max-w-3xl space-y-8">
       <PageHeader
         backTo={`/plantacion/lote/${loteId}`}
-        eyebrow="Mi plantación"
         title="Nuevo sublote"
         description="Crea un sublote dentro del lote."
       />

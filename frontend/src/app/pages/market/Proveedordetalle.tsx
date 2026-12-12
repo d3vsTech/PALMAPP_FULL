@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate, useParams, Link } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
 import { Button } from '../../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Badge } from '../../components/ui/badge';
@@ -166,7 +166,6 @@ export default function ProveedorDetalle() {
     <div className="space-y-6" data-proveedor={id}>
       <PageHeader
         backTo="/market/proveedores"
-        eyebrow={<Link to="/market/proveedores" className="hover:text-foreground">Proveedores</Link>}
         title={p.nombre}
         description={
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1">

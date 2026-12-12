@@ -358,7 +358,6 @@ export default function ProveedorConfiguracion() {
   return (
     <div className="space-y-8">
       <PageHeader
-        eyebrow="Portal de proveedores"
         title="Configuración"
         description="Los datos de tu empresa y las preferencias de la cuenta."
         backTo="/proveedor/dashboard"

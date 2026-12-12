@@ -298,7 +298,6 @@ export default function ImportarColaboradores() {
       {/* Mientras sube no se puede salir: cortar a mitad dejaría parte de los
           colaboradores creados y parte no, sin forma de saber cuáles. */}
       <PageHeader
-        eyebrow="Colaboradores"
         title="Importar colaboradores"
         description={fase === 'intro'
           ? 'Cargue un archivo de Excel con la información de los colaboradores.'

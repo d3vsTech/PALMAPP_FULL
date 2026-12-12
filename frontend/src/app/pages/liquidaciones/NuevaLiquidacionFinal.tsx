@@ -286,7 +286,6 @@ export default function NuevaLiquidacionFinal() {
     return (
       <div className="mx-auto max-w-3xl space-y-6">
         <PageHeader
-          eyebrow="Liquidaciones"
           title="Nueva liquidación"
           description="Selecciona el tipo de liquidación que deseas realizar."
           backTo={volverListado}
@@ -345,7 +344,6 @@ export default function NuevaLiquidacionFinal() {
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <PageHeader
-        eyebrow={modoEdicion ? 'Liquidación final' : 'Nueva liquidación'}
         title={esSimulacion ? 'Estado de cuenta' : modoEdicion ? 'Editar liquidación' : 'Liquidación final'}
         description={
           esSimulacion

@@ -434,7 +434,6 @@ export default function Fincas() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Super admin"
         title="Fincas"
         description="Todas las fincas clientes de la plataforma."
         actions={

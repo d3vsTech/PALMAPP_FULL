@@ -133,7 +133,6 @@ export default function SuperAdminDashboard() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Super admin"
         title="Panel general"
         description="Estado de las fincas clientes, sus usuarios y las asignaciones del sistema."
         actions={

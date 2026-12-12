@@ -1261,7 +1261,6 @@ export default function NuevaNominaWizard() {
     <div className="space-y-6">
       <PageHeader
         backTo="/nomina"
-        eyebrow="Pagos"
         title={esFlujoCreacion ? 'Nuevo período de pago' : 'Editar período de pago'}
         description={esFlujoCreacion
           ? 'Crea un período de nómina paso a paso.'

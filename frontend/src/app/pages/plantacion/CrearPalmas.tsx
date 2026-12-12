@@ -97,7 +97,6 @@ export default function CrearPalmas() {
     <div className="mx-auto max-w-3xl space-y-8">
       <PageHeader
         backTo={`/plantacion/lote/${loteId}`}
-        eyebrow="Mi plantación"
         title={<span className="flex items-center gap-3"><Leaf className="h-9 w-9 text-success" strokeWidth={2} />Agregar palmas</span>}
       />
 

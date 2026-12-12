@@ -1216,7 +1216,6 @@ export default function NominaDetalle() {
     <div className="space-y-6">
       <PageHeader
         backTo="/nomina"
-        eyebrow={`Pagos · ${nomina.mes}/${nomina.anio}${nomina.quincena ? ` · Quincena ${nomina.quincena}` : ''}`}
         title={
           <span className="flex flex-wrap items-center gap-3">
             {periodoLabel(nomina)}

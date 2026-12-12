@@ -140,7 +140,6 @@ export default function PedidoDetalle() {
     <div className="space-y-6">
       <PageHeader
         backTo="/market/pedidos"
-        eyebrow="Mis pedidos"
         title={
           <>
             {pedido.codigo}

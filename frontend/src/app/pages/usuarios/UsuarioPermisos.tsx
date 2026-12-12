@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import { useNavigate, useParams, Link } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
 import { Button } from '../../components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import { Checkbox } from '../../components/ui/checkbox';
@@ -375,7 +375,7 @@ export default function UsuarioPermisos() {
 
   if (loading) return (
     <div className="space-y-6">
-      <PageHeader backTo="/usuarios" eyebrow="Usuarios" title="Editar permisos" />
+      <PageHeader backTo="/usuarios" title="Editar permisos" />
       <Card className="items-center py-14 text-center">
         <p className="flex items-center gap-2 text-sm text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" strokeWidth={2} />
@@ -389,17 +389,6 @@ export default function UsuarioPermisos() {
     <div className="space-y-6">
       <PageHeader
         backTo={`/usuarios/${id}`}
-        eyebrow={
-          <>
-            <Link to="/usuarios" className="hover:text-foreground">Usuarios</Link>
-            {usuarioNombre && (
-              <>
-                {' · '}
-                <Link to={`/usuarios/${id}`} className="hover:text-foreground">{usuarioNombre}</Link>
-              </>
-            )}
-          </>
-        }
         title="Editar permisos"
         description={`Configura los permisos personalizados para ${usuarioNombre}.`}
         actions={

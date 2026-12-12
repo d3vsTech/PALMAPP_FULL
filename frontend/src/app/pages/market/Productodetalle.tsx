@@ -180,7 +180,6 @@ export default function ProductoDetalle() {
     <div className="space-y-6">
       <PageHeader
         backTo="/market"
-        eyebrow="Tienda de insumos"
         title={
           <>
             {producto.nombre}

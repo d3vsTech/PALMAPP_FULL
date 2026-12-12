@@ -367,7 +367,6 @@ export default function NuevaVacaciones() {
     return (
       <div className="space-y-6">
         <PageHeader
-          eyebrow="Vacaciones"
           title="Nueva liquidación de vacaciones"
           description="Registra disfrute de vacaciones y días compensados en dinero."
           backTo={VOLVER}
@@ -509,7 +508,6 @@ export default function NuevaVacaciones() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Vacaciones"
         title={solicitud ? 'Aprobar solicitud de vacaciones' : 'Liquidación de vacaciones'}
         description={solicitud
           ? 'Al liquidar queda aprobada la solicitud que el colaborador pidió desde Novedades.'

@@ -132,7 +132,6 @@ export default function NuevoProducto() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Mis productos"
         title="Nuevo producto"
         description="Agrega un producto a tu catálogo del marketplace."
         backTo="/proveedor/productos"

@@ -161,7 +161,6 @@ export default function NuevaPrima() {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <PageHeader
-        eyebrow="Liquidaciones"
         title="Nuevo período de prima"
         description="Define el semestre de prima de servicios. Los colaboradores se agregan al liquidar."
         backTo="/liquidaciones?tab=prima"

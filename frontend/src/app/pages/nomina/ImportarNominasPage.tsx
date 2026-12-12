@@ -59,7 +59,6 @@ export default function ImportarNominasPage() {
     <div className="mx-auto max-w-4xl space-y-6">
       <PageHeader
         backTo="/nomina"
-        eyebrow="Pagos"
         title="Cargar histórico de pagos"
         description="Carga los períodos de nómina que pagaste antes del sistema. No se recalcula nada."
       />

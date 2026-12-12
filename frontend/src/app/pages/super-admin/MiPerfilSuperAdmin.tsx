@@ -85,7 +85,6 @@ export default function MiPerfilSuperAdmin() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Super admin"
         title="Mi perfil"
         description="Tus datos de acceso al panel del equipo PalmApp."
         backTo="/super-admin/dashboard"

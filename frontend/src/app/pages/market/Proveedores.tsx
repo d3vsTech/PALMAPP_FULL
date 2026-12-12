@@ -153,7 +153,6 @@ export default function Proveedores() {
     <div className="space-y-6">
       <PageHeader
         backTo="/market"
-        eyebrow="Tienda de insumos"
         title="Proveedores"
         description="Empresas que venden insumos y equipos en la tienda."
       />

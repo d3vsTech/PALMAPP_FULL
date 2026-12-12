@@ -189,7 +189,6 @@ export default function VacacionesDetalle() {
 
   const encabezado = (
     <PageHeader
-      eyebrow="Vacaciones"
       title={comprobante.empleado.nombre_completo}
       description={verDetalle ? 'Detalle de la liquidación de vacaciones.' : 'Resumen de la liquidación de vacaciones.'}
       backTo={VOLVER}

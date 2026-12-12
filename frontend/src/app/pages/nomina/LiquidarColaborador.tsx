@@ -826,7 +826,6 @@ export default function LiquidarColaborador() {
           se corrige la planilla, no esta pantalla. */}
       <PageHeader
         backTo={`/nomina/${nominaId}`}
-        eyebrow={`${esReliquidacion ? 'Re-liquidación' : 'Liquidar colaborador'}${periodo ? ` · ${periodo}` : ''}`}
         title={
           <span className="flex flex-wrap items-center gap-3">
             {empleado.nombre_completo}

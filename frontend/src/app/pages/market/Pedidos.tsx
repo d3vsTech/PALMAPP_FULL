@@ -175,7 +175,6 @@ export default function Pedidos() {
     <div className="space-y-6">
       <PageHeader
         backTo="/market"
-        eyebrow="Tienda de insumos"
         title="Mis pedidos"
         description="Seguimiento de las compras de insumos de la finca."
         actions={<Button variant="outline" onClick={() => navigate('/market')}>Ir al catálogo</Button>}

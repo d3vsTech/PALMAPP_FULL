@@ -186,7 +186,7 @@ export default function PedidoDetalleProveedor() {
   if (cargando) {
     return (
       <div className="space-y-6">
-        <PageHeader eyebrow="Pedido" title="Cargando…" backTo="/proveedor/pedidos" />
+        <PageHeader title="Cargando…" backTo="/proveedor/pedidos" />
         <div className="flex items-center justify-center py-20 gap-2 text-muted-foreground">
           <Loader2 className="h-5 w-5 animate-spin" />
           Cargando pedido...
@@ -198,7 +198,7 @@ export default function PedidoDetalleProveedor() {
   if (!pedido) {
     return (
       <div className="space-y-6">
-        <PageHeader eyebrow="Pedido" title="Pedido no encontrado" backTo="/proveedor/pedidos" />
+        <PageHeader title="Pedido no encontrado" backTo="/proveedor/pedidos" />
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-12">
             <ShoppingCart className="h-12 w-12 text-muted-foreground mb-3" />
@@ -246,7 +246,6 @@ export default function PedidoDetalleProveedor() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Pedido"
         title={pedido.codigo}
         description={pedido.tenant?.nombre}
         backTo="/proveedor/pedidos"

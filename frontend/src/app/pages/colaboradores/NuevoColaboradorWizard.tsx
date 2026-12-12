@@ -960,7 +960,6 @@ export default function NuevoColaboradorWizard() {
 
       <PageHeader
         backTo="/colaboradores"
-        eyebrow="Colaboradores"
         title={isEditMode ? 'Editar colaborador' : 'Nuevo colaborador'}
         description="Complete la información paso a paso."
         actions={!isEditMode && borradorRestaurado ? (

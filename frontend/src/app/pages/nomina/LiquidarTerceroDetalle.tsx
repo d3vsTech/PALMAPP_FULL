@@ -413,7 +413,6 @@ export default function LiquidarTerceroDetalle() {
       <div className="space-y-6">
         <PageHeader
           backTo={`/nomina/${nominaId}`}
-          eyebrow="Liquidar tercero"
           title="Acta sin calcular"
           description="Para ver los totales y el desglose por operario hay que calcularla. Esto también liquida a sus operarios pendientes con los valores del período. La nómina debe estar en borrador."
           actions={
@@ -499,7 +498,6 @@ export default function LiquidarTerceroDetalle() {
       {/* Header con botón volver */}
       <PageHeader
         backTo={`/nomina/${nominaId}`}
-        eyebrow={`Liquidar tercero · ${detalle.nomina.periodo_label}`}
         title={nombre}
         description="Revisa las labores de cada operario, agrega descuentos y liquida la orden de pago."
       />

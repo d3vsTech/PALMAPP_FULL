@@ -291,7 +291,6 @@ export default function CargaHistoricoLiquidacionFinal() {
     <div className="mx-auto max-w-4xl space-y-6">
       <PageHeader
         backTo="/liquidaciones?tab=liquidacion-final"
-        eyebrow="Liquidación final"
         title="Cargar histórico de liquidación final"
         description="Registra las liquidaciones finales que ya pagaste antes de usar el sistema. Un archivo por año de retiro."
       />

@@ -154,7 +154,6 @@ export default function NuevaExtractora() {
     <div className="mx-auto max-w-4xl space-y-6">
       <PageHeader
         backTo="/configuracion?seccion=extractoras"
-        eyebrow="Configuración · Viajes"
         title={isEdit ? 'Editar extractora' : 'Nueva extractora'}
         description="Planta extractora de aceite de palma a la que despachas fruto."
       />

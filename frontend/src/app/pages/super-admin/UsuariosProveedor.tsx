@@ -341,7 +341,7 @@ export default function UsuariosProveedor() {
   if (!Number.isFinite(id)) {
     return (
       <div className="space-y-6">
-        <PageHeader eyebrow="Super admin" title="Usuarios del proveedor" backTo="/super-admin/proveedores" />
+        <PageHeader title="Usuarios del proveedor" backTo="/super-admin/proveedores" />
         <p className="text-sm text-destructive">El proveedor indicado no es válido.</p>
       </div>
     );
@@ -350,7 +350,6 @@ export default function UsuariosProveedor() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow={proveedor ? `Proveedor · NIT ${proveedor.nit || '—'}` : 'Super admin'}
         title={proveedor?.nombre_empresa ? `Usuarios de ${proveedor.nombre_empresa}` : 'Usuarios del proveedor'}
         description="Quién tiene acceso al portal de este proveedor y con qué rol."
         backTo="/super-admin/proveedores"

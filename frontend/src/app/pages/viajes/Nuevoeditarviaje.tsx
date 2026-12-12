@@ -371,7 +371,6 @@ export default function NuevoEditarViaje() {
     <div className="space-y-6">
       <PageHeader
         backTo="/viajes"
-        eyebrow={<Link to="/viajes" className="hover:text-foreground">Viajes</Link>}
         title={esEdicion ? 'Editar viaje' : 'Nuevo viaje'}
         description={esEdicion
           ? 'Modifica la información del despacho.'

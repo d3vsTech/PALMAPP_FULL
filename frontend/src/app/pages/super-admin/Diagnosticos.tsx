@@ -115,7 +115,6 @@ export default function Diagnosticos() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Super admin"
         title="Diagnósticos del sistema"
         description="Estado del servidor y de la aplicación en este momento."
         actions={

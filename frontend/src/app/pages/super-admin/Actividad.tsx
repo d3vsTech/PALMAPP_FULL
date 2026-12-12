@@ -135,7 +135,6 @@ export default function Actividad() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Super admin"
         title="Actividad del sistema"
         description="Registro de todas las acciones realizadas en la plataforma."
       />

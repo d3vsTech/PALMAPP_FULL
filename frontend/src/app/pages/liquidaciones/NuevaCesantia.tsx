@@ -126,7 +126,6 @@ export default function NuevaCesantia() {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <PageHeader
-        eyebrow="Liquidaciones"
         title="Nuevo período de cesantías"
         description="Define el período anual. Los colaboradores se agregan al momento de liquidar."
         backTo="/liquidaciones?tab=cesantias"

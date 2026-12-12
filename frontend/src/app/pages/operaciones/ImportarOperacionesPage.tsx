@@ -135,7 +135,6 @@ export default function ImportarOperacionesPage() {
     <div className="space-y-6">
       <PageHeader
         backTo="/operaciones"
-        eyebrow="Operaciones"
         title="Importar histórico"
         description="Carga jornales y cosechas de antes del sistema desde un archivo."
       />
