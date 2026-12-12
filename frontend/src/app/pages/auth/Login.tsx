@@ -7,6 +7,7 @@ import { Label } from '../../components/ui/label';
 import { useAuth } from '../../contexts/AuthContext';
 import { esDemasiadosIntentos, mensajeDeError, mensajeDeEspera } from '../../../api/errores';
 import AuthFrame from './AuthFrame';
+import AvisoSesionCaida from './AvisoSesionCaida';
 import PasswordField from './PasswordField';
 
 export default function Login() {
@@ -40,6 +41,8 @@ export default function Login() {
         <h1>Iniciar sesión</h1>
         <p className="text-sm text-muted-foreground">Ingresa con el correo y la contraseña de tu finca.</p>
       </div>
+
+      <AvisoSesionCaida />
 
       <form onSubmit={handleSubmit} className="space-y-5">
         {error && (

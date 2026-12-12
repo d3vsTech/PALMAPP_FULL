@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, ReactNode } from 'react';
 import { limpiarEstadoPersistido } from '../hooks/useEstadoPersistido';
-import { toast } from 'sonner';
+import { loginConMotivo } from '../utils/sesionCaida';
 import { API_URL } from '../../api/env';
 
 // ─── Tipos ────────────────────────────────────────────────────────────────────
@@ -81,21 +81,6 @@ const USER_KEY = 'palmapp_user';
 const IS_SUPER_KEY = 'palmapp_is_super_admin';
 
 const BASE_URL = API_URL;
-
-/**
- * Por qué se cayó la sesión. La clave es el `code` del 401 cuando el backend
- * lo manda; los otros dos los pone el cliente HTTP.
- *
- * `CUENTA_INACTIVA` y `SESION_REVOCADA` existen desde 2026-12-12: el backend
- * ahora comprueba en cada petición que la cuenta siga activa y que el token se
- * haya emitido con la contraseña actual.
- */
-const MOTIVO_SALIDA: Record<string, string> = {
-  CUENTA_INACTIVA: 'Tu cuenta está inactiva. Contacta al administrador.',
-  SESION_REVOCADA: 'Tu contraseña cambió. Inicia sesión de nuevo.',
-  token_invalido: 'Tu sesión ya no es válida. Vuelve a iniciar sesión.',
-  refresh_failed: 'Tu sesión expiró por inactividad. Vuelve a iniciar sesión.',
-};
 
 // ─── HTTP helper ──────────────────────────────────────────────────────────────
 
@@ -268,11 +253,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const handleLogout = (e: Event) => {
       clearAll();
       if (window.location.pathname !== '/login') {
-        // Sin el aviso, la app se va al login sin explicación y parece que se
-        // hubiera cerrado sola o que se perdió lo que el usuario estaba viendo.
+        // El motivo va en la URL y el login lo explica ahí. Sin eso, la app se
+        // va al login en blanco y parece que se hubiera cerrado sola o que se
+        // perdió lo que el usuario estaba viendo.
         const motivo = (e as CustomEvent)?.detail?.reason;
-        toast.info(MOTIVO_SALIDA[motivo] ?? MOTIVO_SALIDA.refresh_failed);
-        window.history.pushState({}, '', '/login');
+        window.history.pushState({}, '', loginConMotivo('/login', motivo));
         window.dispatchEvent(new PopStateEvent('popstate'));
       }
     };

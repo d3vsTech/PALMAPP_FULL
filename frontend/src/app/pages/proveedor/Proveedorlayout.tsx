@@ -22,19 +22,7 @@ import InicioBarraMovil from '../../components/layout/InicioBarraMovil';
 import { PalmappLogo } from '../../components/common/PalmappLogo';
 import { cn } from '../../components/lib/utils';
 import { proveedorAuthApi, proveedorAuthStorage } from '../../../api/proveedorAuth';
-import { toast } from 'sonner';
-
-/**
- * Por qué se cayó la sesión. La clave es el `code` del 401 cuando el backend
- * lo manda; los otros dos los pone el cliente HTTP. `CUENTA_INACTIVA` y
- * `SESION_REVOCADA` existen desde 2026-12-12.
- */
-const MOTIVO_SALIDA: Record<string, string> = {
-  CUENTA_INACTIVA: 'Tu cuenta está inactiva. Contacta al administrador.',
-  SESION_REVOCADA: 'Tu contraseña cambió. Inicia sesión de nuevo.',
-  token_invalido: 'Tu sesión ya no es válida. Vuelve a iniciar sesión.',
-  refresh_failed: 'Tu sesión expiró por inactividad. Vuelve a iniciar sesión.',
-};
+import { loginConMotivo } from '../../utils/sesionCaida';
 
 const navegacion = [
   { nombre: 'Panel de inicio', href: '/proveedor/dashboard', icon: LayoutDashboard },
@@ -68,12 +56,12 @@ export default function ProveedorLayout() {
     };
     // `proveedor-user-changed` cubre la MISMA pestaña: lo dispara Mi perfil al guardar.
     const alCambiarUsuario = () => setUser(proveedorAuthStorage.getUser());
-    // El cliente HTTP ya limpió el storage: acá solo se avisa y se navega.
-    // Sin esto, una sesión caída dejaba el error crudo en la pantalla.
+    // El cliente HTTP ya limpió el storage: acá solo se navega, y el motivo
+    // viaja en la URL para que el login lo explique. Sin esto, una sesión
+    // caída dejaba el error crudo en la pantalla.
     const alCaerSesion = (e: Event) => {
       const motivo = (e as CustomEvent)?.detail?.reason;
-      toast.info(MOTIVO_SALIDA[motivo] ?? MOTIVO_SALIDA.refresh_failed);
-      navigate('/proveedor/login', { replace: true });
+      navigate(loginConMotivo('/proveedor/login', motivo), { replace: true });
     };
     window.addEventListener('storage', alCambiarStorage);
     window.addEventListener('proveedor-user-changed', alCambiarUsuario);

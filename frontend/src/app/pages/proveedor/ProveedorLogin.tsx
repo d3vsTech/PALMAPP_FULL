@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import AuthFrame from '../auth/AuthFrame';
+import AvisoSesionCaida from '../auth/AvisoSesionCaida';
 import PasswordField from '../auth/PasswordField';
 import { esDemasiadosIntentos, mensajeDeError, mensajeDeEspera } from '../../../api/errores';
 import {
@@ -80,6 +81,8 @@ export default function ProveedorLogin() {
         <h1>Portal de proveedores</h1>
         <p className="text-sm text-muted-foreground">Ingresa con el correo y la contraseña de tu empresa.</p>
       </div>
+
+      <AvisoSesionCaida />
 
       <form onSubmit={handleSubmit} className="space-y-5">
         {error && (
