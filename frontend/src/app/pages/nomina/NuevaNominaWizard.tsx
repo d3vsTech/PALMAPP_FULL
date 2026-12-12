@@ -429,6 +429,8 @@ export default function NuevaNominaWizard() {
    * paso 2, antes de entrar aquí, así que el valor ya es el definitivo.
    */
   const pasoCosechaAplica = bundleCosecha?.requiere_validacion_cosecha !== false;
+  /** Sin cosecheros propios, "Validar cosecha" no se muestra ni se cuenta. */
+  const pasosVisibles = pasoCosechaAplica ? pasos : pasos.filter((p) => p.numero !== 3);
   /*
    * Cosecheros del período que se liquidan en otra nómina. El ajuste manual
    * del promedio es por nómina y lote, y no se propaga: sin repetirlo allá,
@@ -628,16 +630,37 @@ export default function NuevaNominaWizard() {
       .finally(() => setCargandoEmpleados(false));
   }, [pasoActual, nominaId, empleados.length, operarios.length]);
 
-  // Cargar bundle de validación de cosecha al entrar al paso 3.
-  useEffect(() => {
-    if (pasoActual !== 3 || !nominaId) return;
+  /**
+   * Trae la comparación de cosecha. Se llama al terminar el paso 2, para
+   * saber si el paso 3 le toca a esta nómina antes de pintarlo, y también al
+   * entrar al 3 cuando el wizard se restaura ahí.
+   */
+  const cargarBundleCosecha = async (id: number): Promise<ValidacionCosechaBundle | null> => {
     setCargandoBundle(true);
-    nominaApi
-      .validarCosecha(nominaId)
-      .then((res) => setBundleCosecha(res.data))
-      .catch((err: ApiError) => toast.error(err.message ?? 'Error al cargar validación de cosecha'))
-      .finally(() => setCargandoBundle(false));
-  }, [pasoActual, nominaId]);
+    try {
+      const res = await nominaApi.validarCosecha(id);
+      setBundleCosecha(res.data);
+      return res.data;
+    } catch (err) {
+      toast.error((err as ApiError).message ?? 'Error al cargar validación de cosecha');
+      return null;
+    } finally {
+      setCargandoBundle(false);
+    }
+  };
+
+  // El wizard guarda el paso y se puede volver directo al 3. Ahí no pasó por
+  // el paso 2, así que el bundle se pide acá.
+  useEffect(() => {
+    if (pasoActual !== 3 || !nominaId || bundleCosecha) return;
+    cargarBundleCosecha(nominaId);
+  }, [pasoActual, nominaId, bundleCosecha]);
+
+  // Si al volver resulta que no aplica, se pasa de largo igual que viniendo
+  // del paso 2: nadie de esta nómina cosechó y no hay nada que validar.
+  useEffect(() => {
+    if (pasoActual === 3 && bundleCosecha && !pasoCosechaAplica) setPasoActual(4);
+  }, [pasoActual, bundleCosecha, pasoCosechaAplica]);
 
   // §2.6 — Al entrar al paso 4, consultamos si ya existen otras nóminas para
   // el mismo (mes, año, quincena). Si hay, avisamos que va a ser una "quincena
@@ -1008,7 +1031,10 @@ export default function NuevaNominaWizard() {
     );
 
   const handleAtras = () => {
-    if (pasoActual > 1) setPasoActual(pasoActual - 1);
+    if (pasoActual <= 1) return;
+    // El paso 3 se saltó al avanzar: volver tiene que saltarlo también.
+    if (pasoActual === 4 && !pasoCosechaAplica) { setPasoActual(2); return; }
+    setPasoActual(pasoActual - 1);
   };
 
   /**
@@ -1194,7 +1220,15 @@ export default function NuevaNominaWizard() {
     }
     if (pasoActual === 2) {
       const ok = await agregarColaboradores();
-      if (ok) setPasoActual(3);
+      if (!ok || !nominaId) return;
+      // Con los colaboradores ya guardados, la comparación dice si el paso 3
+      // le toca a esta nómina. Se pide acá para no entrar y salir de una
+      // pantalla que no aplica. Si falla, se entra al 3 como antes: mejor
+      // mostrarlo de más que dejar a la persona sin salida.
+      setProcesando(true);
+      const bundle = await cargarBundleCosecha(nominaId);
+      setProcesando(false);
+      setPasoActual(bundle?.requiere_validacion_cosecha === false ? 4 : 3);
       return;
     }
     if (pasoActual === 3) {
@@ -1267,7 +1301,7 @@ export default function NuevaNominaWizard() {
           : 'Modifica el período, agrega más colaboradores y vuelve a validar la cosecha.'}
       />
 
-      <WizardStepper pasos={pasos} actual={pasoActual} />
+      <WizardStepper pasos={pasosVisibles} actual={pasoActual} />
 
       <div className="space-y-6">
 
@@ -1717,33 +1751,18 @@ export default function NuevaNominaWizard() {
                   <h2>Validar cosecha</h2>
                   <p className="text-sm text-muted-foreground">Compara lo registrado por cada colaborador con el reporte de la extractora.</p>
                 </div>
-                {/* Sin cosecheros propios no hay promedio que ajustar: el
-                    de los lotes que ve la tabla lo ajusta su propia nómina. */}
-                {pasoCosechaAplica && (
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      // Snapshot para poder revertir con Cancelar.
-                      promediosEditadosSnapshot.current = { ...promediosEditados };
-                      setMostrarAjustePromedios(true);
-                    }}
-                  >
-                    <Settings2 strokeWidth={2} />
-                    Ajustar promedios
-                  </Button>
-                )}
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    // Snapshot para poder revertir con Cancelar.
+                    promediosEditadosSnapshot.current = { ...promediosEditados };
+                    setMostrarAjustePromedios(true);
+                  }}
+                >
+                  <Settings2 strokeWidth={2} />
+                  Ajustar promedios
+                </Button>
               </div>
-
-              {!pasoCosechaAplica && (
-                <div className="flex gap-2 rounded-lg bg-info-soft p-4">
-                  <Info className="mt-0.5 h-4 w-4 shrink-0 text-info" strokeWidth={2} />
-                  <p className="text-sm text-foreground">
-                    Ninguna persona de esta nómina registró cosecha en el período,
-                    así que este paso no le aplica. Lo de abajo es la cosecha de toda
-                    la finca y queda solo para consulta. Puedes continuar.
-                  </p>
-                </div>
-              )}
 
               {cargandoBundle ? (
                 <Card className="flex-row items-center justify-center gap-2 py-12 text-sm text-muted-foreground">

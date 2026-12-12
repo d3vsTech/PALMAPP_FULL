@@ -11,19 +11,26 @@ export default function WizardStepper({
   actual: number;
   className?: string;
 }) {
-  const pasoActual = pasos.find((p) => p.numero === actual);
+  /*
+   * Se cuenta por posición en la lista, no por el número del paso: un
+   * asistente puede saltarse uno que no aplica y pasarle la lista sin él.
+   * Con una lista corrida de 1 a N el resultado es el mismo de siempre.
+   */
+  const indice = pasos.findIndex((p) => p.numero === actual);
+  const posicion = indice >= 0 ? indice + 1 : 1;
+  const pasoActual = pasos[indice];
   return (
     <nav aria-label="Pasos" className={className}>
       {/* Móvil: texto compacto + barra */}
       <div className="space-y-2 sm:hidden">
         <p className="text-sm text-muted-foreground">
-          Paso {actual} de {pasos.length} ·{' '}
+          Paso {posicion} de {pasos.length} ·{' '}
           <span className="font-semibold text-foreground">{pasoActual?.titulo}</span>
         </p>
         <div className="h-1.5 overflow-hidden rounded-full bg-muted">
           <div
             className="h-full rounded-full bg-primary transition-all"
-            style={{ width: `${(actual / pasos.length) * 100}%` }}
+            style={{ width: `${(posicion / pasos.length) * 100}%` }}
           />
         </div>
       </div>
@@ -44,7 +51,7 @@ export default function WizardStepper({
                 )}
                 aria-current={activo ? 'step' : undefined}
               >
-                {completo ? <Check className="h-3.5 w-3.5" strokeWidth={2.5} /> : paso.numero}
+                {completo ? <Check className="h-3.5 w-3.5" strokeWidth={2.5} /> : i + 1}
               </span>
               {/* En tableta el nombre del paso baja a dos líneas en vez de cortarse */}
               <span
