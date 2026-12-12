@@ -7,6 +7,7 @@
  */
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
+import { useAuth } from '../../contexts/AuthContext';
 import { Card } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
@@ -76,6 +77,7 @@ function colorDelPunto(color: string | null): CSSProperties {
 
 export default function NovedadesPage() {
   const navigate = useNavigate();
+  const { hasPermiso } = useAuth();
   const [searchParams] = useSearchParams();
 
   const [init, setInit] = useState<InitNovedades | null>(null);
@@ -198,10 +200,14 @@ export default function NovedadesPage() {
                 Importar novedades
               </Button>
             )}
-            <Button onClick={() => navigate('/novedades/nueva')}>
-              <Plus />
-              Nueva novedad
-            </Button>
+            {/* La ruta exige `operaciones.crear`: sin la guarda, quien solo
+                puede ver llegaba al botón y rebotaba. */}
+            {hasPermiso('operaciones.crear') && (
+              <Button onClick={() => navigate('/novedades/nueva')}>
+                <Plus />
+                Nueva novedad
+              </Button>
+            )}
           </>
         }
       />

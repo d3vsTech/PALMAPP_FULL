@@ -56,7 +56,10 @@ export const navItems: NavItem[] = [
   { label: 'Viajes', href: '/viajes', icon: Truck, seccion: 'finca', permiso: 'viajes.ver' },
   { label: 'Colaboradores', href: '/colaboradores', icon: Users, seccion: 'personal', permiso: 'colaboradores.ver' },
   { label: 'Pagos', href: '/nomina', icon: DollarSign, seccion: 'personal', permiso: 'nomina.ver' },
-  { label: 'Novedades', href: '/novedades', icon: CalendarDays, seccion: 'personal', permiso: 'novedades.ver' },
+  // El backend no tiene permisos `novedades.*`: el módulo detrás de esta
+  // pantalla reutiliza los de operaciones (API_AUSENCIAS §0). Con el permiso
+  // inventado, el menú escondería Novedades a todo el que no sea admin.
+  { label: 'Novedades', href: '/novedades', icon: CalendarDays, seccion: 'personal', permiso: 'operaciones.ver' },
   { label: 'Liquidaciones', href: '/liquidaciones', icon: FileText, seccion: 'personal', permiso: 'liquidaciones.ver' },
   { label: 'Agente IA', href: '/agente-ia', icon: Sparkles, seccion: 'herramientas' },
   { label: 'Tienda de insumos', href: '/market', icon: ShoppingCart, seccion: 'herramientas' },

@@ -409,9 +409,13 @@ export const router = createBrowserRouter([
       { path: 'operaciones/planilla/:id',        element: protegida('operaciones.ver', <VerPlanilla />) },
       { path: 'operaciones/importar',            element: protegida('operaciones.importar', <ImportarOperacionesPage />) },
 
-      { path: 'novedades',                 element: protegida('novedades.ver', <NovedadesPage />) },
-      { path: 'novedades/nueva',           element: protegida('novedades.ver', <NuevaNovedadPage />) },
-      { path: 'novedades/importar',        element: protegida('novedades.importar', <ImportarNovedadesPage />) },
+      // Novedades no tiene permisos propios en el backend: las ausencias, que
+      // son el grueso de la pantalla, van con los de operaciones
+      // (API_AUSENCIAS §0). Las vacaciones las aprueba Liquidaciones y el
+      // retiro usa el mismo servicio que la ficha del colaborador.
+      { path: 'novedades',                 element: protegida('operaciones.ver', <NovedadesPage />) },
+      { path: 'novedades/nueva',           element: protegida('operaciones.crear', <NuevaNovedadPage />) },
+      { path: 'novedades/importar',        element: protegida('operaciones.importar', <ImportarNovedadesPage />) },
 
       { path: 'viajes',                    element: protegida('viajes.ver', <Viajes />) },
       { path: 'viajes/ajustes-cosecha',    element: protegida('viajes.ver', <AjustesCosecha />) },

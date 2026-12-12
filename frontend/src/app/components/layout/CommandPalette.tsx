@@ -32,7 +32,7 @@ const ACCIONES = [
   { label: 'Nuevo viaje', href: '/viajes/nuevo', icon: Truck, permiso: 'viajes.ver' },
   { label: 'Nuevo colaborador', href: '/colaboradores/nuevo', icon: UserPlus, permiso: 'colaboradores.ver' },
   { label: 'Nuevo período de pago', href: '/nomina/nueva', icon: Wallet, permiso: 'nomina.ver' },
-  { label: 'Nueva novedad', href: '/novedades/nueva', icon: CalendarPlus, permiso: 'novedades.ver' },
+  { label: 'Nueva novedad', href: '/novedades/nueva', icon: CalendarPlus, permiso: 'operaciones.crear' },
   { label: 'Nuevo préstamo', href: '/nomina/nuevo-prestamo', icon: HandCoins, permiso: 'nomina.ver' },
   { label: 'Nuevo predio', href: '/plantacion/predio/nuevo', icon: MapPin, permiso: 'lotes.ver' },
 ];
