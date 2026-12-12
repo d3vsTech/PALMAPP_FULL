@@ -133,7 +133,7 @@ export default function NuevaExtractora() {
         await extractorasApi.crear(payload);
         toast.success('Extractora creada');
       }
-      navigate('/configuracion');
+      navigate('/configuracion?seccion=extractoras');
     } catch (e: any) {
       if (e?.errors?.nit) {
         toast.error(e.errors.nit[0] ?? 'Ya existe una extractora con este NIT');
@@ -153,7 +153,7 @@ export default function NuevaExtractora() {
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <PageHeader
-        backTo="/configuracion"
+        backTo="/configuracion?seccion=extractoras"
         eyebrow="Configuración · Viajes"
         title={isEdit ? 'Editar extractora' : 'Nueva extractora'}
         description="Planta extractora de aceite de palma a la que despachas fruto."
@@ -299,7 +299,7 @@ export default function NuevaExtractora() {
       </ConfigSection>
 
       <div className="barra-acciones flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <Button variant="outline" onClick={() => navigate('/configuracion')} disabled={saving}>
+        <Button variant="outline" onClick={() => navigate('/configuracion?seccion=extractoras')} disabled={saving}>
           Cancelar
         </Button>
         <Button onClick={handleSave} disabled={saving || loading}>

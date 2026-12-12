@@ -957,7 +957,7 @@ export default function NuevoTerceroWizard() {
       // Forzar refresh del listado — sin esto TercerosTab serviría desde caché
       invalidate(TercerosCacheKeys.LISTADO);
       permitirSalida();
-      navigate('/configuracion');
+      navigate('/configuracion?seccion=terceros');
     } catch (e) {
       console.error('[NuevoTerceroWizard] Error al guardar:', e);
       const err = asApiError(e);
@@ -970,7 +970,7 @@ export default function NuevoTerceroWizard() {
         }
         invalidate(TercerosCacheKeys.LISTADO);
         permitirSalida();
-        navigate('/configuracion');
+        navigate('/configuracion?seccion=terceros');
       } else {
         toast.error(err.message ?? 'No se pudo crear el tercero');
       }
@@ -983,7 +983,7 @@ export default function NuevoTerceroWizard() {
     <div className="space-y-6">
       {dialogoSalida}
       <PageHeader
-        backTo="/configuracion"
+        backTo="/configuracion?seccion=terceros"
         eyebrow="Configuración"
         title="Nuevo tercero"
         description="Contratista o empresa que presta servicios en la finca."
@@ -1039,7 +1039,7 @@ export default function NuevoTerceroWizard() {
           {/* Navegación */}
           <div className="barra-acciones flex items-center justify-between pt-2">
             <Button variant="outline" 
-              onClick={() => paso === 1 ? navigate('/configuracion') : setPaso(p => p - 1)}
+              onClick={() => paso === 1 ? navigate('/configuracion?seccion=terceros') : setPaso(p => p - 1)}
               disabled={guardando}>
               <ArrowLeft className="h-4 w-4" />
               {paso === 1 ? 'Cancelar' : 'Anterior'}

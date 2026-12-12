@@ -187,7 +187,7 @@ export default function CalendarioFestivos({ standalone = true }: CalendarioFest
   return (
     <div className="space-y-6">
       <PageHeader
-        backTo={standalone ? '/configuracion' : undefined}
+        backTo={standalone ? '/configuracion?seccion=festivos' : undefined}
         eyebrow={standalone ? 'Configuración' : undefined}
         title="Calendario de festivos"
         description="Los festivos nacionales son de solo lectura. Puedes agregar festivos locales o suprimir alguno nacional creando tu propia fila para esa fecha."

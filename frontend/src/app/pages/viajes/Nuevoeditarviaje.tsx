@@ -175,6 +175,15 @@ export default function NuevoEditarViaje() {
     return [...rangosRemision, rangoDelViaje];
   }, [rangosRemision, rangoDelViaje]);
 
+  /*
+   * Una finca nueva llega aquí sin transportadores ni extractoras: el selector
+   * salía vacío sin decir por qué. Se explica y se enlaza a la sección de
+   * Configuración que los crea.
+   */
+  const [catalogosCargados, setCatalogosCargados] = useState(false);
+  const sinTransportadores = catalogosCargados && transportadores.length === 0;
+  const sinExtractoras = catalogosCargados && extractoras.length === 0;
+
   // Carga inicial: empresas + extractoras + transportadores por empresa.
   useEffect(() => {
     (async () => {
@@ -199,6 +208,8 @@ export default function NuevoEditarViaje() {
         }
       } catch (e) {
         console.warn('selects error', e);
+      } finally {
+        setCatalogosCargados(true);
       }
     })();
   }, []);
@@ -521,6 +532,14 @@ export default function NuevoEditarViaje() {
                   {errors.transportadorId && (
                     <p className="text-xs text-destructive">{errors.transportadorId}</p>
                   )}
+                  {sinTransportadores && (
+                    <p className="text-xs text-muted-foreground">
+                      No hay transportadores activos con conductor.{' '}
+                      <Link to="/configuracion?seccion=transporte" className="font-medium text-primary underline underline-offset-2">
+                        Crear transportador
+                      </Link>
+                    </p>
+                  )}
                 </div>
 
                 {/* Conductor (auto) */}
@@ -574,6 +593,14 @@ export default function NuevoEditarViaje() {
                   </Select>
                   {errors.extractoraId && (
                     <p className="text-xs text-destructive">{errors.extractoraId}</p>
+                  )}
+                  {sinExtractoras && (
+                    <p className="text-xs text-muted-foreground">
+                      No hay extractoras activas.{' '}
+                      <Link to="/configuracion/extractoras/nueva" className="font-medium text-primary underline underline-offset-2">
+                        Crear extractora
+                      </Link>
+                    </p>
                   )}
                 </div>
 

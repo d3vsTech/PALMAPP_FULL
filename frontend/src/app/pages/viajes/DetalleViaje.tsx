@@ -895,7 +895,7 @@ export default function DetalleViaje() {
           se imprime antes de salir. El desprendible de arriba es otro
           documento y solo existe cuando el viaje ya está finalizado. */}
       {estadoActual === 'Creado' && (
-        <Button onClick={() => void descargarRemisionEntrega()} disabled={descargandoRemision}>
+        <Button variant="outline" onClick={() => void descargarRemisionEntrega()} disabled={descargandoRemision}>
           <Download className="h-4 w-4" strokeWidth={2} />
           {descargandoRemision ? 'Generando…' : 'Descargar remisión'}
         </Button>
@@ -907,6 +907,14 @@ export default function DetalleViaje() {
         <Button variant="outline" onClick={habilitarEdicion}>
           <Settings className="h-4 w-4" strokeWidth={2} />
           Gestionar viaje
+        </Button>
+      )}
+      {/* El siguiente paso natural de un viaje creado. Antes solo se llegaba
+          por un ícono sin texto en la lista. */}
+      {estadoActual === 'Creado' && hasPermiso('viajes.editar') && (
+        <Button onClick={() => navigate(`/viajes/${id}/conteo`)}>
+          <Edit className="h-4 w-4" strokeWidth={2} />
+          Registrar conteo de cosecha
         </Button>
       )}
       {estadoActual === 'En Validación' && (

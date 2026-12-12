@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import {
   Building2,
   Palmtree,
@@ -134,31 +135,61 @@ const CATEGORIAS: Categoria[] = [
 /** Clave para recordar el último tab abierto entre navegaciones. */
 const LS_KEY_ULTIMO_TAB = 'palmapp_configuracion_ultimo_tab';
 
-/** Lee el tab guardado y resuelve qué categoría debe abrirse expandida. */
-function leerEstadoInicial(): { item: string; categoria: string } {
+/** Categoría a la que pertenece una sección, o `null` si no existe. */
+function categoriaDe(item: string): string | null {
+  for (const cat of CATEGORIAS) {
+    if (cat.id === item) return cat.id;
+    if (cat.items?.some((s) => s.id === item)) return cat.id;
+  }
+  return null;
+}
+
+/**
+ * Sección inicial: primero `?seccion=` (enlaces desde otros formularios, por
+ * ejemplo "Crear transportador" desde Nuevo viaje), luego la última abierta.
+ */
+function leerEstadoInicial(desdeUrl: string | null): { item: string; categoria: string } {
+  if (desdeUrl) {
+    const cat = categoriaDe(desdeUrl);
+    if (cat) return { item: desdeUrl, categoria: cat };
+  }
   let item = 'info-empresa';
   try {
     const saved = sessionStorage.getItem(LS_KEY_ULTIMO_TAB);
     if (saved) item = saved;
   } catch { /* ignorar */ }
 
-  for (const cat of CATEGORIAS) {
-    if (cat.id === item) return { item, categoria: cat.id };
-    if (cat.items?.some((s) => s.id === item)) return { item, categoria: cat.id };
-  }
-  return { item: 'info-empresa', categoria: 'info-empresa' };
+  const cat = categoriaDe(item);
+  return cat ? { item, categoria: cat } : { item: 'info-empresa', categoria: 'info-empresa' };
 }
 
 export default function Configuracion() {
-  const inicial = leerEstadoInicial();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const seccionUrl = searchParams.get('seccion');
+  const [inicial] = useState(() => leerEstadoInicial(seccionUrl));
   const [categoriaExpandida, setCategoriaExpandida] = useState<string[]>([inicial.categoria]);
   const [itemSeleccionado, setItemSeleccionado] = useState<string>(inicial.item);
 
   // Persiste el tab activo para que al volver desde una pantalla hija
-  // (ej: /configuracion/conceptos/nuevo) se restaure en el mismo lugar.
+  // (ej: /configuracion/conceptos/nuevo) se restaure en el mismo lugar, y lo
+  // refleja en la URL para poder enlazar y recargar sin perder la sección.
   useEffect(() => {
     try { sessionStorage.setItem(LS_KEY_ULTIMO_TAB, itemSeleccionado); } catch { /* ignorar */ }
+    if (searchParams.get('seccion') !== itemSeleccionado) {
+      setSearchParams((p) => { p.set('seccion', itemSeleccionado); return p; }, { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [itemSeleccionado]);
+
+  // Un enlace a otra sección estando ya en Configuración.
+  useEffect(() => {
+    if (!seccionUrl || seccionUrl === itemSeleccionado) return;
+    const cat = categoriaDe(seccionUrl);
+    if (!cat) return;
+    setItemSeleccionado(seccionUrl);
+    setCategoriaExpandida((prev) => (prev.includes(cat) ? prev : [...prev, cat]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seccionUrl]);
 
   const toggleCategoria = (categoriaId: string) => {
     if (categoriaExpandida.includes(categoriaId)) {

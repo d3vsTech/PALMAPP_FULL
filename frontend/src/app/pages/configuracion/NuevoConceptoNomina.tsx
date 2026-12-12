@@ -113,7 +113,7 @@ const SS_KEY_ULTIMO_TAB = 'palmapp_configuracion_ultimo_tab';
 
 function volverAConceptos(navigate: (to: string) => void) {
   try { sessionStorage.setItem(SS_KEY_ULTIMO_TAB, 'conceptos'); } catch {}
-  navigate('/configuracion');
+  navigate('/configuracion?seccion=conceptos');
 }
 
 export default function NuevoConceptoNomina() {
@@ -252,7 +252,7 @@ export default function NuevoConceptoNomina() {
   return (
     <div className="space-y-6">
       <PageHeader
-        backTo="/configuracion"
+        backTo="/configuracion?seccion=conceptos"
         eyebrow="Configuración"
         title={isEditing ? 'Editar concepto' : 'Nuevo concepto de nómina'}
         description={isEditing

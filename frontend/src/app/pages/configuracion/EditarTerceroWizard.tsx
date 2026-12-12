@@ -285,7 +285,7 @@ export default function EditarTerceroWizard() {
   useEffect(() => {
     if (!Number.isFinite(terceroId)) {
       toast.error('Id de tercero inválido');
-      navigate('/configuracion');
+      navigate('/configuracion?seccion=terceros');
       return;
     }
     let cancelado = false;
@@ -327,7 +327,7 @@ export default function EditarTerceroWizard() {
         if (cancelado) return;
         console.error('[EditarTerceroWizard] Carga inicial:', e);
         toast.error(asApiError(e).message ?? 'No se pudo cargar el tercero');
-        navigate('/configuracion');
+        navigate('/configuracion?seccion=terceros');
       })
       .finally(() => { if (!cancelado) setCargando(false); });
     return () => { cancelado = true; };
@@ -639,7 +639,7 @@ export default function EditarTerceroWizard() {
 
       invalidate(TercerosCacheKeys.LISTADO);
       permitirSalida();
-      navigate('/configuracion');
+      navigate('/configuracion?seccion=terceros');
     } catch (e) {
       console.error('[EditarTerceroWizard] Error al guardar:', e);
       toast.error(asApiError(e).message ?? 'No se pudo guardar el tercero');
@@ -663,7 +663,7 @@ export default function EditarTerceroWizard() {
     <div className="space-y-6">
       {dialogoSalida}
       <PageHeader
-        backTo="/configuracion"
+        backTo="/configuracion?seccion=terceros"
         eyebrow="Configuración"
         title="Editar tercero"
         description="Actualiza los datos, precios y operarios del contratista."
@@ -719,7 +719,7 @@ export default function EditarTerceroWizard() {
           {/* Navegación */}
           <div className="barra-acciones flex items-center justify-between pt-2">
             <Button variant="outline" 
-              onClick={() => paso === 1 ? navigate('/configuracion') : setPaso(p => p - 1)}
+              onClick={() => paso === 1 ? navigate('/configuracion?seccion=terceros') : setPaso(p => p - 1)}
               disabled={guardando}>
               <ArrowLeft className="h-4 w-4" />
               {paso === 1 ? 'Cancelar' : 'Anterior'}
