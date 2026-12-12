@@ -2320,6 +2320,20 @@ export interface ValidacionCosechaBundle {
   validado_at: string | null;
   /** null si el paso aún no fue confirmado. */
   validado_por: string | null;
+  /**
+   * §4.1 (2026-12-12) — `true` si algún colaborador DE ESTA NÓMINA cosechó
+   * en el rango. Es la misma regla que exige el cierre: con `false` el paso 3
+   * es solo informativo y no hay que ajustar promedios ni confirmar.
+   *
+   * El bundle sigue trayendo la cosecha de TODA la finca, así que
+   * `total_kg_colaboradores` no sirve para decidirlo.
+   *
+   * Opcional: un backend anterior a esa fecha no lo emite, y entonces se
+   * asume `true` (lo que el front hacía siempre). Se calcula con los
+   * colaboradores YA guardados en la nómina: en una sin nadie guardado vale
+   * siempre `false`.
+   */
+  requiere_validacion_cosecha?: boolean;
 }
 
 /**

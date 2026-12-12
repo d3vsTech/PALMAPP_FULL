@@ -418,6 +418,24 @@ export default function NuevaNominaWizard() {
   // ── Paso 3 — Validar Cosecha ──────────────────────────────────────────────
   const [bundleCosecha, setBundleCosecha] = useState<ValidacionCosechaBundle | null>(null);
   const [cargandoBundle, setCargandoBundle] = useState(false);
+  /*
+   * §4.1 (2026-12-12) — El paso 3 solo le toca a la nómina que tiene
+   * cosecheros. El bundle trae la cosecha de toda la finca, así que con
+   * varias nóminas en la misma quincena la de los que no cosecharon veía
+   * cosecha ajena y se le exigía validarla.
+   *
+   * Un backend anterior no emite el campo: ahí se asume que sí aplica, que
+   * es lo que el wizard hacía siempre. Los colaboradores se guardan en el
+   * paso 2, antes de entrar aquí, así que el valor ya es el definitivo.
+   */
+  const pasoCosechaAplica = bundleCosecha?.requiere_validacion_cosecha !== false;
+  /*
+   * Cosecheros del período que se liquidan en otra nómina. El ajuste manual
+   * del promedio es por nómina y lote, y no se propaga: sin repetirlo allá,
+   * dos cosecheros de la misma cuadrilla cobran a kg/gajo distintos.
+   */
+  const hayCosecherosDeOtraNomina = (bundleCosecha?.detalle_por_colaborador ?? [])
+    .some((c) => c.en_esta_nomina === false);
   /** Ids de colaboradores con su detalle de cosechas expandido en el paso 3.
    *  Es un Set para permitir varios abiertos al mismo tiempo. */
   const [empleadosExpandidos, setEmpleadosExpandidos] = useState<Set<number>>(new Set());
@@ -1149,6 +1167,11 @@ export default function NuevaNominaWizard() {
   /** Paso 3 → 4: confirma snapshot del bundle de validación cosecha. */
   const confirmarValidacionCosecha = async (): Promise<boolean> => {
     if (!nominaId || !bundleCosecha) return true; // si no hay bundle, no es obligatorio
+    // §4.1 (2026-12-12) — el paso solo lo exige la nómina que tiene
+    // cosecheros. Antes se miraba `total_kg_colaboradores`, que es de TODA la
+    // finca: la nómina de los operarios que no cosecharon confirmaba igual
+    // porque otros sí habían cosechado en esos días.
+    if (!pasoCosechaAplica) return true;
     if (bundleCosecha.total_kg_colaboradores === 0) return true; // sin cosechas, paso opcional
     setProcesando(true);
     try {
@@ -1695,18 +1718,33 @@ export default function NuevaNominaWizard() {
                   <h2>Validar cosecha</h2>
                   <p className="text-sm text-muted-foreground">Compara lo registrado por cada colaborador con el reporte de la extractora.</p>
                 </div>
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    // Snapshot para poder revertir con Cancelar.
-                    promediosEditadosSnapshot.current = { ...promediosEditados };
-                    setMostrarAjustePromedios(true);
-                  }}
-                >
-                  <Settings2 strokeWidth={2} />
-                  Ajustar promedios
-                </Button>
+                {/* Sin cosecheros propios no hay promedio que ajustar: el
+                    de los lotes que ve la tabla lo ajusta su propia nómina. */}
+                {pasoCosechaAplica && (
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      // Snapshot para poder revertir con Cancelar.
+                      promediosEditadosSnapshot.current = { ...promediosEditados };
+                      setMostrarAjustePromedios(true);
+                    }}
+                  >
+                    <Settings2 strokeWidth={2} />
+                    Ajustar promedios
+                  </Button>
+                )}
               </div>
+
+              {!pasoCosechaAplica && (
+                <div className="flex gap-2 rounded-lg bg-info-soft p-4">
+                  <Info className="mt-0.5 h-4 w-4 shrink-0 text-info" strokeWidth={2} />
+                  <p className="text-sm text-foreground">
+                    Ninguna persona de esta nómina registró cosecha en el período,
+                    así que este paso no le aplica. Lo de abajo es la cosecha de toda
+                    la finca y queda solo para consulta. Puedes continuar.
+                  </p>
+                </div>
+              )}
 
               {cargandoBundle ? (
                 <Card className="flex-row items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
@@ -2896,6 +2934,17 @@ export default function NuevaNominaWizard() {
                 <p className="text-xs text-muted-foreground">
                   El cambio se aplica desde ya y afecta todos los cálculos de esta nómina hasta que se cierre.
                 </p>
+                {/* §4.1 (2026-12-12) — El ajuste vive en esta nómina. Si el
+                    lote lo cosechó también gente de otra, allá sigue con el
+                    promedio viejo y dos personas de la misma cuadrilla cobran
+                    a kg/gajo distintos. */}
+                {hayCosecherosDeOtraNomina && (
+                  <p className="rounded-lg bg-warning-soft p-3 text-xs text-foreground">
+                    En este período hay cosecheros que se liquidan en otra nómina. El
+                    ajuste solo afecta a esta: si quieres el mismo promedio para todos,
+                    repite el cambio en la otra nómina.
+                  </p>
+                )}
               </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
