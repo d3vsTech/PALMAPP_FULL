@@ -25,6 +25,16 @@ export default function UsuarioNuevoEditar() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
+  /*
+   * §Auditoría S1 (2026-12-12) — La finca solo cambia nombre, correo y
+   * contraseña de una cuenta que es exclusiva de ella. Si la misma persona
+   * está en otra finca, es usuario de un proveedor o es super admin, esos tres
+   * campos los cambia el propio usuario desde su perfil.
+   *
+   * Un backend anterior a esa fecha no manda el campo, y ahí se asume
+   * editable: es lo que el front hacía siempre.
+   */
+  const [credencialesEditables, setCredencialesEditables] = useState(true);
 
   useEffect(() => {
     if (!esEdicion || !token) return;
@@ -33,6 +43,7 @@ export default function UsuarioNuevoEditar() {
         const res = await usuariosApi.getUsuario(Number(id));
         setNombre(res.data.name ?? '');
         setEmail(res.data.email ?? '');
+        setCredencialesEditables(res.data.credenciales_editables !== false);
       } catch (err) {
         // El usuario puede haber salido de la finca desde otra pantalla.
         const code = (err as { code?: string } | null)?.code;
@@ -45,6 +56,9 @@ export default function UsuarioNuevoEditar() {
       } finally { setCargando(false); }
     })();
   }, [id, esEdicion, token, navigate]);
+
+  /** Los tres campos de credenciales se bloquean juntos. */
+  const camposBloqueados = cargando || (esEdicion && !credencialesEditables);
 
   const limpiarError = (campo: string) =>
     setErrors(p => { const n = { ...p }; delete n[campo]; return n; });
@@ -63,6 +77,9 @@ export default function UsuarioNuevoEditar() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    // Este formulario solo edita credenciales. Bloqueadas, no hay nada que
+    // mandar: el acceso a la finca se cambia desde el listado.
+    if (camposBloqueados) return;
     if (!validate()) return;
     setLoading(true);
     try {
@@ -72,8 +89,13 @@ export default function UsuarioNuevoEditar() {
         await usuariosApi.updateUsuario(Number(id), payload);
         toast.success('Usuario actualizado correctamente');
       } else {
-        await usuariosApi.createUsuario({ name: nombre, email, password });
-        toast.success('Usuario creado correctamente');
+        const res = await usuariosApi.createUsuario({ name: nombre, email, password });
+        // El correo podía tener cuenta: ahí el backend solo crea el vínculo y
+        // la contraseña escrita NO se aplicó. Su mensaje lo dice; cambiarlo
+        // por "Usuario creado" haría que el administrador entregara una
+        // contraseña que no sirve.
+        if (res.data?.cuenta_existente) toast.warning(res.message);
+        else toast.success(res.message ?? 'Usuario creado correctamente');
       }
       navigate('/usuarios');
     } catch (err: any) {
@@ -82,6 +104,11 @@ export default function UsuarioNuevoEditar() {
         toast.error('El usuario ya está asignado a esta finca');
       } else if (code === 'MAX_USERS_REACHED') {
         toast.error('Se alcanzó el límite de usuarios del plan');
+      } else if (code === 'USUARIO_NO_ASIGNABLE' || code === 'CREDENCIALES_NO_EDITABLES') {
+        // El backend explica el caso mejor que el front: es generico a
+        // proposito en el primero y detallado en el segundo.
+        toast.error(err.message);
+        if (code === 'CREDENCIALES_NO_EDITABLES') setCredencialesEditables(false);
       } else {
         toast.error(err?.message ?? 'Error al guardar usuario');
       }
@@ -109,7 +136,7 @@ export default function UsuarioNuevoEditar() {
           type={visible ? 'text' : 'password'}
           placeholder={placeholder}
           value={valor}
-          disabled={cargando}
+          disabled={camposBloqueados}
           onChange={(e) => { onChange(e.target.value); limpiarError(campo); }}
           aria-invalid={!!errors[campo]}
           className={errors[campo] ? 'border-destructive pr-10' : 'pr-10'}
@@ -152,7 +179,7 @@ export default function UsuarioNuevoEditar() {
                   id="nombre"
                   placeholder="Carlos Rodríguez"
                   value={nombre}
-                  disabled={cargando}
+                  disabled={camposBloqueados}
                   onChange={(e) => { setNombre(e.target.value); limpiarError('nombre'); }}
                   aria-invalid={!!errors.nombre}
                   className={errors.nombre ? 'border-destructive' : ''}
@@ -167,7 +194,7 @@ export default function UsuarioNuevoEditar() {
                   type="email"
                   placeholder="carlos.rodriguez@ejemplo.com"
                   value={email}
-                  disabled={cargando}
+                  disabled={camposBloqueados}
                   onChange={(e) => { setEmail(e.target.value); limpiarError('email'); }}
                   aria-invalid={!!errors.email}
                   className={errors.email ? 'border-destructive' : ''}
@@ -175,6 +202,17 @@ export default function UsuarioNuevoEditar() {
                 {errors.email && <p className="text-sm text-destructive">{errors.email}</p>}
               </div>
             </div>
+
+            {esEdicion && !credencialesEditables && (
+              <div className="mt-5 flex items-start gap-3 rounded-lg bg-info-soft px-4 py-3">
+                <Info className="mt-0.5 h-4 w-4 shrink-0 text-info" strokeWidth={2} />
+                <p className="text-sm text-foreground">
+                  Esta cuenta también se usa fuera de esta finca. Su nombre, correo y
+                  contraseña los cambia el propio usuario desde su perfil. Desde acá
+                  solo se le quita o se le da el acceso a la finca.
+                </p>
+              </div>
+            )}
           </CardContent>
         </Card>
 
@@ -222,7 +260,7 @@ export default function UsuarioNuevoEditar() {
           <Button type="button" variant="outline" onClick={() => navigate('/usuarios')}>
             Cancelar
           </Button>
-          <Button type="submit" disabled={loading || cargando}>
+          <Button type="submit" disabled={loading || camposBloqueados}>
             {esEdicion ? 'Guardar cambios' : 'Crear usuario'}
           </Button>
         </div>

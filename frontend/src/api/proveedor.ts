@@ -881,7 +881,18 @@ export const proveedorApi = {
     password: string;
     password_confirmation: string;
   }) =>
-    put<{ message: string }>('/perfil/password', payload),
+    put<{
+      message: string;
+      /**
+       * 2026-12-12 — El cambio revoca todos los tokens del usuario, incluido
+       * el de esta petición. Guardar este reemplazo antes de seguir, o la
+       * siguiente llamada responde 401 `SESION_REVOCADA`. Opcional: un
+       * backend anterior no lo manda.
+       */
+      token?: string;
+      token_type?: string;
+      expires_in?: number;
+    }>('/perfil/password', payload),
 
   // ── Estadísticas (API_MARKET_PROVEEDOR_ESTADISTICAS §4) ──────────────────
   /**

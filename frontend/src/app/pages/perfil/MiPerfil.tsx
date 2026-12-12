@@ -11,7 +11,7 @@ import {
 import { toast } from 'sonner';
 
 export default function MiPerfil() {
-  const { user, updateUser } = useAuth();
+  const { user, updateUser, updateToken } = useAuth();
 
   // ─── Datos personales ─────────────────────────────────────────────────────
   const [nombre, setNombre]       = useState('');
@@ -91,7 +91,13 @@ export default function MiPerfil() {
         password:              passwordNueva,
         password_confirmation: passwordConfirm,
       });
+      // §3 (2026-12-12) — El backend revocó todos los tokens del usuario,
+      // incluido el de esta petición. Sin guardar el reemplazo, la siguiente
+      // llamada responde 401 y el usuario sale al login recién cambiada la
+      // contraseña.
+      if (res.token) updateToken(res.token);
       toast.success(res.message ?? 'Contraseña actualizada correctamente');
+      toast.info('Se cerró la sesión en tus otros dispositivos.');
       setPasswordActual('');
       setPasswordNueva('');
       setPasswordConfirm('');

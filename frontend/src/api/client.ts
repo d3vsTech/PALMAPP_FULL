@@ -177,8 +177,12 @@ async function rawRequest(
     // `code`. Antes solo se limpiaba el storage y el error subía a la pantalla,
     // así que tras un rato inactivo aparecía "Unauthenticated" en medio de la
     // app en vez de mandar al login.
+    //
+    // Desde 2026-12-12 el backend también manda `CUENTA_INACTIVA` y
+    // `SESION_REVOCADA`. Ninguno se arregla con refresh, así que caen acá; el
+    // `code` se pasa como motivo para que el aviso diga qué pasó.
     clearLocalSession();
-    cerrarSesion('token_invalido');
+    cerrarSesion(err.code ?? 'token_invalido');
     throw err;
   }
 

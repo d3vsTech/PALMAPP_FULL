@@ -14,6 +14,8 @@ import { formatFecha } from '../../utils/fecha';
 interface Usuario {
   id: number; name: string; email: string;
   is_admin: boolean; estado: boolean; asignado_at: string;
+  /** Cuenta global. La finca no la cambia, solo la ve. */
+  status?: boolean;
   finca?: string;
 }
 
@@ -83,8 +85,17 @@ export default function UsuarioDetalle() {
   }
 
   const rol = usuario.is_admin ? 'Administrador' : 'Usuario';
-  const estadoLabel = usuario.estado ? 'Activo' : 'Inactivo';
-  const estadoVariant = usuario.estado ? 'success' : 'secondary';
+  /*
+   * §Auditoría S1 (2026-12-12) — Con acceso a la finca y cuenta global
+   * apagada el usuario no puede entrar. Pintarlo "Activo" lo esconde.
+   */
+  const cuentaApagada = usuario.estado && usuario.status === false;
+  const estadoLabel = cuentaApagada
+    ? 'Cuenta desactivada'
+    : usuario.estado ? 'Activo' : 'Inactivo';
+  const estadoVariant = cuentaApagada
+    ? 'warning'
+    : usuario.estado ? 'success' : 'secondary';
   const finca = fincaNombre || usuario.finca || '';
 
   return (
@@ -159,6 +170,12 @@ export default function UsuarioDetalle() {
               <Dato label="Rol asignado">{rol}</Dato>
               <Dato label="Estado de la cuenta">
                 <Badge variant={estadoVariant}>{estadoLabel}</Badge>
+                {cuentaApagada && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Tiene acceso a la finca, pero su cuenta está desactivada en la
+                    plataforma y no podrá iniciar sesión. Contacta a soporte.
+                  </p>
+                )}
               </Dato>
               <Dato label="Finca asignada">{finca || '—'}</Dato>
               {usuario.asignado_at && (

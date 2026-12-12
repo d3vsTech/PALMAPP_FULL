@@ -64,6 +64,13 @@ interface AuthContextType {
    * sin necesidad de recargar la página.
    */
   updateUser: (patch: Partial<User>) => void;
+  /**
+   * Reemplaza el token de la sesión sin tocar nada más. Lo usa "Mi Perfil"
+   * tras cambiar la contraseña: el backend revoca todos los tokens del
+   * usuario, incluido el de esa misma petición, y devuelve el reemplazo.
+   * Sin guardarlo, la siguiente petición sale al login.
+   */
+  updateToken: (token: string) => void;
 }
 
 // ─── Storage keys ─────────────────────────────────────────────────────────────
@@ -74,6 +81,21 @@ const USER_KEY = 'palmapp_user';
 const IS_SUPER_KEY = 'palmapp_is_super_admin';
 
 const BASE_URL = API_URL;
+
+/**
+ * Por qué se cayó la sesión. La clave es el `code` del 401 cuando el backend
+ * lo manda; los otros dos los pone el cliente HTTP.
+ *
+ * `CUENTA_INACTIVA` y `SESION_REVOCADA` existen desde 2026-12-12: el backend
+ * ahora comprueba en cada petición que la cuenta siga activa y que el token se
+ * haya emitido con la contraseña actual.
+ */
+const MOTIVO_SALIDA: Record<string, string> = {
+  CUENTA_INACTIVA: 'Tu cuenta está inactiva. Contacta al administrador.',
+  SESION_REVOCADA: 'Tu contraseña cambió. Inicia sesión de nuevo.',
+  token_invalido: 'Tu sesión ya no es válida. Vuelve a iniciar sesión.',
+  refresh_failed: 'Tu sesión expiró por inactividad. Vuelve a iniciar sesión.',
+};
 
 // ─── HTTP helper ──────────────────────────────────────────────────────────────
 
@@ -249,11 +271,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Sin el aviso, la app se va al login sin explicación y parece que se
         // hubiera cerrado sola o que se perdió lo que el usuario estaba viendo.
         const motivo = (e as CustomEvent)?.detail?.reason;
-        toast.info(
-          motivo === 'token_invalido'
-            ? 'Tu sesión ya no es válida. Vuelve a iniciar sesión.'
-            : 'Tu sesión expiró por inactividad. Vuelve a iniciar sesión.',
-        );
+        toast.info(MOTIVO_SALIDA[motivo] ?? MOTIVO_SALIDA.refresh_failed);
         window.history.pushState({}, '', '/login');
         window.dispatchEvent(new PopStateEvent('popstate'));
       }
@@ -447,6 +465,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       hasPermiso,
       hasModulo,
       updateUser,
+      updateToken: saveToken,
     }}>
       {children}
     </AuthContext.Provider>

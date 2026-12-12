@@ -2,11 +2,11 @@
  * Funciones de compatibilidad para páginas que usan requestConToken / fetchConToken
  * Usa el mismo BASE_URL del cliente principal.
  *
- * Renovación de sesión: igual que `client.ts`, ante un 401 con code
- * TOKEN_EXPIRED se intenta el refresh del token de FINCA y se reintenta la
- * petición una vez. Aplica SOLO cuando la petición usó el token de finca
- * (`palmapp_token`): el módulo proveedor pasa su propio token explícito
- * (`palmapp_proveedor_token`) y su ciclo de sesión no se toca desde acá.
+ * Renovación de sesión: ante un 401 con code TOKEN_EXPIRED se intenta el
+ * refresh y se reintenta la petición una vez; cualquier otro 401 cierra la
+ * sesión y manda al login. Las dos sesiones se atienden por separado según
+ * el token que usó la petición: la de finca (`palmapp_token`) y la del portal
+ * proveedor (`palmapp_proveedor_token`), que tienen login y storage distintos.
  */
 
 import { API_URL as BASE_URL } from './env';
@@ -66,6 +66,83 @@ function refreshTenantToken(): Promise<void> {
 /** ¿La petición usó el token de finca? Solo entonces aplica el refresh. */
 function usoTokenDeFinca(tokenExplicito?: string | null): boolean {
   return tokenExplicito == null || tokenExplicito === getToken();
+}
+
+// ─── Portal proveedor ───────────────────────────────────────────────
+
+const PROV_TOKEN_KEY = 'palmapp_proveedor_token';
+
+function getProveedorToken(): string | null {
+  return localStorage.getItem(PROV_TOKEN_KEY);
+}
+
+function usoTokenDeProveedor(tokenExplicito?: string | null): boolean {
+  return tokenExplicito != null && tokenExplicito === getProveedorToken();
+}
+
+/** Mismas claves que `proveedorAuthStorage.clearAll()`. */
+function clearProveedorSession(): void {
+  [PROV_TOKEN_KEY, 'palmapp_proveedor_user', 'palmapp_proveedor',
+   'palmapp_proveedor_rol', 'palmapp_proveedor_pend', 'proveedorSession']
+    .forEach((k) => localStorage.removeItem(k));
+}
+
+let sesionProvYaCerrada = false;
+
+/** Avisa al layout del portal que navegue a su login, no al de la finca. */
+function avisarLogoutProveedor(reason: string): void {
+  if (sesionProvYaCerrada) return;
+  sesionProvYaCerrada = true;
+  window.dispatchEvent(new CustomEvent('palmapp:proveedor:logout', { detail: { reason } }));
+  setTimeout(() => { sesionProvYaCerrada = false; }, 1000);
+}
+
+/** POST que devuelve un token. Va por `fetch` pelado para no reentrar acá. */
+async function pedirToken(path: string, token: string | null, body?: unknown): Promise<string> {
+  const res = await fetch(`${BASE_URL}${path}`, {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  if (!res.ok) throw new Error(`${path} falló`);
+  const data = await res.json();
+  if (!data?.token) throw new Error(`${path} sin token`);
+  return data.token;
+}
+
+/** Id del proveedor elegido, para recuperar el claim tras el refresh. */
+function getProveedorId(): number | null {
+  try {
+    const raw = localStorage.getItem('palmapp_proveedor');
+    const id = raw ? JSON.parse(raw)?.id : null;
+    return typeof id === 'number' ? id : null;
+  } catch { return null; }
+}
+
+let refreshProvEnCurso: Promise<void> | null = null;
+
+/**
+ * Refresh del token del portal proveedor, con el mismo single-flight que el de
+ * finca. El token renovado NO conserva el claim `proveedor_id`, así que hay
+ * que volver a pasar por `select-proveedor` con el que ya estaba elegido; sin
+ * eso las rutas de `/market/proveedor` siguen respondiendo 401.
+ */
+function refreshProveedorToken(): Promise<void> {
+  if (!refreshProvEnCurso) {
+    refreshProvEnCurso = (async () => {
+      const base = await pedirToken('/v1/proveedor-auth/refresh', getProveedorToken());
+      const proveedorId = getProveedorId();
+      const definitivo = proveedorId == null
+        ? base
+        : await pedirToken('/v1/proveedor-auth/select-proveedor', base, { proveedor_id: proveedorId });
+      localStorage.setItem(PROV_TOKEN_KEY, definitivo);
+    })().finally(() => { refreshProvEnCurso = null; });
+  }
+  return refreshProvEnCurso;
 }
 
 function getTenantId(): string | null {
@@ -138,35 +215,78 @@ async function doFetch(
   return fetch(buildUrl(endpoint), { ...opciones, cache: 'no-store', headers: h });
 }
 
+/** Lee el `code` del cuerpo en un clone, para no consumir la Response. */
+async function leerCode(res: Response): Promise<string | null> {
+  try { return (await res.clone().json())?.code ?? null; } catch { return null; }
+}
+
+/**
+ * Renovación transparente del token de finca (igual que client.ts).
+ *
+ * Los 401 que no son `TOKEN_EXPIRED` (`TOKEN_INVALID`, `TOKEN_ABSENT`,
+ * `CUENTA_INACTIVA`, `SESION_REVOCADA` o el "Unauthenticated." sin `code` de
+ * Laravel) no se arreglan con refresh: cierran la sesión. Antes solo se
+ * limpiaba el storage y la pantalla mostraba el error.
+ */
+async function manejar401Finca(
+  endpoint: string,
+  opciones: RequestInit,
+  code: string | null,
+  res: Response,
+): Promise<Response> {
+  if (code === 'TOKEN_EXPIRED') {
+    try {
+      await refreshTenantToken();
+      // Reintento con el token nuevo (token=null → se relee de storage).
+      return await doFetch(endpoint, null, opciones);
+    } catch {
+      clearTenantSession();
+      avisarLogout('refresh_failed');
+      return res;
+    }
+  }
+  clearTenantSession();
+  avisarLogout(code ?? 'token_invalido');
+  return res;
+}
+
+/**
+ * Lo mismo para el portal proveedor, que tiene su propio token, su propio
+ * storage y su propio login. Antes no se atendía: una sesión caída ahí
+ * dejaba el error crudo en pantalla en vez de mandar al login del portal.
+ */
+async function manejar401Proveedor(
+  endpoint: string,
+  opciones: RequestInit,
+  code: string | null,
+  res: Response,
+): Promise<Response> {
+  if (code === 'TOKEN_EXPIRED') {
+    try {
+      await refreshProveedorToken();
+      return await doFetch(endpoint, getProveedorToken(), opciones);
+    } catch {
+      clearProveedorSession();
+      avisarLogoutProveedor('refresh_failed');
+      return res;
+    }
+  }
+  clearProveedorSession();
+  avisarLogoutProveedor(code ?? 'token_invalido');
+  return res;
+}
+
 export async function fetchConToken(
   endpoint: string,
   token?: string | null,
   opciones: RequestInit = {},
 ): Promise<Response> {
   const res = await doFetch(endpoint, token, opciones);
+  if (res.status !== 401) return res;
 
-  // Renovación transparente del token de finca (igual que client.ts).
-  // Se lee el body en un clone para no consumir la Response del caller.
-  if (res.status === 401 && usoTokenDeFinca(token)) {
-    let code: string | null = null;
-    try { code = (await res.clone().json())?.code ?? null; } catch { /* sin json */ }
-    if (code === 'TOKEN_EXPIRED') {
-      try {
-        await refreshTenantToken();
-        // Reintento con el token nuevo (token=null → se relee de storage).
-        return await doFetch(endpoint, null, opciones);
-      } catch {
-        clearTenantSession();
-        avisarLogout('refresh_failed');
-        return res;
-      }
-    }
-    // Los demás 401 (`TOKEN_INVALID`, `TOKEN_ABSENT` o el "Unauthenticated."
-    // sin `code` de Laravel) también cierran la sesión. Antes solo se limpiaba
-    // el storage y la pantalla mostraba el error.
-    clearTenantSession();
-    avisarLogout('token_invalido');
-  }
+  const code = await leerCode(res);
+  if (usoTokenDeFinca(token)) return manejar401Finca(endpoint, opciones, code, res);
+  if (usoTokenDeProveedor(token)) return manejar401Proveedor(endpoint, opciones, code, res);
   return res;
 }
 

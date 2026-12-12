@@ -1148,9 +1148,21 @@ export const configuracionApi = {
    * Laravel usa `password_confirmation` (regla `confirmed`), no
    * `confirm_password`. Errores: 422 `INVALID_CURRENT_PASSWORD` y
    * 422 `SAME_PASSWORD`.
+   *
+   * §3 (2026-12-12) — Cambiar la contraseña revoca TODOS los tokens del
+   * usuario, también el de esta petición. `token` es el reemplazo y hay que
+   * guardarlo antes de la siguiente llamada; conserva la finca seleccionada.
+   * Las sesiones en otros dispositivos se cierran.
+   *
+   * Es opcional porque un backend anterior a esa fecha no lo manda.
    */
   cambiarPassword: (payload: CambioPasswordPayload) =>
-    apiClient.put<{ message: string }>('/v1/tenant/perfil/password', payload, T),
+    apiClient.put<{
+      message: string;
+      token?: string;
+      token_type?: string;
+      expires_in?: number;
+    }>('/v1/tenant/perfil/password', payload, T),
 };
 
 // ─── Códigos de error específicos del módulo (doc) ────────────────────────────

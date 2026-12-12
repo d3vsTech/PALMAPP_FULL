@@ -122,7 +122,11 @@ export default function MiPerfilProveedor() {
         password:              passwordNueva,
         password_confirmation: passwordConfirm,
       });
+      // 2026-12-12 — El cambio revoca todos los tokens, también el de esta
+      // petición. Sin guardar el reemplazo, la siguiente llamada sale al login.
+      if (res.token) proveedorAuthStorage.setToken(res.token);
       toast.success(res.message ?? 'Contraseña actualizada correctamente');
+      toast.info('Se cerró la sesión en tus otros dispositivos.');
       setPasswordActual('');
       setPasswordNueva('');
       setPasswordConfirm('');

@@ -13,13 +13,35 @@ export interface UsuarioTenant {
   id: number;
   name: string;
   email: string;
-  /** Estado global del usuario (`true`=activo). */
+  /**
+   * Cuenta global (`true`=puede iniciar sesión en la plataforma). SOLO
+   * LECTURA para la finca: solo el super admin la cambia. Con `estado: true`
+   * y `status: false` el usuario tiene acceso a la finca pero no puede
+   * entrar hasta que soporte reactive la cuenta.
+   */
   status: boolean;
   /** Si es ADMIN de la finca (creado por el super_admin). Read-only. */
   is_admin: boolean;
   /** Estado de la relación usuario↔tenant (`true`=acceso a la finca). */
   estado: boolean;
   asignado_at: string;
+  /**
+   * §Auditoría S1 (2026-12-12) — `true` si la finca puede cambiarle nombre,
+   * correo y contraseña, o sea si la cuenta es exclusiva de esta finca: no es
+   * super admin, no está en otra finca y no es usuario de un proveedor. Con
+   * `false`, el `PUT` responde 403 `CREDENCIALES_NO_EDITABLES` si alguno
+   * cambia, y no guarda nada de la petición, tampoco el `estado`.
+   *
+   * Opcional: un backend anterior a esa fecha no lo manda y ahí se asume que
+   * sí son editables, que es lo que el front hacía siempre.
+   */
+  credenciales_editables?: boolean;
+}
+
+/** Aviso que no bloquea: la acción ya se aplicó. */
+export interface AdvertenciaUsuario {
+  code: string;
+  mensaje: string;
 }
 
 export interface ResumenUsuarios {
@@ -108,9 +130,20 @@ export const usuariosApi = {
     }
   },
 
-  /** Crear usuario */
+  /**
+   * Crear usuario, o vincular una cuenta que ya existía.
+   *
+   * §Auditoría S1 (2026-12-12) — Si el correo ya tiene cuenta, el backend
+   * solo crea el vínculo: ignora el `name` y la `password` del formulario y
+   * marca `cuenta_existente: true`. Hay que mostrar el `message` del backend
+   * en vez de "Usuario creado", o el administrador entrega una contraseña
+   * que no quedó puesta.
+   */
   createUsuario: (payload: CreateUsuarioPayload) =>
-    apiClient.post<{ data: UsuarioTenant; message: string }>('/v1/tenant/usuarios', payload, T),
+    apiClient.post<{
+      data: UsuarioTenant & { cuenta_existente?: boolean };
+      message: string;
+    }>('/v1/tenant/usuarios', payload, T),
 
   /** Actualizar usuario */
   updateUsuario: (id: number, payload: UpdateUsuarioPayload) =>
@@ -124,9 +157,21 @@ export const usuariosApi = {
   deleteUsuario: (id: number) =>
     apiClient.delete<{ message: string }>(`/v1/tenant/usuarios/${id}`, T),
 
-  /** Activar / desactivar usuario */
+  /**
+   * Activar / desactivar el acceso del usuario a ESTA finca.
+   *
+   * §Auditoría S1 (2026-12-12) — Alterna `estado`. Antes alternaba `status`
+   * y dejaba al usuario sin acceso a toda la plataforma, así que `data.status`
+   * ya no es el resultado del toggle: es la cuenta global, que no cambia.
+   * El resultado está en `data.estado`.
+   */
   toggleUsuario: (id: number) =>
-    apiClient.patch<{ data: UsuarioTenant; message: string }>(
+    apiClient.patch<{
+      data: Pick<UsuarioTenant, 'id' | 'name' | 'estado' | 'status'>;
+      message: string;
+      /** Siempre viene, vacía si no hay. Ver `CUENTA_INACTIVA_GLOBAL`. */
+      advertencias?: AdvertenciaUsuario[];
+    }>(
       `/v1/tenant/usuarios/${id}/toggle`,
       undefined,
       T
@@ -158,4 +203,11 @@ export const UsuariosErrorCodes = {
   SELF_TOGGLE_DENIED:       'SELF_TOGGLE_DENIED',
   SELF_PERMISSION_DENIED:   'SELF_PERMISSION_DENIED',
   ADMIN_PERMISSION_DENIED:  'ADMIN_PERMISSION_DENIED',
+  /** 422 en POST — la cuenta no se puede vincular a una finca. */
+  USUARIO_NO_ASIGNABLE:     'USUARIO_NO_ASIGNABLE',
+  /** 403 en PUT — nombre, correo y contraseña los cambia el propio usuario. */
+  CREDENCIALES_NO_EDITABLES: 'CREDENCIALES_NO_EDITABLES',
 } as const;
+
+/** Aviso del toggle: quedó activo en la finca pero su cuenta global no. */
+export const ADVERTENCIA_CUENTA_INACTIVA_GLOBAL = 'CUENTA_INACTIVA_GLOBAL';

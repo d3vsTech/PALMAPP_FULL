@@ -20,6 +20,28 @@ import { toast } from 'sonner';
 type Usuario = UsuarioTenant;
 type Resumen = ResumenUsuarios;
 
+/**
+ * Estado del usuario EN ESTA FINCA.
+ *
+ * §Auditoría S1 (2026-12-12) — `status` es la cuenta global y la finca no la
+ * cambia. Con acceso a la finca y cuenta apagada el usuario no puede entrar, y
+ * pintarlo "Activo" lo esconde: les pasó a los que se desactivaron con la
+ * versión anterior del toggle, que sí tocaba la cuenta global.
+ */
+function BadgeEstado({ estado, status }: { estado: boolean; status: boolean }) {
+  if (estado && status === false) {
+    return (
+      <Badge
+        variant="warning"
+        title="Su cuenta está desactivada en la plataforma y no podrá iniciar sesión. Contacta a soporte para reactivarla."
+      >
+        Cuenta desactivada
+      </Badge>
+    );
+  }
+  return <Badge variant={estado ? 'success' : 'secondary'}>{estado ? 'Activo' : 'Inactivo'}</Badge>;
+}
+
 /** Acción pendiente de confirmar en el diálogo. */
 type Pendiente = {
   id: number;
@@ -66,8 +88,12 @@ export default function Usuarios() {
       id: u.id, nombre: u.name, accion,
       onConfirm: async () => {
         try {
-          await usuariosApi.toggleUsuario(u.id);
+          const res = await usuariosApi.toggleUsuario(u.id);
           toast.success(`Usuario ${accion}do correctamente`);
+          // §Auditoría S1 (2026-12-12) — No bloquean, el toggle ya se aplicó.
+          // El caso real es activar a alguien cuya cuenta global está apagada:
+          // queda con acceso a la finca y no puede iniciar sesión.
+          for (const aviso of res.advertencias ?? []) toast.warning(aviso.mensaje);
           setAlertDialog(false); setUsuarioToggle(null);
           await cargar(busqueda);
         } catch (err: any) {
@@ -216,7 +242,7 @@ export default function Usuarios() {
                           <span className="block break-all text-xs text-muted-foreground md:hidden">{u.email}</span>
                           {/* El estado acompaña al nombre mientras su columna no cabe. */}
                           <span className="mt-1 block sm:hidden">
-                            <Badge variant={u.estado ? 'success' : 'secondary'}>{u.estado ? 'Activo' : 'Inactivo'}</Badge>
+                            <BadgeEstado estado={u.estado} status={u.status} />
                           </span>
                         </div>
                       </div>
@@ -224,7 +250,7 @@ export default function Usuarios() {
                     <td className="hidden px-4 py-3 text-muted-foreground md:table-cell">{u.email}</td>
                     <td className="hidden px-4 py-3 lg:table-cell">{u.is_admin ? 'Administrador' : 'Usuario'}</td>
                     <td className="hidden px-4 py-3 sm:table-cell">
-                      <Badge variant={u.estado ? 'success' : 'secondary'}>{u.estado ? 'Activo' : 'Inactivo'}</Badge>
+                      <BadgeEstado estado={u.estado} status={u.status} />
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex justify-end gap-0.5">
