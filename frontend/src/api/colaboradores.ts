@@ -140,6 +140,107 @@ export interface Colaborador {
   updated_at?: string;
   /** Solo presente en el detalle (§2). */
   contrato_vigente?: ContratoVigenteColaborador | null;
+  /**
+   * §13 — Nóminas en las que ha estado, para la pestaña "Pagos".
+   *
+   * `null` significa **sin permiso** `nomina.ver`: la pestaña se oculta. Un
+   * colaborador que nunca estuvo en una nómina trae `filas: []` y totales en
+   * cero, que es muy distinto.
+   */
+  pagos?: PagosColaborador | null;
+}
+
+/** Estado de la fila del colaborador dentro de una nómina (§13). */
+export type EstadoPagoColaborador = 'PENDIENTE' | 'LIQUIDADO';
+
+export type EstadoNominaPago = 'BORRADOR' | 'EN_PROGRESO' | 'CERRADA';
+
+export interface NominaDePago {
+  estado: EstadoNominaPago;
+  etiqueta: string | null;
+  tipo_pago: string;
+  anio: number;
+  mes: number;
+  quincena: number | null;
+  /** `true` = nómina cargada por archivo (importación de históricos). */
+  historico: boolean;
+}
+
+export interface PeriodoDePago {
+  /** El mismo texto que imprime el desprendible. */
+  label: string;
+  fecha_inicio: string;
+  fecha_fin: string;
+}
+
+/**
+ * Una nómina en la que estuvo el colaborador (§13).
+ *
+ * Con `estado: 'PENDIENTE'` todo el dinero llega en `null`, no en cero: aún no
+ * hay liquidación. La pantalla pinta un guión, nunca "$0".
+ */
+export interface FilaPagoColaborador {
+  /**
+   * Id de la fila en esa nómina (`nomina_empleado.id`). **Con este id se pide
+   * el desprendible**, no con `nomina_id`.
+   */
+  id: number;
+  nomina_id: number;
+  nomina: NominaDePago;
+  periodo: PeriodoDePago;
+  /** Cómo se liquidó ahí; puede diferir de la modalidad actual de la ficha. */
+  salario_tipo: 'FIJO' | 'VARIABLE';
+  estado: EstadoPagoColaborador;
+  /** `LIQUIDADO` y nómina `CERRADA`. */
+  pagado: boolean;
+  fecha_liquidacion: string | null;
+  /** Fecha de cierre de la nómina. `null` mientras `pagado` sea `false`. */
+  fecha_pago: string | null;
+  dias_trabajados: number | null;
+  /** Ya incluye bonificaciones, vacaciones compensadas y auxilio de transporte. */
+  devengado: number | null;
+  /** La parte de `devengado` que es auxilio. Informativo: no se suma otra vez. */
+  auxilio_transporte: number | null;
+  deducciones: number | null;
+  neto: number | null;
+  /** `false` en `PENDIENTE`: el desprendible responde 409. */
+  desprendible_disponible: boolean;
+}
+
+/** Total de lo que cumple los filtros, no de la página (§13). */
+export interface TotalesPagoColaborador {
+  nominas: number;
+  liquidadas: number;
+  pendientes: number;
+  devengado: number;
+  auxilio_transporte: number;
+  deducciones: number;
+  neto: number;
+  /** De `neto`, lo que está en nóminas cerradas. */
+  neto_pagado: number;
+  /** De `neto`, lo liquidado en nóminas todavía abiertas. */
+  neto_por_pagar: number;
+}
+
+export interface PagosColaborador {
+  filas: FilaPagoColaborador[];
+  totales: TotalesPagoColaborador;
+  meta: {
+    current_page: number;
+    last_page: number;
+    per_page: number;
+    total: number;
+  };
+}
+
+/** Filtros del bloque `pagos` dentro del detalle (§13). */
+export interface FiltrosPagosColaborador {
+  /** 2000 a 2100. */
+  pagos_anio?: number;
+  pagos_estado?: EstadoPagoColaborador;
+  pagos_page?: number;
+  /** 1 a 100. Default del backend: 15. */
+  pagos_per_page?: number;
 }
 
 /** Payload de creación (§3). `salario_base` solo es obligatorio si FIJO. */
@@ -382,7 +483,12 @@ export const colaboradoresApi = {
   selectListado: (p?: ColaboradorSelectParams) =>
     get<{ data: ColaboradorSelectItem[] }>('/select', p as any),
 
-  ver: (id: number) => get<{ data: Colaborador }>(`/${id}`),
+  /**
+   * Detalle de la ficha. Los filtros solo afectan al bloque `pagos` (§13):
+   * no existe endpoint aparte, se repite este mismo GET para paginar.
+   */
+  ver: (id: number, filtros?: FiltrosPagosColaborador) =>
+    get<{ data: Colaborador }>(`/${id}`, filtros as Record<string, unknown> | undefined),
 
   /**
    * Crea un colaborador. Si `modalidad_pago='PRODUCCION'` y se omite

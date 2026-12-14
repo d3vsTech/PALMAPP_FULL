@@ -8,17 +8,24 @@ import EmptyState from '../../components/common/EmptyState';
 import ErrorState from '../../components/common/ErrorState';
 import { cop } from '../../lib/formato';
 import { formatFecha } from '../../utils/fecha';
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from '../../components/ui/select';
+import {
+  colaboradoresApi,
+  type EstadoPagoColaborador,
+  type FilaPagoColaborador,
+  type FiltrosPagosColaborador,
+  type PagosColaborador as PagosDelColaborador,
+} from '../../../api/colaboradores';
 import { novedadesApi, type NovedadFila } from '../../../api/novedades';
 import { prestamosApi, type EstadoPrestamo, type Prestamo } from '../../../api/prestamos';
 import { ESTADO_BADGE, ESTADO_LABEL, ETIQUETA_CATEGORIA } from '../novedades/tipos';
 
 /**
- * Pestanas de historial de la ficha del colaborador: antes, para saber que
- * novedades tuvo alguien o que prestamos debe, habia que entrar a cada modulo
- * y buscarlo por nombre.
- *
- * Falta la pestana de Pagos: el backend todavia no expone el listado de pagos
- * por colaborador, y `nominaApi.listar` solo filtra por estado, mes y anio.
+ * Pestanas de historial de la ficha del colaborador: antes, para saber cuanto
+ * se le pago a alguien, que novedades tuvo o que prestamos debe, habia que
+ * entrar a cada modulo y buscarlo por nombre.
  */
 
 const fechaCorta = (d?: string | null) =>
@@ -57,6 +64,224 @@ function Cargando({ texto }: { texto: string }) {
   return (
     <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
       <Loader2 className="h-4 w-4 animate-spin" /> {texto}
+    </div>
+  );
+}
+
+// ─── Pagos ───────────────────────────────────────────────────
+
+const TODOS = 'TODOS';
+
+/** En una fila `PENDIENTE` el dinero llega en `null`: va un guion, no "$0". */
+const dinero = (v: number | null) => (v == null ? '—' : cop(v));
+
+/** Un solo badge por fila: dice si ya se pagó, si falta el cierre o si falta liquidar. */
+function badgePago(p: FilaPagoColaborador) {
+  if (p.pagado) return { label: 'Pagado', clase: ESTADO_BADGE.PAGADA };
+  if (p.estado === 'LIQUIDADO') return { label: 'Liquidado', clase: ESTADO_BADGE.LIQUIDADA };
+  return { label: 'Pendiente', clase: ESTADO_BADGE.PENDIENTE };
+}
+
+/** Años que se pueden filtrar: del ingreso del colaborador hasta hoy. */
+function aniosDisponibles(anioIngreso?: number): number[] {
+  const hasta = new Date().getFullYear();
+  const desde = Math.min(anioIngreso ?? hasta, hasta);
+  const total = hasta - desde + 1;
+  return Array.from({ length: total }, (_, i) => hasta - i);
+}
+
+function FilaResumen({ label, valor }: { label: string; valor: string }) {
+  return (
+    <div className="space-y-1">
+      <dt className="text-[13px] text-muted-foreground">{label}</dt>
+      <dd className="font-semibold tabular-nums">{valor}</dd>
+    </div>
+  );
+}
+
+function TablaPagos({ filas }: { filas: FilaPagoColaborador[] }) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="border-b border-border text-left text-xs text-muted-foreground">
+            <th className="py-2 pr-3 font-medium">Período</th>
+            <th className="py-2 pr-3 text-right font-medium">Días</th>
+            <th className="py-2 pr-3 text-right font-medium">Devengado</th>
+            <th className="py-2 pr-3 text-right font-medium">Deducciones</th>
+            <th className="py-2 pr-3 text-right font-medium">Neto</th>
+            <th className="py-2 pr-3 font-medium">Estado</th>
+            <th className="py-2" aria-label="Acciones" />
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-border">
+          {filas.map((p) => {
+            const badge = badgePago(p);
+            return (
+              <tr key={p.id}>
+                <td className="py-2.5 pr-3">
+                  <span className="font-medium">{p.periodo.label}</span>
+                  <span className="block text-xs text-muted-foreground">
+                    {p.fecha_pago ? `Pagado el ${fechaCorta(p.fecha_pago)}` : 'Sin cerrar'}
+                    {p.nomina.historico ? ' · cargada por archivo' : ''}
+                  </span>
+                </td>
+                <td className="py-2.5 pr-3 text-right tabular-nums">{p.dias_trabajados ?? '—'}</td>
+                <td className="py-2.5 pr-3 text-right tabular-nums">{dinero(p.devengado)}</td>
+                <td className="py-2.5 pr-3 text-right tabular-nums text-muted-foreground">
+                  {dinero(p.deducciones)}
+                </td>
+                <td className="py-2.5 pr-3 text-right font-semibold tabular-nums">{dinero(p.neto)}</td>
+                <td className="py-2.5 pr-3">
+                  <Badge variant="outline" className={badge.clase}>{badge.label}</Badge>
+                </td>
+                <td className="py-2.5 text-right">
+                  {p.desprendible_disponible && (
+                    <Button asChild size="sm" variant="ghost">
+                      <Link to={`/nomina/${p.nomina_id}/desprendible/${p.id}`}>Desprendible</Link>
+                    </Button>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+interface PagosProps {
+  empleadoId: number;
+  /** La ficha ya trae la primera pagina: no se vuelve a pedir al abrir. */
+  inicial: PagosDelColaborador;
+  anioIngreso?: number;
+}
+
+/**
+ * Pestana de Pagos. No hay endpoint propio: paginar o filtrar repite el GET de
+ * la ficha con `pagos_*`, y de ahi se toma solo el bloque `pagos`
+ * (API_COLABORADORES §13).
+ */
+export function PagosColaborador({ empleadoId, inicial, anioIngreso }: PagosProps) {
+  const [pagos, setPagos] = useState(inicial);
+  const [cargando, setCargando] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [anio, setAnio] = useState(TODOS);
+  const [estado, setEstado] = useState(TODOS);
+
+  const pedir = (filtros: FiltrosPagosColaborador) => {
+    setCargando(true);
+    setError(null);
+    colaboradoresApi
+      .ver(empleadoId, filtros)
+      .then((res) => {
+        if (res.data.pagos) setPagos(res.data.pagos);
+      })
+      .catch((e: unknown) => setError(mensajeDe(e)))
+      .finally(() => setCargando(false));
+  };
+
+  /** Un filtro nuevo siempre vuelve a la primera pagina. */
+  const aplicar = (nuevoAnio: string, nuevoEstado: string, page = 1) => {
+    setAnio(nuevoAnio);
+    setEstado(nuevoEstado);
+    pedir({
+      pagos_anio: nuevoAnio === TODOS ? undefined : Number(nuevoAnio),
+      pagos_estado: nuevoEstado === TODOS ? undefined : (nuevoEstado as EstadoPagoColaborador),
+      pagos_page: page,
+    });
+  };
+
+  const { filas, totales, meta } = pagos;
+  const sinFiltros = anio === TODOS && estado === TODOS;
+
+  return (
+    <div className="space-y-4">
+      <dl className="grid grid-cols-2 gap-5 rounded-lg bg-muted/50 px-4 py-3 sm:grid-cols-4">
+        <FilaResumen label="Neto pagado" valor={cop(totales.neto_pagado)} />
+        <FilaResumen label="Por pagar" valor={cop(totales.neto_por_pagar)} />
+        <FilaResumen label="Deducciones" valor={cop(totales.deducciones)} />
+        <FilaResumen
+          label="Nóminas"
+          valor={`${totales.nominas}${totales.pendientes > 0 ? ` · ${totales.pendientes} sin liquidar` : ''}`}
+        />
+      </dl>
+
+      <div className="flex flex-col gap-3 sm:flex-row">
+        <Select value={anio} onValueChange={(v) => aplicar(v, estado)} disabled={cargando}>
+          <SelectTrigger aria-label="Año" className="w-full sm:w-44">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={TODOS}>Todos los años</SelectItem>
+            {aniosDisponibles(anioIngreso).map((a) => (
+              <SelectItem key={a} value={String(a)}>{a}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select value={estado} onValueChange={(v) => aplicar(anio, v)} disabled={cargando}>
+          <SelectTrigger aria-label="Estado" className="w-full sm:w-52">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={TODOS}>Todos los estados</SelectItem>
+            <SelectItem value="LIQUIDADO">Liquidadas</SelectItem>
+            <SelectItem value="PENDIENTE">Sin liquidar</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
+      {error && (
+        <ErrorState
+          title="No se pudieron cargar los pagos"
+          description={error}
+          onRetry={() => aplicar(anio, estado, meta.current_page)}
+        />
+      )}
+
+      {cargando && <Cargando texto="Cargando pagos…" />}
+
+      {!cargando && !error && filas.length === 0 && (
+        <EmptyState
+          title={sinFiltros ? 'Todavía no tiene pagos' : 'Sin pagos con ese filtro'}
+          description={
+            sinFiltros
+              ? 'Aquí aparecen las nóminas en las que está incluido.'
+              : 'Prueba con otro año u otro estado.'
+          }
+        />
+      )}
+
+      {!cargando && !error && filas.length > 0 && (
+        <>
+          <TablaPagos filas={filas} />
+          <p className="text-xs text-muted-foreground">
+            El devengado ya incluye el auxilio de transporte. No incluye prima, cesantías ni
+            liquidación final: esos pagos viven en Liquidaciones.
+          </p>
+        </>
+      )}
+
+      {meta.last_page > 1 && (
+        <div className="flex items-center justify-between gap-3">
+          <Button
+            size="sm" variant="outline" disabled={cargando || meta.current_page <= 1}
+            onClick={() => aplicar(anio, estado, meta.current_page - 1)}
+          >
+            Anterior
+          </Button>
+          <span className="text-xs text-muted-foreground">
+            Página {meta.current_page} de {meta.last_page}
+          </span>
+          <Button
+            size="sm" variant="outline" disabled={cargando || meta.current_page >= meta.last_page}
+            onClick={() => aplicar(anio, estado, meta.current_page + 1)}
+          >
+            Siguiente
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

@@ -14,6 +14,7 @@ import EmptyState from '../../components/common/EmptyState';
 import {
   colaboradoresApi,
   buildAvatarUrl,
+  type PagosColaborador as PagosColaboradorBloque,
   TIPO_CONTRATO_COLABORADOR_LABEL,
   type TipoContratoColaborador,
 } from '../../../api/colaboradores';
@@ -21,7 +22,9 @@ import { cop } from '../../lib/formato';
 import { toast } from 'sonner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { useAuth } from '../../contexts/AuthContext';
-import { NovedadesColaborador, PrestamosColaborador } from './HistorialColaborador';
+import {
+  NovedadesColaborador, PagosColaborador, PrestamosColaborador,
+} from './HistorialColaborador';
 
 const TIPOS_DOC: Record<string, string> = {
   CC: 'Cédula de Ciudadanía', TI: 'Tarjeta de Identidad',
@@ -140,6 +143,12 @@ export default function ColaboradorDetail() {
   const iniciales = ((colaborador.primer_nombre?.[0] ?? '') + (colaborador.primer_apellido?.[0] ?? '')).toUpperCase();
   const fmt = (d?: string) => formatFecha(d, { year: 'numeric', month: 'long', day: 'numeric' });
   const modalidad = colaborador.modalidad_pago === 'FIJO' ? 'Fijo' : 'Variable';
+  // `pagos: null` = el usuario no tiene `nomina.ver` y la pestaña se oculta.
+  // Sin nóminas llega `filas: []`, que sí se muestra (API_COLABORADORES §13).
+  const pagos: PagosColaboradorBloque | null = colaborador.pagos ?? null;
+  const anioIngreso = colaborador.fecha_ingreso
+    ? Number(String(colaborador.fecha_ingreso).slice(0, 4))
+    : undefined;
   const tipoCuenta = colaborador.tipo_cuenta === 'AHORROS' ? 'Ahorros'
     : colaborador.tipo_cuenta === 'CORRIENTE' ? 'Corriente'
     : colaborador.tipo_cuenta || '-';
@@ -223,6 +232,7 @@ export default function ColaboradorDetail() {
       >
         <TabsList className="w-full justify-start overflow-x-auto sm:w-auto">
           <TabsTrigger value="ficha">Ficha</TabsTrigger>
+          {pagos && <TabsTrigger value="pagos">Pagos</TabsTrigger>}
           {verNovedades && <TabsTrigger value="novedades">Novedades</TabsTrigger>}
           {verPrestamos && <TabsTrigger value="prestamos">Préstamos</TabsTrigger>}
           <TabsTrigger value="documentos">
@@ -364,6 +374,20 @@ export default function ColaboradorDetail() {
         </Card>
       </div>
         </TabsContent>
+
+        {pagos && (
+          <TabsContent value="pagos">
+            <Card>
+              <CardContent>
+                <PagosColaborador
+                  empleadoId={Number(id)}
+                  inicial={pagos}
+                  anioIngreso={anioIngreso}
+                />
+              </CardContent>
+            </Card>
+          </TabsContent>
+        )}
 
         {verNovedades && (
           <TabsContent value="novedades">
