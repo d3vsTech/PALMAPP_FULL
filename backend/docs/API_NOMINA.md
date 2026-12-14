@@ -80,6 +80,7 @@ Códigos especiales del módulo:
 | `EMPLEADO_NO_LIQUIDADO` | 409 | Intento de pedir el desprendible de un empleado aún PENDIENTE. |
 | `EMPLEADO_NO_VARIABLE` | 422 | Intento de pedir resumen-trabajo a un empleado FIJO. |
 | `CALC_ERROR` | 422 | Falta `tenant_config.salario_minimo_vigente` o el empleado FIJO no tiene `salario_base`. |
+| `CONCEPTO_BONIFICACION_INVALIDO` | 422 | 🆕 2026-12-14. Defensa del motor al liquidar: el `concepto_id` de una bonificación no es un concepto de bonificación de la finca (trae `concepto_id`). Por API normalmente no se ve: el request lo rechaza antes con 422 de validación en `errors["bonificaciones.N.concepto_id"]` (§5.3). |
 | `CONCEPTO_EN_USO` | 409 | Intento de eliminar un concepto referenciado por nóminas existentes. |
 | `CONCEPTO_OBLIGATORIO` | 409 | Intento de eliminar SALUD/PENSIÓN u otro concepto obligatorio. |
 | `NOMINA_VALIDACION_COSECHA_REQUERIDA` | 409 | Intento de cerrar nómina cuando **algún colaborador de esa nómina** cosechó en el período y no se confirmó el paso 3. |
@@ -2026,7 +2027,9 @@ Verificación a ojo con la fila del ejemplo: `415 / 2 = 207,5` → `207,5 × 10.
 {
   "dias_trabajados": 15,
   "bonificaciones": [
-    { "nombre": "Productividad mes",   "valor": 200000 }
+    { "concepto_id": 21, "nombre": "Meta de mayo", "valor": 200000 },
+    { "concepto_id": 19, "valor": 90000 },
+    { "nombre": "Bono de cosecha", "valor": 50000 }
   ],
   "deducciones_voluntarias": [
     { "concepto_id": 17, "valor": 50000, "observacion": "Adelanto del 1 de mayo" },
@@ -2042,7 +2045,12 @@ Reglas:
 - 🆕 **`aplicar_complemento_smlv`** (boolean, opcional, 2026-12-01): interruptor del complemento de salario mínimo, **solo PRODUCCION** (422 en `aplicar_complemento_smlv` para FIJO y operarios). `false` = no se paga el complemento (`complemento_smlv = 0`); `true` = se paga. Ausente = lo que la fila ya tenía guardado o la regla de la empresa (§5.1 `garantia_smlv`). No requiere permiso adicional a `nomina.liquidar`. Se persiste en `nomina_empleado.aplica_complemento_smlv` junto con `complemento_smlv_calculado` (lo que habría pagado) y `complemento_smlv_base` (`PERIODO` \| `MES`); las tres vuelven en `data` de la respuesta. Apagarlo en la nómina que cierra el mes no impide liquidar, pero el cierre automático se detiene con `cierre_automatico.code = "NOMINA_BAJO_MINIMO_MENSUAL"` (§6.1).
 - ⚠ **`dias_trabajados` SOLO se acepta para colaboradores FIJO. Para VARIABLE se rechaza con 422.** Es un cambio de contrato deliberado: con el módulo de dominicales, `dias_trabajados` de un destajero dejó de ser *"días en que apareció"* y pasó a ser *"días que se le pagan"* — la unión de días productivos con los descansos efectivamente pagados (§9.1). Un override rompería a la vez el piso del IBC, el prorrateo del auxilio de transporte y la coherencia con el devengado. Además se valida que no exceda los días calendario reales del rango de la nómina (que puede ser de 15 días o un corte a la medida).
 - Para **operarios** (`salario_tipo === null`): `bonificaciones` y `deducciones_voluntarias` son rechazadas con **422**. Solo se acepta `dias_trabajados` opcional.
-- `bonificaciones[]` libre: cada fila se persiste como `nomina_empleado_concepto` con el concepto `BONIFICACION` (genérico, sembrado por defecto). El campo `nombre`/`observacion` se guarda en `observacion` de la fila para mostrarlo en el desprendible. 🆕 **2026-12-14:** si la finca borró ese concepto del catálogo, el backend **lo vuelve a crear** al liquidar; antes la bonificación se descartaba sin error (ni concepto ni suma en el neto). Una fila con `valor` 0 se sigue ignorando.
+- `bonificaciones[]`: cada fila se persiste como `nomina_empleado_concepto` con `operacion = SUMA`. Hay dos formas, y se pueden mezclar en la misma liquidación:
+  - 🆕 **Con concepto del catálogo (2026-12-14):** `concepto_id` de un concepto de la finca de tipo `BONIFICACION_FIJA` o `BONIFICACION_VARIABLE` (dropdown: `GET /nomina-conceptos/select?tipo=BONIFICACION_FIJA,BONIFICACION_VARIABLE`, §8.2). `nombre` pasa a ser un detalle **opcional** ("Meta de mayo"); vacío se guarda como `null`.
+  - **Texto libre (como siempre):** sin `concepto_id`, con `nombre` **obligatorio**. Va al concepto genérico `BONIFICACION`. Si la finca borró ese concepto del catálogo, el backend **lo vuelve a crear** al liquidar (2026-12-14; antes la bonificación se descartaba sin error).
+  - `nombre` (o `observacion` si `nombre` no viene) se guarda en `observacion` de la fila. Una fila con `valor` 0 se ignora.
+  - **422** en `errors["bonificaciones.N.concepto_id"]` si el concepto no existe, es de otra finca o no es una bonificación (una deducción o un aporte legal); **422** en `errors["bonificaciones.N.nombre"]` si no viene ni `concepto_id` ni `nombre`. El backend **no** rechaza un concepto inactivo de la propia finca (el select solo ofrece los activos): así re-liquidar una fila que ya lo tenía no falla.
+  - ⚠ **El concepto solo clasifica; no cambia el cálculo.** Toda bonificación, sea cual sea su concepto, suma al neto y queda fuera del IBC (salud y pensión) y de la base de prestaciones. `valor` es siempre el que llega en el body: `calculo`, `valor_referencia` y `base_calculo` del concepto no se aplican (el front puede usar `valor_referencia` para proponer el monto). Qué bonificaciones son salario es la pregunta 15 de [PREGUNTAS_CONTADORA_NOMINA_LIQUIDACIONES.md](./PREGUNTAS_CONTADORA_NOMINA_LIQUIDACIONES.md).
 - `deducciones_voluntarias[]` debe referenciar conceptos del catálogo (subtipo `PRESTAMO`, `AHORRO_VOLUNTARIO`, `LIBRANZA`, etc.). El frontend obtiene el dropdown desde `GET /nomina-conceptos/select?tipo=DEDUCCION_VOLUNTARIA`.
 - **`prestamo_cuota_id`** (opcional por ítem): la deducción es **una cuota** del módulo de Préstamos (ver §15); el backend la marca `APLICADA` y baja el saldo. **`prestamo_id` + `saldar: true`** (opcional por ítem): la deducción es **todo el saldo** del préstamo; todas sus cuotas pendientes pasan a `APLICADA` bajo ese concepto y el préstamo queda `PAGADO`. En ambas formas `concepto_id` puede omitirse (se usa `DCTO_ADELANTO`), y el backend valida **antes de persistir nada**, con 422 y código: préstamo del colaborador (`PRESTAMO_CUOTA_EMPLEADO_MISMATCH` / `PRESTAMO_EMPLEADO_MISMATCH`), VIGENTE (`PRESTAMO_NO_VIGENTE`), cuota PENDIENTE (`PRESTAMO_CUOTA_NO_PENDIENTE`), saldo con cuotas (`PRESTAMO_SIN_CUOTAS_PENDIENTES`) y **`valor` exactamente igual** al `monto` de la cuota o a `prestamos_vigentes[].saldo_pendiente` (`PRESTAMO_VALOR_NO_COINCIDE`, con `esperado` y `recibido`). La cuota no tiene que ser del período (se puede adelantar). Un ítem no lleva `prestamo_cuota_id` y `prestamo_id` a la vez, y `prestamo_id` exige `saldar: true`. **Re-liquidar** devuelve a PENDIENTE las cuotas que la fila había aplicado antes de reescribir los conceptos (un PAGADO vuelve a VIGENTE); el preview de esa fila ya las vuelve a proponer (`aplicada_en_esta_liquidacion` / `saldado_en_esta_liquidacion`, §5.1), así que reenviarlas tal cual no responde `PRESTAMO_CUOTA_NO_PENDIENTE`. Detalle y diagramas en [API_PRESTAMOS.md §7.2](./API_PRESTAMOS.md).
 - Las **deducciones legales** (SALUD, PENSIÓN, FSP) **no llegan en el body**: el motor las calcula y persiste automáticamente.
@@ -2303,6 +2311,25 @@ Solo permitido si el empleado está LIQUIDADO. Devuelve la estructura completa p
 **`deducciones[].porcentaje` y `deducciones[].base` son nulos** en toda deducción que el motor no calculó por porcentaje: las voluntarias y cuotas de préstamo que el liquidador agrega a mano (`es_manual: true`) y **todas** las de una nómina importada (§16). Solo SALUD, PENSIÓN y FSP calculadas por el motor los traen. El front debe omitir el paréntesis cuando lleguen `null` en vez de imprimir "null% sobre $0"; el PDF del backend ya lo hace (imprime solo el nombre, y el porcentaje entre paréntesis cuando existe).
 
 🆕 **`deducciones[].prestamo_id`, `prestamo_cuota_id` y `saldar` (2026-11-19).** Qué deducción descontó un préstamo, para que el editor de re-liquidación reconstruya la fila ([ENTREGA_FRONT_PRESTAMO_APLICADO_POR_DEFECTO.md §3.2](./ENTREGA_FRONT_PRESTAMO_APLICADO_POR_DEFECTO.md)): `{ "codigo": "DCTO_ADELANTO", "observacion": "Cuota 4/10 - Préstamo personal", "valor": 150000, "es_manual": true, "prestamo_id": 7, "prestamo_cuota_id": 42, "saldar": false }` descontó **una** cuota; `"prestamo_cuota_id": null, "saldar": true` descontó **todo el saldo** (dos o más cuotas bajo ese concepto); `null / null / false` en SALUD, PENSIÓN, un adelanto suelto o cualquier deducción sin préstamo. El enlace vive en `prestamo_cuotas.nomina_empleado_concepto_id`, no en el concepto. Las bonificaciones no traen estas llaves.
+
+🆕 **`concepto_id` en bonificaciones y deducciones; `es_generica` y `etiqueta` en bonificaciones (2026-12-14).** Cada fila de `bonificaciones[]` y `deducciones[]` trae el `concepto_id` con el que se guardó, para que el editor de re-liquidación la reconstruya sin buscar por `codigo`. Las bonificaciones traen además:
+
+```json
+"bonificaciones": [
+  { "concepto_id": 21, "codigo": "BON_PRODUCTIVIDAD", "nombre": "Bonificación por productividad", "observacion": "Meta de mayo",
+    "porcentaje": null, "base": null, "valor": 200000, "es_manual": true,
+    "es_generica": false, "etiqueta": "Bonificación por productividad — Meta de mayo" },
+  { "concepto_id": 19, "codigo": "AUX_ALIMENTACION", "nombre": "Auxilio de alimentación", "observacion": null,
+    "porcentaje": null, "base": null, "valor": 90000, "es_manual": true,
+    "es_generica": false, "etiqueta": "Auxilio de alimentación" },
+  { "concepto_id": 23, "codigo": "BONIFICACION", "nombre": "Bonificación (genérica)", "observacion": "Bono de cosecha",
+    "porcentaje": null, "base": null, "valor": 50000, "es_manual": true,
+    "es_generica": true, "etiqueta": "Bono de cosecha" }
+]
+```
+
+- `es_generica`: `true` si quedó bajo el concepto genérico `BONIFICACION` (texto libre); `false` si el liquidador eligió un concepto del catálogo.
+- `etiqueta`: el texto listo para mostrar, el mismo que imprime el PDF. Genérica → lo que escribió el liquidador (el nombre del concepto solo si no escribió nada). Del catálogo → nombre del concepto y, si hay detalle, `" — detalle"`. El front debe pintar `etiqueta` en vez de armar el texto con `nombre` y `observacion`.
 
 🆕 **`dias_auxilio_transporte`** (PR-N6): la base sobre la que se prorrateó `subsidio_transporte`, leída de la columna `nomina_empleado.dias_auxilio` congelada al liquidar (no se recalcula). Igual a `dias_trabajados` salvo que hubiera ausencias remuneradas que conservan el auxilio (§9.3). `null` = fila liquidada antes de PR-N6 (allí la base fue `dias_trabajados`), y se distingue de `0` (sin auxilio).
 
@@ -2764,7 +2791,7 @@ START ─┘                                     │
 
 ### 8.1 Listar
 
-`GET /nomina-conceptos` — query params: `tipo` (filtrar por APORTE_LEGAL, DEDUCCION_LEGAL, DEDUCCION_VOLUNTARIA, BONIFICACION_FIJA, BONIFICACION_VARIABLE), `activo` (true/false).
+`GET /nomina-conceptos` — query params: `tipo` (filtrar por APORTE_LEGAL, DEDUCCION_LEGAL, DEDUCCION_VOLUNTARIA, BONIFICACION_FIJA, BONIFICACION_VARIABLE; 🆕 2026-12-14: acepta **varios separados por coma**), `activo` (true/false).
 
 Cada concepto incluye los porcentajes y la vigencia directamente:
 
@@ -2809,6 +2836,29 @@ Devuelve solo conceptos `activo=true`, livianos para dropdown (incluye `porcenta
 ```
 
 `aplica_a` filtra por modalidad (FIJO/VARIABLE) e incluye automáticamente los AMBOS.
+
+🆕 **2026-12-14 — bonificaciones en el editor.** `tipo` acepta **varios tipos separados por coma**, y cada concepto trae `valor_referencia`:
+
+`GET /nomina-conceptos/select?tipo=BONIFICACION_FIJA,BONIFICACION_VARIABLE&aplica_a=FIJO`
+
+```json
+{
+  "data": [
+    { "id": 19, "codigo": "AUX_ALIMENTACION", "nombre": "Auxilio de alimentación",
+      "tipo": "BONIFICACION_FIJA", "subtipo": "ALIMENTACION", "operacion": "SUMA",
+      "calculo": "VALOR_FIJO", "aplica_a": "AMBOS", "valor_referencia": "90000.0000",
+      "porcentaje_empleado": null, "porcentaje_empresa": null },
+    { "id": 23, "codigo": "BONIFICACION", "nombre": "Bonificación (genérica)",
+      "tipo": "BONIFICACION_VARIABLE", "subtipo": "OTRO", "operacion": "SUMA",
+      "calculo": "VALOR_FIJO", "aplica_a": "AMBOS", "valor_referencia": "0.0000",
+      "porcentaje_empleado": null, "porcentaje_empresa": null }
+  ]
+}
+```
+
+- La lista incluye el genérico `BONIFICACION` cuando existe y está activo. El front lo saca del dropdown y lo ofrece como "Otra bonificación" (texto libre, sin `concepto_id`): así el genérico se sigue creando solo si la finca lo borró.
+- `valor_referencia` no lo aplica el backend: es el monto que el editor puede **proponer** al elegir un concepto de `VALOR_FIJO` (el liquidador lo puede cambiar).
+- Si la finca no tiene conceptos de bonificación activos además del genérico, la lista llega sin opciones propias y el editor queda como antes: solo texto libre.
 
 ### 8.3 CRUD admin
 
@@ -3672,7 +3722,7 @@ curl "$BASE/nominas/indicadores?anio=2026&mes=7" "${H[@]}"
   - Si `empleado.estado=LIQUIDADO` y nómina no CERRADA: muestra "Re-liquidar" + "Ver desprendible".
 - **Cierre automático** ([§6.1](#61-cerrar-nómina)): tras cada `POST /liquidar` / `PUT /liquidacion` / liquidar acta, leer `cierre_automatico`. Con `cerrada: true`, mostrar "Nómina finalizada" y refrescar el detalle (ya es inmutable). Con `intentado: true` y `cerrada: false`, mostrar `message` y la acción según `code` (re-liquidar `detalle.nomina_empleado_ids`, liquidar el acta del tercero, confirmar la cosecha y luego "Cerrar"). Al liquidar la **última** fila PENDIENTE, advertir antes que la nómina se cerrará y no se podrá modificar. El botón "Cerrar" manual solo hace falta cuando `estado = EN_PROGRESO`, no quedan pendientes y `bloqueos_cierre` (checklist) está vacío.
 - **Subsidio de transporte**: no es editable. El editor lo muestra como readonly en "Devengado" cuando aplica.
-- **Concepto BONIFICACION genérico**: la UI permite múltiples bonificaciones libres. Backend las consolida bajo el código `BONIFICACION` con `observacion` distinta por fila.
+- **Bonificaciones**: la UI permite varias por fila. 🆕 2026-12-14: cada una puede elegir un concepto del catálogo de la finca (`concepto_id`, §5.3 y §8.2) o seguir siendo texto libre; las libres se consolidan bajo el código genérico `BONIFICACION` con `observacion` distinta por fila. Para mostrarlas usar `etiqueta` (§6.2). Guía: [ENTREGA_FRONT_BONIFICACIONES_CON_CONCEPTO.md](./ENTREGA_FRONT_BONIFICACIONES_CON_CONCEPTO.md).
 - **Errores 409 con `code`**: usa el campo `code` (no `message`) para discriminar el caso y mostrar mensaje contextual al usuario.
 - **Ajuste de promedio en Paso 3**: después de `PUT /promedios-lote/{lote}`, el frontend debe hacer una segunda llamada a `GET /validar-cosecha` para refrescar la tabla de diferencias, los totales y el array `promedios_por_lote`. El PUT solo devuelve el registro guardado; la vista actualizada requiere el GET. Este patrón de dos llamadas mantiene la respuesta del PUT liviana y evita recalcular el bundle completo en cada escritura.
 - **Alerta de gajos sin despachar (§4.4)** — checklist de tareas por pantalla en [§4.5](#45-checklist-de-cambios-para-el-frontend): llega en respuestas **200**, no en errores — discriminar por presencia del campo (`alertas_cosecha`, `advertencia`), nunca por `code` de error. Destacar solo las `"ALTA"`; las `"BAJA"` son clavijos esperados y convertirlas en incidentes hace que el liquidador deje de leer la alerta. Antes de liquidar la última fila PENDIENTE (que dispara el cierre automático) o de `POST /cerrar`, leer `GET /validar-cosecha` y pedir confirmación explícita si `cosechas_con_gajos_pendientes > 0`: el backend no bloquea y el cierre es irreversible.

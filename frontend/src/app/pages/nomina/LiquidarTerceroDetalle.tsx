@@ -23,6 +23,7 @@ import { useParams, useNavigate } from 'react-router';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
 import PageHeader from '../../components/common/PageHeader';
+import { imprimirPdf } from '../../lib/pdf/imprimirPdf';
 import { Input } from '../../components/ui/input';
 import { Badge } from '../../components/ui/badge';
 import { Label } from '../../components/ui/label';
@@ -85,6 +86,7 @@ export default function LiquidarTerceroDetalle() {
   const [modalExitoAbierto, setModalExitoAbierto] = useState(false);
   const [totalLiquidado, setTotalLiquidado] = useState(0);
   const [descargandoPdf, setDescargandoPdf] = useState(false);
+  const [imprimiendo, setImprimiendo] = useState(false);
   const [enviandoWhatsapp, setEnviandoWhatsapp] = useState(false);
 
   /** Set de operario_ids expandidos en la vista. */
@@ -370,22 +372,24 @@ export default function LiquidarTerceroDetalle() {
     }
   };
 
-  const imprimirPdf = async () => {
+  /**
+   * Manda el acta del backend a la impresora.
+   *
+   * Antes abría el PDF en una pestaña nueva, pero `window.open` viene
+   * después de esperar la descarga y para entonces el navegador ya no
+   * reconoce el clic: Chrome frena la pestaña y queda en blanco. El marco
+   * oculto de `imprimirPdf` no depende del gesto del usuario.
+   */
+  const imprimirActa = async () => {
     if (!nominaId || !terceroId) return;
+    setImprimiendo(true);
     try {
       const blob = await nominaApi.terceros.actaPdf(nominaId, terceroId);
-      const url = URL.createObjectURL(blob);
-      const win = window.open(url, '_blank');
-      if (win) {
-        win.addEventListener('load', () => {
-          try { win.print(); } catch { /* algunos navegadores lo bloquean */ }
-        });
-      }
-      // El acta queda reservada en memoria hasta que se recargue la página si
-      // nadie la suelta. Se le deja un minuto a la pestaña nueva para abrirla.
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      imprimirPdf(blob);
     } catch (err) {
       avisarErrorDeActa(err, 'No se pudo abrir el PDF');
+    } finally {
+      setImprimiendo(false);
     }
   };
 
@@ -1103,8 +1107,10 @@ export default function LiquidarTerceroDetalle() {
           </div>
 
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-            <Button variant="outline" onClick={imprimirPdf}>
-              <Printer strokeWidth={2} />
+            <Button variant="outline" onClick={imprimirActa} disabled={imprimiendo}>
+              {imprimiendo
+                ? <Loader2 className="animate-spin" strokeWidth={2} />
+                : <Printer strokeWidth={2} />}
               Imprimir
             </Button>
             <Button variant="outline" onClick={enviarWhatsapp} disabled={enviandoWhatsapp}>

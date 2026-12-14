@@ -48,6 +48,7 @@ import {
   PreviewLiquidacion,
   ResumenTrabajo,
   NominaConcepto,
+  AplicaA,
   CategoriaResumenTrabajo,
   NominaErrorCodes,
   PrestamoCuotaPendiente,
@@ -59,9 +60,34 @@ import type { ApiError } from '../../../api/client';
 import { ConceptosEditables, Eyebrow, FilaMonto, InputPesos, thead, th } from '../../components/nomina/piezas';
 import { cop } from '../../lib/formato';
 
+/**
+ * Valor del selector para "Otra bonificación".
+ *
+ * Radix rechaza un `SelectItem` con cadena vacía, así que el texto libre
+ * viaja con este centinela y se traduce a `''` al guardarlo en el estado.
+ */
+const SIN_CONCEPTO = '__libre__';
+
 interface BonificacionLocal {
+  /**
+   * Concepto del catálogo de la finca (doc §5.3, 2026-12-14). Cadena vacía
+   * es "Otra bonificación": texto libre, como se registraba antes.
+   */
+  concepto_id: number | '';
+  /** Con concepto es un detalle opcional; sin concepto es el nombre. */
   nombre: string;
   valor: number;
+}
+
+/**
+ * Conceptos que el selector de bonificaciones ofrece.
+ *
+ * El genérico `BONIFICACION` se saca de la lista: es lo que el backend usa
+ * cuando la fila va sin `concepto_id`, así que ofrecerlo sería la misma
+ * opción dos veces, una de ellas con un nombre que no dice nada.
+ */
+function esConceptoParaBonificaciones(c: NominaConcepto): boolean {
+  return c.codigo !== 'BONIFICACION';
 }
 
 /**
@@ -147,6 +173,56 @@ function nombreConceptoUI(
 }
 
 /**
+ * Conceptos de bonificación que la finca tiene activos (doc §8.2).
+ *
+ * Los dos tipos en una sola llamada son de 2026-12-14; contra un backend
+ * anterior esa query no devuelve nada, así que se reintenta tipo por tipo.
+ * Si tampoco hay, se busca el catálogo completo incluyendo los inactivos:
+ * la plantilla del backend siembra estos conceptos apagados, y el liquidador
+ * no tiene por qué quedarse sin el selector por eso. El backend acepta un
+ * concepto inactivo de la propia finca al liquidar.
+ */
+async function cargarConceptosBono(aplicaA: AplicaA): Promise<NominaConcepto[]> {
+  const pedir = async (
+    fn: () => Promise<{ data: NominaConcepto[] }>,
+  ): Promise<NominaConcepto[]> => {
+    try {
+      const res = await fn();
+      return res.data ?? [];
+    } catch (err) {
+      // Un tipo que el backend no conoce responde 422. No es motivo para
+      // tumbar el editor: se sigue con los demás intentos.
+      console.warn('No se pudo leer el catálogo de bonificaciones', err);
+      return [];
+    }
+  };
+
+  // El filtro va en cada paso, no al final: la finca suele tener activo solo
+  // el genérico, y darlo por bueno dejaba el selector vacío sin intentar nada
+  // más.
+  const propios = (lista: NominaConcepto[]) => lista.filter(esConceptoParaBonificaciones);
+
+  const juntos = propios(await pedir(() => nominaApi.conceptos.select({
+    tipo: 'BONIFICACION_FIJA,BONIFICACION_VARIABLE',
+    aplica_a: aplicaA,
+  })));
+  if (juntos.length > 0) return juntos;
+
+  const porTipo = await Promise.all([
+    pedir(() => nominaApi.conceptos.select({ tipo: 'BONIFICACION_FIJA', aplica_a: aplicaA })),
+    pedir(() => nominaApi.conceptos.select({ tipo: 'BONIFICACION_VARIABLE', aplica_a: aplicaA })),
+  ]);
+  const activos = propios(porTipo.flat());
+  if (activos.length > 0) return activos;
+
+  const todos = await Promise.all([
+    pedir(() => nominaApi.conceptos.listar({ tipo: 'BONIFICACION_FIJA' })),
+    pedir(() => nominaApi.conceptos.listar({ tipo: 'BONIFICACION_VARIABLE' })),
+  ]);
+  return propios(todos.flat());
+}
+
+/**
  * Bonificaciones y deducciones manuales que dejó la liquidación anterior.
  *
  * Re-liquidar borra los conceptos previos y reescribe con lo que llegue
@@ -157,15 +233,20 @@ function nombreConceptoUI(
 async function filasManualesPrevias(
   nominaEmpleadoId: number,
   catalogo: NominaConcepto[],
-): Promise<{ bonificaciones: BonificacionLocal[]; deducciones: DeduccionLocal[] }> {
+): Promise<{ bonificaciones: BonificacionLocal[]; deducciones: DeduccionLocal[]; conceptosBono: NominaConcepto[] }> {
   try {
     const res = await nominaApi.desprendible(nominaEmpleadoId);
     const liq = res.data.liquidacion;
     const conceptoPrestamo = conceptoParaPrestamo(catalogo);
 
-    const bonificaciones = (liq.bonificaciones ?? [])
-      .map((b) => ({ nombre: b.observacion || b.nombre, valor: Number(b.valor) || 0 }))
-      .filter((b) => b.nombre.trim() && b.valor > 0);
+    // Una fila con concepto vuelve a su concepto; el resto cae en texto
+    // libre. Se compara contra `false` a propósito: un backend anterior a
+    // 2026-12-14 no manda `es_generica` y todas eran texto libre.
+    const bonificaciones: BonificacionLocal[] = (liq.bonificaciones ?? [])
+      .map((b) => (b.es_generica === false && b.concepto_id != null
+        ? { concepto_id: b.concepto_id, nombre: b.observacion ?? '', valor: Number(b.valor) || 0 }
+        : { concepto_id: '' as const, nombre: b.observacion || b.nombre, valor: Number(b.valor) || 0 }))
+      .filter((b) => b.valor > 0 && (b.concepto_id !== '' || b.nombre.trim()));
 
     const deducciones = (liq.deducciones ?? [])
       .filter((d) => {
@@ -188,11 +269,22 @@ async function filasManualesPrevias(
       })
       .filter((d) => d.concepto_id !== '' && d.valor > 0);
 
-    return { bonificaciones, deducciones };
+    // El concepto de una fila guardada puede haberse desactivado después de
+    // liquidar. Sin devolverlo, el selector abriría en blanco y la fila se
+    // perdería al guardar; el backend sí acepta el inactivo propio.
+    const conceptosBono = (liq.bonificaciones ?? [])
+      .filter((b) => b.es_generica === false && b.concepto_id != null)
+      .map((b) => ({
+        id: b.concepto_id as number,
+        codigo: b.codigo ?? '',
+        nombre: b.nombre,
+      } as NominaConcepto));
+
+    return { bonificaciones, deducciones, conceptosBono };
   } catch {
     // Sin desprendible (fila PENDIENTE, backend viejo) no hay nada que
     // reconstruir y el editor abre solo con lo que trae el preview.
-    return { bonificaciones: [], deducciones: [] };
+    return { bonificaciones: [], deducciones: [], conceptosBono: [] };
   }
 }
 
@@ -213,6 +305,8 @@ export default function LiquidarColaborador() {
    */
   const [detalleCosechas, setDetalleCosechas] = useState<ValidacionCosechaDetalleColaborador | null>(null);
   const [conceptos, setConceptos] = useState<NominaConcepto[]>([]);
+  /** Conceptos de bonificación de la finca (doc §8.2). Vacío = solo texto libre. */
+  const [conceptosBono, setConceptosBono] = useState<NominaConcepto[]>([]);
   const [cargando, setCargando] = useState(true);
 
   // Inputs editables. Los días trabajados no están: los calcula el backend
@@ -302,10 +396,18 @@ export default function LiquidarColaborador() {
           );
           const previas = esReliquidacion
             ? await filasManualesPrevias(nominaEmpleadoId, catalogo)
-            : { bonificaciones: [], deducciones: [] };
+            : { bonificaciones: [], deducciones: [], conceptosBono: [] };
 
           setBonificaciones(previas.bonificaciones);
           setDeducciones([...previas.deducciones, ...porDefecto]);
+
+          // 2026-12-14 — Conceptos de bonificación de la finca. Si no hay
+          // ninguno, el bloque queda como siempre: solo texto libre.
+          const delCatalogo = await cargarConceptosBono(aplicaA);
+          const faltantes = previas.conceptosBono.filter(
+            (c) => !delCatalogo.some((d) => d.id === c.id),
+          );
+          setConceptosBono([...delCatalogo, ...faltantes]);
 
           if (aplicaA === 'VARIABLE') {
             const res = await nominaApi.resumenTrabajo(nominaEmpleadoId);
@@ -407,7 +509,26 @@ export default function LiquidarColaborador() {
   }, [preview, bonificaciones, deducciones]);
 
   const agregarBonificacion = () =>
-    setBonificaciones((prev) => [...prev, { nombre: '', valor: 0 }]);
+    setBonificaciones((prev) => [...prev, { concepto_id: '', nombre: '', valor: 0 }]);
+
+  /**
+   * Cambia el concepto de una fila y propone el valor de referencia.
+   *
+   * Solo lo propone si la fila sigue en cero: pisar un monto ya escrito
+   * sería perder lo que el liquidador tecleó. Queda editable.
+   */
+  const cambiarConceptoBonificacion = (i: number, valor: string) => {
+    const conceptoId = valor === '' ? '' : Number(valor);
+    const concepto = conceptosBono.find((c) => c.id === conceptoId);
+    const referencia = Number(concepto?.valor_referencia) || 0;
+    setBonificaciones((prev) => prev.map((b, idx) => (idx === i
+      ? {
+          ...b,
+          concepto_id: conceptoId,
+          valor: b.valor > 0 ? b.valor : referencia,
+        }
+      : b)));
+  };
   const quitarBonificacion = (i: number) =>
     setBonificaciones((prev) => prev.filter((_, idx) => idx !== i));
   const actualizarBonificacion = (i: number, campo: keyof BonificacionLocal, valor: any) =>
@@ -649,7 +770,7 @@ export default function LiquidarColaborador() {
         );
     const bonificacionesEfectivas = esOperario
       ? []
-      : bonificaciones.filter((b) => b.nombre.trim() && b.valor > 0);
+      : bonificaciones.filter((b) => b.valor > 0 && (b.concepto_id !== '' || b.nombre.trim()));
     /*
      * 2026-12-01 — La decisión del complemento solo viaja cuando el preview
      * trajo el bloque: en FIJO y operarios el campo responde 422. Se manda
@@ -671,9 +792,15 @@ export default function LiquidarColaborador() {
         toast.error('Completa el concepto y el valor en las deducciones agregadas');
         return;
       }
-      if (bonificaciones.some((b) => (b.nombre.trim() && b.valor <= 0)
-        || (!b.nombre.trim() && b.valor > 0))) {
-        toast.error('Completa el nombre y el valor en las bonificaciones agregadas');
+      // Una fila vale si tiene monto y, o bien concepto del catálogo, o bien
+      // un nombre escrito. A medias, se avisa en vez de descartarla callando.
+      const bonoIncompleta = (b: BonificacionLocal) => {
+        const tieneAlgo = b.concepto_id !== '' || b.nombre.trim() !== '' || b.valor > 0;
+        const completa = b.valor > 0 && (b.concepto_id !== '' || b.nombre.trim() !== '');
+        return tieneAlgo && !completa;
+      };
+      if (bonificaciones.some(bonoIncompleta)) {
+        toast.error('Completa el concepto (o el nombre) y el valor en las bonificaciones agregadas');
         return;
       }
       // Si hay cuotas de préstamo sin concepto asignado (el catálogo del
@@ -698,7 +825,8 @@ export default function LiquidarColaborador() {
         ? {}
         : {
             bonificaciones: bonificacionesEfectivas.map((b) => ({
-              nombre: b.nombre,
+              concepto_id: b.concepto_id === '' ? undefined : b.concepto_id,
+              nombre: b.nombre.trim() || undefined,
               valor: Number(b.valor),
             })),
             ...complemento,
@@ -1921,15 +2049,78 @@ export default function LiquidarColaborador() {
                 <CardDescription>Se suma al final, después de deducciones</CardDescription>
               </CardHeader>
               <CardContent>
-                <ConceptosEditables
-                  titulo="Bonificaciones"
-                  items={bonificaciones.map((b) => ({ concepto: b.nombre, valor: b.valor }))}
-                  onAgregar={agregarBonificacion}
-                  onCambiar={(i, campo, valor) =>
-                    actualizarBonificacion(i, campo === 'concepto' ? 'nombre' : 'valor', valor)}
-                  onQuitar={quitarBonificacion}
-                  textoVacio="No hay bonificaciones"
-                />
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm text-muted-foreground">Bonificaciones</span>
+                    <Button type="button" size="sm" variant="ghost" onClick={agregarBonificacion}>
+                      <Plus strokeWidth={2} />
+                      Agregar
+                    </Button>
+                  </div>
+                  {bonificaciones.length > 0 ? (
+                    <div className="space-y-2">
+                      {bonificaciones.map((b, idx) => (
+                        <div key={idx} className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+                          {conceptosBono.length > 0 && (
+                            <div className="w-full sm:w-44 sm:shrink-0">
+                              <Select
+                                value={b.concepto_id === '' ? SIN_CONCEPTO : String(b.concepto_id)}
+                                onValueChange={(v) =>
+                                  cambiarConceptoBonificacion(idx, v === SIN_CONCEPTO ? '' : v)}
+                              >
+                                <SelectTrigger aria-label="Concepto de la bonificación">
+                                  <SelectValue placeholder="Concepto" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {conceptosBono.map((c) => (
+                                    <SelectItem key={c.id} value={String(c.id)}>
+                                      {c.nombre}
+                                    </SelectItem>
+                                  ))}
+                                  <SelectItem value={SIN_CONCEPTO}>Otra bonificación</SelectItem>
+                                </SelectContent>
+                              </Select>
+                            </div>
+                          )}
+                          <Input
+                            value={b.nombre}
+                            onChange={(e) => actualizarBonificacion(idx, 'nombre', e.target.value)}
+                            placeholder={b.concepto_id === '' ? 'Nombre de la bonificación' : 'Detalle (opcional)'}
+                            aria-label="Bonificaciones: concepto"
+                            className="min-w-0 flex-1"
+                          />
+                          <InputPesos
+                            value={Number(b.valor) || 0}
+                            onChange={(valor) => actualizarBonificacion(idx, 'valor', valor)}
+                            className="w-28 text-right sm:w-36"
+                            ariaLabel="Bonificaciones: valor"
+                          />
+                          <div className="flex justify-end">
+                            <Button
+                              type="button"
+                              size="icon"
+                              variant="ghost"
+                              className="text-muted-foreground hover:text-destructive"
+                              onClick={() => quitarBonificacion(idx)}
+                              aria-label="Quitar"
+                            >
+                              <Trash2 strokeWidth={2} />
+                            </Button>
+                          </div>
+                        </div>
+                      ))}
+                      <FilaMonto label="Total bonificaciones" value={cop(totales?.totalBoni ?? 0)} />
+                    </div>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">No hay bonificaciones</p>
+                  )}
+                  {conceptosBono.length === 0 && (
+                    <p className="text-xs text-muted-foreground">
+                      Esta finca no tiene conceptos de bonificación. Créalos en
+                      Configuración → Conceptos de nómina para elegirlos aquí.
+                    </p>
+                  )}
+                </div>
               </CardContent>
             </Card>
           )}

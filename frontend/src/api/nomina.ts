@@ -1781,7 +1781,15 @@ export interface ResumenTrabajo {
 }
 
 export interface BonificacionInput {
-  nombre: string;
+  /**
+   * 2026-12-14 (doc §5.3) — Concepto de bonificación del catálogo de la
+   * finca (`BONIFICACION_FIJA` o `BONIFICACION_VARIABLE`). Sin él la fila es
+   * texto libre, queda bajo el genérico `BONIFICACION` y `nombre` pasa a ser
+   * obligatorio. El concepto solo clasifica: el cálculo no cambia.
+   */
+  concepto_id?: number;
+  /** Con concepto es un detalle opcional; sin concepto es obligatorio. */
+  nombre?: string;
   valor: number;
 }
 
@@ -1895,7 +1903,21 @@ export interface DesprendibleData {
     total_bonificaciones: number;
     total_deducciones: number;
     total_neto: number;
-    bonificaciones: { codigo?: string; nombre: string; valor: number; observacion?: string }[];
+    bonificaciones: {
+      codigo?: string;
+      nombre: string;
+      valor: number;
+      observacion?: string;
+      /**
+       * 2026-12-14 (doc §6.2) — Con qué concepto se guardó la fila, para
+       * reconstruirla al re-liquidar. `undefined` en un backend anterior.
+       */
+      concepto_id?: number | null;
+      /** `true` = texto libre bajo el concepto genérico `BONIFICACION`. */
+      es_generica?: boolean;
+      /** Texto listo para pintar, el mismo que imprime el PDF. */
+      etiqueta?: string;
+    }[];
     deducciones: {
       codigo: string;
       nombre: string;
@@ -3330,7 +3352,11 @@ export const nominaApi = {
         T,
       ),
 
-    select: (params?: { tipo?: TipoConcepto; aplica_a?: AplicaA }) =>
+    /**
+     * `tipo` admite varios separados por coma desde 2026-12-14 (doc §8.2),
+     * que es como se piden juntas las dos clases de bonificación.
+     */
+    select: (params?: { tipo?: TipoConcepto | string; aplica_a?: AplicaA }) =>
       apiClient.get<{ data: NominaConcepto[] }>(
         `/v1/tenant/nomina-conceptos/select${toQuery(params)}`,
         T,

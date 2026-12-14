@@ -307,7 +307,11 @@ export default function VerLiquidacion() {
               {liquidacion.bonificaciones.map((b, i) => (
                 <FilaMonto
                   key={i}
-                  label={b.nombre + (b.observacion ? ` (${b.observacion})` : '')}
+                  // `etiqueta` es el texto que ya imprime el PDF (doc §6.2).
+                  // Sin ella, un backend anterior deja "Bonificación
+                  // (genérica) (Bono de cosecha)", el nombre del concepto
+                  // interno delante de lo que escribió el liquidador.
+                  label={b.etiqueta ?? (b.observacion || b.nombre)}
                   value={fmt(b.valor)}
                 />
               ))}
