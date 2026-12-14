@@ -2862,6 +2862,37 @@ Devuelve solo conceptos `activo=true`, livianos para dropdown (incluye `porcenta
 
 ### 8.3 CRUD admin
 
+🆕 **2026-12-14 — detalle para el formulario de edición.** `GET /nomina-conceptos/{id}` — requiere `nomina-conceptos.ver` **o** `nomina-conceptos.gestionar` (quien solo gestiona también abre el formulario). Antes la ruta no existía y respondía 405.
+
+```json
+{
+  "data": {
+    "id": 75, "tenant_id": 5, "codigo": "SALUD", "nombre": "Salud",
+    "tipo": "APORTE_LEGAL", "subtipo": "SALUD",
+    "operacion": "RESTA", "calculo": "PORCENTAJE",
+    "valor_referencia": "4.0000", "base_calculo": "TOTAL_DEVENGADO",
+    "aplica_a": "AMBOS", "es_obligatorio": true, "activo": true,
+    "porcentaje_empleado": "4.00", "porcentaje_empresa": "8.50",
+    "vigente_desde": "2022-12-31T05:00:00.000000Z", "vigente_hasta": null,
+    "afecta_salario_minimo": false, "tipo_remuneracion": "REMUNERADO",
+    "created_at": "2026-06-03T15:20:11.000000Z", "updated_at": "2026-06-03T15:20:11.000000Z",
+    "en_uso": true,
+    "eliminable": false
+  }
+}
+```
+
+- Trae los mismos campos que cada fila de §8.1, más dos que solo existen aquí:
+  - `en_uso`: alguna fila de nómina ya tiene este concepto (es lo que hace responder `CONCEPTO_EN_USO` al `DELETE`).
+  - `eliminable`: `false` si está en uso o es obligatorio. Sirve para deshabilitar "Eliminar" sin esperar el 409.
+- `vigente_desde` / `vigente_hasta` llegan como fecha-hora ISO, igual que en el listado. Para un `<input type="date">` basta con los primeros 10 caracteres; el `PUT` las acepta como `yyyy-mm-dd` o `dd/mm/yyyy`.
+- De lo que devuelve, el `PUT` solo deja cambiar los campos de "Campos editables vía PUT" (abajo): `codigo`, `tipo`, `subtipo`, `operacion` y `calculo` van de solo lectura en el formulario.
+
+| Caso | Respuesta |
+|---|---|
+| El concepto no existe, es de otra finca o el id no es numérico | 404 |
+| Sin `nomina-conceptos.ver` ni `nomina-conceptos.gestionar` | 403 `PERMISSION_DENIED` |
+
 `POST /nomina-conceptos`, `PUT /nomina-conceptos/{id}`, `DELETE /nomina-conceptos/{id}` — requieren `nomina-conceptos.gestionar`. La eliminación se bloquea si el concepto está en uso (`CONCEPTO_EN_USO`) o es obligatorio (`CONCEPTO_OBLIGATORIO`).
 
 **Request (`POST` — ejemplo de un nuevo aporte legal):**
@@ -3743,7 +3774,7 @@ El frontend agrupa **7 sub-secciones** bajo una sola pantalla `Configuración �
 | 3 | Precios de Cosecha (lote × año × $/kg) | `GET/POST/PUT/DELETE /precios-cosecha` | [API_PARAMETRICAS §9](./API_PARAMETRICAS.md) |
 | 4 | Rangos de Abonada (gramos × $/palma) | `GET/POST/PUT/DELETE /precios-abono` | [API_PARAMETRICAS §3](./API_PARAMETRICAS.md) |
 | 5 | Labores de Palma (Cosecha / Plateo / Poda / Fertilización / Sanidad fijas + custom) y Labores de Finca (custom). Cada labor con `tipo_pago` y `precio_palma` | `GET/POST/PUT/DELETE /labores`, `GET /labores/select?categoria=...` | [API_PARAMETRICAS §4](./API_PARAMETRICAS.md) |
-| 6 | Conceptos de Nómina (deducciones + bonificaciones) | `GET/POST/PUT/DELETE /nomina-conceptos` | §7 de este doc |
+| 6 | Conceptos de Nómina (deducciones + bonificaciones) | `GET/POST/PUT/DELETE /nomina-conceptos`, `GET /nomina-conceptos/{id}` (detalle para editar) | §8 de este doc |
 | 7 | Tipos de Horas Extras | `GET/POST/PUT/DELETE /tipos-hora-extra` | [API_PARAMETRICAS §11](./API_PARAMETRICAS.md) |
 | 8 | Tipos de Novedades (motivos de ausencia, con `color`) | `GET/POST/PUT/DELETE /motivos-ausencia` | [API_AUSENCIAS §1](./API_AUSENCIAS.md) |
 | 9 | Préstamos a colaboradores | `GET/POST/PUT/DELETE /prestamos` | §15 de este doc / [API_PRESTAMOS.md](./API_PRESTAMOS.md) |

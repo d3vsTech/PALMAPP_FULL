@@ -53,8 +53,17 @@ const TIPO_API_TO_VISUAL: Record<TipoConceptoApi, TipoVisual> = {
   BONIFICACION_VARIABLE: 'Bonificación Variable',
 };
 
-function esAporteODeduccionLegal(tipo: TipoVisual): boolean {
-  return tipo === 'Aporte Legal' || tipo === 'Deducción Legal';
+/** Modo de cálculo. El backend lo fija al crear y el PUT no lo deja cambiar. */
+type Calculo = NominaConcepto['calculo'];
+
+/**
+ * Al crear, el modo sale del tipo elegido. Al editar manda el `calculo` que
+ * devuelve el backend: en el catálogo hay conceptos donde tipo y cálculo no
+ * coinciden (EMBARGO y RETEFUENTE son legales sin porcentaje; CUOTA_SINDICAL y
+ * BON_ANTIGUEDAD son de porcentaje sin ser legales).
+ */
+function calculoPorTipo(tipo: TipoVisual): Calculo {
+  return tipo === 'Aporte Legal' || tipo === 'Deducción Legal' ? 'PORCENTAJE' : 'VALOR_FIJO';
 }
 
 /** Convierte 'yyyy-mm-dd' (input type=date) a 'dd/mm/yyyy' que prefiere el API. */
@@ -79,6 +88,7 @@ interface FormState {
   nombre: string;
   tipo: TipoVisual;
   operacion: 'SUMA' | 'RESTA';
+  calculo: Calculo;
   porcentajeEmpleado: string;
   porcentajeEmpresa: string;
   valorFijo: string;
@@ -96,6 +106,7 @@ const FORM_VACIO: FormState = {
   nombre: '',
   tipo: 'Aporte Legal',
   operacion: 'RESTA',
+  calculo: 'PORCENTAJE',
   porcentajeEmpleado: '',
   porcentajeEmpresa: '',
   valorFijo: '',
@@ -151,6 +162,7 @@ export default function NuevoConceptoNomina() {
           nombre: c.nombre,
           tipo: TIPO_API_TO_VISUAL[c.tipo] ?? 'Aporte Legal',
           operacion: c.operacion,
+          calculo: c.calculo ?? calculoPorTipo(TIPO_API_TO_VISUAL[c.tipo] ?? 'Aporte Legal'),
           porcentajeEmpleado: pctEmp != null ? String(pctEmp) : '',
           porcentajeEmpresa: pctEmpr != null ? String(pctEmpr) : '',
           valorFijo: c.valor_referencia != null ? formatThousands(c.valor_referencia) : '',
@@ -165,9 +177,14 @@ export default function NuevoConceptoNomina() {
           vigenciaHasta: aIso(c.vigente_hasta),
         });
       })
-      .catch((e: any) => toast.error(e?.message ?? 'No se pudo cargar el concepto'))
+      .catch((e: any) => {
+        // Con un 404 (concepto borrado, enlace viejo) o un 403 no tiene sentido
+        // dejar el formulario abierto con los valores por defecto.
+        toast.error(e?.message ?? 'No se pudo cargar el concepto');
+        volverAConceptos(navigate);
+      })
       .finally(() => setCargando(false));
-  }, [conceptoId]);
+  }, [conceptoId, navigate]);
 
   const handleSave = async () => {
     if (!formData.codigo.trim() || !formData.nombre.trim()) {
@@ -178,21 +195,19 @@ export default function NuevoConceptoNomina() {
       toast.error('La fecha de vigencia es obligatoria');
       return;
     }
-    if (esAporteODeduccionLegal(formData.tipo)) {
+    if (formData.calculo === 'PORCENTAJE') {
       if (!formData.porcentajeEmpleado && !formData.porcentajeEmpresa) {
         toast.error('Debes ingresar al menos un porcentaje');
         return;
       }
-    } else if (!formData.valorFijo) {
+    } else if (formData.calculo === 'VALOR_FIJO' && !formData.valorFijo) {
       toast.error('Debes ingresar un valor fijo');
       return;
     }
 
     const tipoApi = TIPO_VISUAL_TO_API[formData.tipo];
-    const usaPorcentaje = esAporteODeduccionLegal(formData.tipo);
     const pctEmp = formData.porcentajeEmpleado ? Number(formData.porcentajeEmpleado) : null;
     const pctEmpr = formData.porcentajeEmpresa ? Number(formData.porcentajeEmpresa) : null;
-    const valorRef = !usaPorcentaje ? Number(parseCOP(formData.valorFijo)) : null;
 
     setGuardando(true);
     try {
@@ -205,9 +220,12 @@ export default function NuevoConceptoNomina() {
         tipo_remuneracion: formData.tipoRemuneracion,
         vigente_desde: isoADmy(formData.vigenciaDesde),
         vigente_hasta: formData.vigenciaHasta ? isoADmy(formData.vigenciaHasta) : null,
-        ...(usaPorcentaje
+        ...(formData.calculo === 'PORCENTAJE'
           ? { porcentaje_empleado: pctEmp ?? 0, porcentaje_empresa: pctEmpr ?? 0 }
-          : { valor_referencia: valorRef! }),
+          : {}),
+        ...(formData.calculo === 'VALOR_FIJO'
+          ? { valor_referencia: Number(parseCOP(formData.valorFijo)) }
+          : {}),
       };
 
       if (isEditing && conceptoId) {
@@ -218,7 +236,7 @@ export default function NuevoConceptoNomina() {
           tipo: tipoApi,
           subtipo: 'OTRO' as any,
           operacion: formData.operacion,
-          calculo: usaPorcentaje ? 'PORCENTAJE' : 'VALOR_FIJO',
+          calculo: formData.calculo,
           ...comunes,
         };
         await nominaApi.conceptos.crear(payload);
@@ -309,6 +327,7 @@ export default function NuevoConceptoNomina() {
                       ...prev,
                       tipo: value,
                       operacion: esAporte ? 'RESTA' : 'SUMA',
+                      calculo: calculoPorTipo(value),
                     }));
                   }}
                   disabled={isEditing}
@@ -354,11 +373,15 @@ export default function NuevoConceptoNomina() {
         <Card>
           <CardHeader>
             <CardTitle>
-              {esAporteODeduccionLegal(formData.tipo) ? 'Porcentajes' : 'Valor'}
+              {formData.calculo === 'PORCENTAJE'
+                ? 'Porcentajes'
+                : formData.calculo === 'VALOR_FIJO'
+                  ? 'Valor'
+                  : 'Cálculo'}
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            {esAporteODeduccionLegal(formData.tipo) ? (
+            {formData.calculo === 'PORCENTAJE' ? (
               <div className="grid gap-4 md:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="porcEmpleado">% Empleado</Label>
@@ -418,7 +441,7 @@ export default function NuevoConceptoNomina() {
                   </div>
                 </div>
               </div>
-            ) : (
+            ) : formData.calculo === 'VALOR_FIJO' ? (
               <div className="space-y-2">
                 <Label htmlFor="valorFijo">
                   Valor Fijo <span className="text-destructive">*</span>
@@ -455,6 +478,11 @@ export default function NuevoConceptoNomina() {
                   </div>
                 )}
               </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Este concepto se calcula con una fórmula del backend. No tiene
+                porcentaje ni valor fijo que editar aquí.
+              </p>
             )}
           </CardContent>
         </Card>

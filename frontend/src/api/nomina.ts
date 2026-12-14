@@ -2853,7 +2853,8 @@ export interface NominaConcepto {
   tipo: TipoConcepto;
   subtipo: SubtipoConcepto | null;
   operacion: 'SUMA' | 'RESTA';
-  calculo: 'PORCENTAJE' | 'VALOR_FIJO';
+  /** FORMULA existe en el catálogo (RETEFUENTE): ni porcentaje ni monto fijo. */
+  calculo: 'PORCENTAJE' | 'VALOR_FIJO' | 'FORMULA';
   /** Porcentaje legacy (cuando solo se usaba uno). Suele venir null si los campos
    *  `porcentaje_empleado`/`porcentaje_empresa` están poblados. */
   porcentaje?: number | null;
@@ -2879,6 +2880,12 @@ export interface NominaConcepto {
   afecta_salario_minimo?: boolean;
   /** REMUNERADO: cuenta para prestaciones sociales. NO_REMUNERADO: no. */
   tipo_remuneracion?: TipoRemuneracion;
+
+  // ─── Solo en GET /nomina-conceptos/{id} (doc §8.3) ──────────────────────
+  /** Alguna fila de nómina ya usa este concepto: el DELETE respondería 409. */
+  en_uso?: boolean;
+  /** false si está en uso o es obligatorio. */
+  eliminable?: boolean;
 }
 
 // ─── Endpoints ────────────────────────────────────────────────────────────────
@@ -3344,8 +3351,11 @@ export const nominaApi = {
         T,
       ),
 
-    /** GET /v1/tenant/nomina-conceptos/{id} — detalle completo (incluye
-     *  porcentaje/valor_referencia que a veces no vienen en el listar). */
+    /**
+     * GET /v1/tenant/nomina-conceptos/{id} — detalle completo para el
+     * formulario de edición (doc §8.3). Trae además `en_uso` y `eliminable`.
+     * Permiso: `nomina-conceptos.ver` o `nomina-conceptos.gestionar`.
+     */
     ver: (id: number) =>
       apiClient.get<{ data: NominaConcepto }>(
         `/v1/tenant/nomina-conceptos/${id}`,

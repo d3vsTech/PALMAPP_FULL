@@ -444,8 +444,10 @@ export const router = createBrowserRouter([
 
       { path: 'perfil',                          element: conSuspense(<MiPerfil />) },
       { path: 'configuracion',                   element: <ProtectedRoute permiso="configuracion.editar">{conSuspense(<Configuracion />)}</ProtectedRoute> },
-      { path: 'configuracion/conceptos/nuevo',   element: <ProtectedRoute permiso="configuracion.editar">{conSuspense(<NuevoConceptoNomina />)}</ProtectedRoute> },
-      { path: 'configuracion/conceptos/editar',  element: <ProtectedRoute permiso="configuracion.editar">{conSuspense(<NuevoConceptoNomina />)}</ProtectedRoute> },
+      // Los conceptos son la excepcion documentada de Configuracion: el backend
+      // pide nomina-conceptos.gestionar para crear y editar, no configuracion.editar.
+      { path: 'configuracion/conceptos/nuevo',   element: <ProtectedRoute permiso="nomina-conceptos.gestionar">{conSuspense(<NuevoConceptoNomina />)}</ProtectedRoute> },
+      { path: 'configuracion/conceptos/editar',  element: <ProtectedRoute permiso="nomina-conceptos.gestionar">{conSuspense(<NuevoConceptoNomina />)}</ProtectedRoute> },
       { path: 'configuracion/extractoras/nueva',     element: <ProtectedRoute permiso="configuracion.editar">{conSuspense(<NuevaExtractora />)}</ProtectedRoute> },
       { path: 'configuracion/extractoras/editar/:id', element: <ProtectedRoute permiso="configuracion.editar">{conSuspense(<NuevaExtractora />)}</ProtectedRoute> },
       { path: 'configuracion/terceros/nuevo',        element: <ProtectedRoute permiso="configuracion.editar">{conSuspense(<NuevoTerceroWizard />)}</ProtectedRoute> },

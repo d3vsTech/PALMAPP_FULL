@@ -54,28 +54,30 @@ Catálogo de variedades de palma (híbrido, ténera, dura).
 
 ### Tipos válidos
 
+Fuente única de verdad: `App\Models\Semilla::TIPOS`.
+
 | Valor | Descripción |
 |-------|-------------|
-| `Africana` | Elaeis guineensis africana |
-| `Híbrido` | Híbrido interespecífico OxG |
-| `Compacta` | Variedad compacta |
-| `Americana` | Elaeis oleifera americana |
 | `HIBRIDO_TENERA` | Híbrido Ténera DxP (*Elaeis guineensis*) — variedades Dura × Pisífera |
 | `HIBRIDO_OXG` | Híbrido OxG (*Elaeis oleifera × E. guineensis*) — tolerante a Pudrición del cogollo |
 
+> Son los mismos tipos que carga el aprovisionamiento de tenants (`SemillaSeeder` / `TenantController@store`).
+
 ### Crear / Editar
+
+`nombre` está limitado a **50 caracteres** (largo real de la columna).
 
 ```json
 // POST /semillas
 {
-  "tipo": "Africana",
-  "nombre": "Elaeis Guineensis"
+  "tipo": "HIBRIDO_OXG",
+  "nombre": "OxG Tumaco RC1"
 }
 
 // PUT /semillas/{id}
 {
-  "tipo": "Híbrido",
-  "nombre": "Híbrido OxG",
+  "tipo": "HIBRIDO_TENERA",
+  "nombre": "Deli x AVROS",
   "estado": false
 }
 ```
@@ -198,7 +200,7 @@ Catálogo único de labores agrupado en una sola tabla `labores` con discriminad
 
 | Tipo | `categoria` | `es_sistema` | `tipo` | Notas |
 |---|---|---|---|---|
-| **Fijas del sistema** (5 por tenant) | `PALMA` | `true` | `COSECHA` / `PLATEO` / `PODA` / `FERTILIZACION` / `SANIDAD` | Sembradas al provisionar el tenant. No se pueden borrar ni renombrar. Solo se editan `tipo_pago`, `precio_palma`, `estado`. |
+| **Fijas del sistema** (6 por tenant) | `PALMA` | `true` | `COSECHA` / `PLATEO` / `PODA` / `FERTILIZACION` / `SANIDAD` / `OTROS` | Sembradas al provisionar el tenant. No se pueden borrar ni renombrar. Solo se editan `tipo_pago`, `precio_palma`, `estado`. `OTROS` es el cajón de sastre para trabajos de palma sin categoría propia — default `JORNAL_FIJO`, sin sub-actividades. |
 | **Custom de palma** | `PALMA` | `false` | `null` | Labores personalizadas del tenant. `tipo_pago` configurable. Aparecen junto a las fijas en el dropdown del wizard. |
 | **Custom de finca** | `FINCA` | `false` | `null` | Trabajos manuales de mantenimiento (reparaciones, transporte interno, etc.). `tipo_pago` siempre `JORNAL_FIJO` (forzado por el modelo). |
 
@@ -211,7 +213,7 @@ Catálogo único de labores agrupado en una sola tabla `labores` con discriminad
 | `GET` | `/labores/select` | `configuracion.editar` **o** `operaciones.crear\|editar` | Dropdown sin paginación para el wizard. Filtros: `?categoria=PALMA\|FINCA` (recomendado), `?estado=false` para inactivas. Incluye `tipo_pago`, `precio_palma`, `es_sistema` y `requiere_cosecha_workflow`. |
 | `GET` | `/labores` | `configuracion.editar` | Listar labores (paginado, con filtros). |
 | `GET` | `/labores/{id}` | `configuracion.editar` | Ver detalle. |
-| `POST` | `/labores` | `configuracion.editar` | Crear labor **custom** (palma o finca). Las 5 fijas no se crean por API. |
+| `POST` | `/labores` | `configuracion.editar` | Crear labor **custom** (palma o finca). Las 6 fijas no se crean por API. |
 | `PUT` | `/labores/{id}` | `configuracion.editar` | Actualizar. Fijas: solo `tipo_pago` / `precio_palma` / `estado`. Custom: todo excepto `categoria`, `tipo`, `es_sistema`. |
 | `DELETE` | `/labores/{id}` | `configuracion.editar` | Eliminar custom. Fijas devuelven 403. |
 
@@ -221,7 +223,7 @@ Catálogo único de labores agrupado en una sola tabla `labores` con discriminad
 |---|---|---|
 | `search` | string | Busca en `nombre` (parcial, ilike). |
 | `categoria` | `PALMA` \| `FINCA` | Filtra por categoría. |
-| `tipo` | `COSECHA` \| `PLATEO` \| `PODA` \| `FERTILIZACION` \| `SANIDAD` | Filtra por tipo (solo aplica a fijas). |
+| `tipo` | `COSECHA` \| `PLATEO` \| `PODA` \| `FERTILIZACION` \| `SANIDAD` \| `OTROS` | Filtra por tipo (solo aplica a fijas). |
 | `tipo_pago` | `POR_PALMA` \| `JORNAL_FIJO` | Filtra por tipo de pago. |
 | `es_sistema` | boolean | Filtra fijas vs custom. |
 | `estado` | boolean | Filtra activas vs inactivas. |
@@ -238,6 +240,7 @@ Catálogo único de labores agrupado en una sola tabla `labores` con discriminad
     { "id": 15, "nombre": "Poda",          "categoria": "PALMA", "tipo": "PODA",          "tipo_pago": "POR_PALMA",   "precio_palma": "80.00", "es_sistema": true,  "requiere_cosecha_workflow": false },
     { "id": 16, "nombre": "Fertilización", "categoria": "PALMA", "tipo": "FERTILIZACION", "tipo_pago": "POR_PALMA",   "precio_palma": null,    "es_sistema": true,  "requiere_cosecha_workflow": false },
     { "id": 17, "nombre": "Sanidad",       "categoria": "PALMA", "tipo": "SANIDAD",       "tipo_pago": "JORNAL_FIJO", "precio_palma": null,    "es_sistema": true,  "requiere_cosecha_workflow": false },
+    { "id": 18, "nombre": "Otros",         "categoria": "PALMA", "tipo": "OTROS",         "tipo_pago": "JORNAL_FIJO", "precio_palma": null,    "es_sistema": true,  "requiere_cosecha_workflow": false },
     { "id": 32, "nombre": "Resiembra",     "categoria": "PALMA", "tipo": null,            "tipo_pago": "POR_PALMA",   "precio_palma": "1500.00","es_sistema": false, "requiere_cosecha_workflow": false }
   ]
 }
@@ -322,7 +325,7 @@ Los campos `categoria`, `tipo` y `es_sistema` son inmutables (silenciosamente de
 | `nombre` | Requerido en POST. Único por tenant. Max 100 chars. Las fijas tienen nombre canónico inmutable. |
 | `tipo_pago` | Requerido en POST si `categoria=PALMA`. FINCA fuerza `JORNAL_FIJO`. |
 | `precio_palma` | Opcional. POR_PALMA: precio por palma. JORNAL_FIJO: valor plano. `null` = aún no configurado → los jornales se guardan con `valor_total=null` y se hidratan al configurar precio. |
-| `tipo` | Inmutable. Solo aplica a fijas (COSECHA, PLATEO, PODA, FERTILIZACION, SANIDAD). Custom siempre `null`. |
+| `tipo` | Inmutable. Solo aplica a fijas (COSECHA, PLATEO, PODA, FERTILIZACION, SANIDAD, OTROS). Custom siempre `null`. |
 | `es_sistema` | Inmutable. POST siempre crea con `false`. |
 
 ### Efectos de `tipo_pago` en el cálculo del jornal
@@ -395,7 +398,7 @@ El admin puede crear varios registros baseline para el mismo lote con fechas dis
 | Campo | Tipo | Requerido | Notas |
 |---|---|---|---|
 | `lote_id` | integer | ✔ | Debe existir en `lotes` |
-| `promedio` | decimal | ✔ | min: 0, max: 99999999.99 |
+| `promedio` | decimal(12,4) | ✔ | min: 0, max: 99999999.9999, hasta 4 decimales (`decimal:0,4`). Es kg/gajo: se guarda y se devuelve con 4 decimales (`"14.5557"`). |
 | `anio` | integer | ✔ | min: 2000, max: 2100 |
 | `fecha` | date | — | Fecha del promedio. Usada por nómina para filtrar registros del período. Si se omite, el registro queda sin fecha y **no entra en el cálculo de nómina por período** (solo sirve como fallback baseline si no hay promedios con fecha en el rango). |
 
@@ -544,11 +547,12 @@ Configuración del tenant para el módulo de nómina. Solo 2 endpoints (ver y ed
     "tipo_pago_nomina": "QUINCENAL",
     "salario_minimo_vigente": 1300000.00,
     "auxilio_transporte": 162000.00,
-    "divisor_jornada_mensual": 240,
+    "divisor_jornada_mensual": 210,
     "dia_inicio_q1": 1,
     "dia_fin_q1": 15,
     "dia_inicio_q2": 16,
     "dia_fin_q2": 31,
+    "complemento_smlv_modo": "POR_PERIODO",
     "moneda": "COP",
     "zona_horaria": "America/Bogota",
     "pais": "CO"
@@ -558,7 +562,7 @@ Configuración del tenant para el módulo de nómina. Solo 2 endpoints (ver y ed
 
 ### Editar (PUT)
 
-Editables: los 8 campos listados abajo. Los demás (`moneda`, `zona_horaria`, `pais`) son de solo lectura.
+Editables: los campos listados abajo. Los demás (`moneda`, `zona_horaria`, `pais`) son de solo lectura.
 
 > **El PUT acepta payloads parciales (todos los campos son `sometimes`).** El frontend está dividido en varias vistas y cada una manda **solo los campos que controla** — no es necesario re-enviar el resto. La validación cruzada de fechas combina lo que llega con los valores actuales en BD, así que mandar un único campo es seguro y no produce falsos `CORTE_QUINCENA_INVALIDO`.
 
@@ -592,13 +596,19 @@ PUT /configuracion/nomina
 ```
 
 ```json
+// Vista "Complemento de salario mínimo" (2026-12-01) — solo la regla
+PUT /configuracion/nomina
+{ "complemento_smlv_modo": "CIERRE_DE_MES" }
+```
+
+```json
 // Payload completo (también válido, p.ej. desde un único formulario)
 PUT /configuracion/nomina
 {
   "tipo_pago_nomina": "QUINCENAL",
   "salario_minimo_vigente": 1300000.00,
   "auxilio_transporte": 162000.00,
-  "divisor_jornada_mensual": 240,
+  "divisor_jornada_mensual": 210,
   "dia_inicio_q1": 1,
   "dia_fin_q1": 15,
   "dia_inicio_q2": 16,
@@ -611,12 +621,37 @@ PUT /configuracion/nomina
 | `tipo_pago_nomina` | string | `QUINCENAL` o `MENSUAL` |
 | `salario_minimo_vigente` | decimal | Salario mínimo legal vigente |
 | `auxilio_transporte` | decimal | Auxilio de transporte vigente |
-| `divisor_jornada_mensual` | integer (1-480) | Divisor mensual para calcular `valor_hora = salario_base / divisor`. Valores típicos: `240` (48h/sem, CST tradicional) y `210` (42h/sem, Ley 2101/2021). |
+| `divisor_jornada_mensual` | integer (1-480) | Divisor mensual para calcular `valor_hora = base / divisor`. Valores típicos: **`210` (42h/sem, Ley 2101/2021 — default vigente)** y `240` (48h/sem, CST tradicional / postura MinTrabajo). Para PRODUCCION la base es `jornales+cosecha del período`; para FIJO es `salario_base` — ver [API_HORAS_EXTRA §2.3](./API_HORAS_EXTRA.md). |
 | `horas_semanales` | integer (1-96) | **Alias conveniente de `divisor_jornada_mensual`** — acepta cualquier número de horas semanales y el backend calcula `divisor = horas × 5`. Si se envían ambos campos, `horas_semanales` tiene prioridad. |
 | `dia_inicio_q1` | integer (1-31) | Día de inicio de la 1ª quincena. Default `1`. |
 | `dia_fin_q1` | integer (1-31) | Día de fin de la 1ª quincena. Default `15`. Debe ser ≥ `dia_inicio_q1`. |
 | `dia_inicio_q2` | integer (1-31) | Día de inicio de la 2ª quincena. Default `16`. Debe ser > `dia_fin_q1` (sin solapamiento). |
 | `dia_fin_q2` | integer (1-31) | Día de fin de la 2ª quincena. Default `31`. Debe ser ≥ `dia_inicio_q2`. **Si supera el último día del mes, se clampea automáticamente** (ej. `31` en febrero → 28/29). |
+| `complemento_smlv_modo` | string | 🆕 (2026-12-01) `POR_PERIODO` (default) o `CIERRE_DE_MES`. Cómo arranca el interruptor "Aplicar complemento de salario mínimo" en la liquidación de cada colaborador de PRODUCCION. Ver la sección siguiente. 422 con otro valor. |
+
+### 🆕 Complemento de salario mínimo — `complemento_smlv_modo` (2026-12-01)
+
+A un colaborador de PRODUCCION que no alcanza el salario mínimo proporcional a sus días, la nómina le paga la diferencia (el "complemento", CST arts. 145-146). El liquidador decide por colaborador si lo aplica, con un interruptor en el editor de liquidación. Este campo define **cómo arranca ese interruptor**; no lo bloquea: el usuario puede cambiarlo fila por fila en cualquier nómina.
+
+| Valor | Nóminas intermedias (1ª quincena, cortes a la medida) | Nómina que cierra el mes (termina el último día del mes) |
+|---|---|---|
+| `POR_PERIODO` (default) | Encendido: paga el complemento de esa nómina | Encendido |
+| `CIERRE_DE_MES` | **Apagado**: no paga complemento | Encendido |
+
+En los dos modos, la nómina que cierra el mes calcula el complemento sobre el **mes acumulado**: paga lo que le falta al mes completo, contando lo ganado y lo ya pagado en las nóminas anteriores del mes.
+
+**Para que una empresa pague el complemento solo al cierre de mes** (el ajuste pedido el 2026-12-01), el valor debe ser `CIERRE_DE_MES`:
+
+```json
+PUT /configuracion/nomina
+{ "complemento_smlv_modo": "CIERRE_DE_MES" }
+```
+
+- Toda empresa nace y queda en `POR_PERIODO` tras la migración; el cambio se hace una vez por empresa.
+- Aplica desde la siguiente liquidación. No modifica filas ya liquidadas: una fila liquidada conserva la decisión con la que se guardó.
+- El cambio queda en la auditoría de configuración.
+
+Detalle del cálculo, del interruptor y de los avisos: [API_NOMINA.md](./API_NOMINA.md) §5.1 (`garantia_smlv`), §6.1 (cierre) y §9.2. Entrega para el front: [ENTREGA_FRONT_COMPLEMENTO_SMLV.md](./ENTREGA_FRONT_COMPLEMENTO_SMLV.md).
 
 ### Notas para la UI de Configuración → Nómina
 
@@ -968,6 +1003,8 @@ Datos de identificación de la empresa, representante legal y ubicación/contact
 
 > El endpoint legacy `PUT /configuracion/finca` sigue activo como alias.
 
+> **Content-Type — excepción a la cabecera global de esta doc.** Sin logo, el `PUT` va como `application/json`. **Con logo, el request debe enviarse como `POST` con el campo `_method=PUT` y `multipart/form-data`.** PHP solo procesa cuerpos multipart en peticiones `POST`: un `PUT` real con `FormData` llega al backend sin campos ni archivo y responde **422 `NO_DATA`**. Laravel enruta el `POST` + `_method=PUT` al mismo endpoint. Es el mismo patrón del avatar del colaborador ([API_COLABORADORES.md](./API_COLABORADORES.md)).
+
 ### Respuesta (GET)
 
 ```json
@@ -978,6 +1015,7 @@ Datos de identificación de la empresa, representante legal y ubicación/contact
     "tipo_persona": "JURIDICA",
     "nit": "900.123.456-7",
     "razon_social": "AGRO CAMPO S.A.S.",
+    "nombre_comercial": null,
     "actividad_economica": "Cultivo de palma para aceite",
     "representante_nombre": "Juan Carlos Pérez Gómez",
     "representante_cedula": "16.123.456",
@@ -989,25 +1027,28 @@ Datos de identificación de la empresa, representante legal y ubicación/contact
     "telefono": "+57 300 123 4567",
     "telefono_fijo": "+57 (2) 123 4567",
     "sitio_web": "www.agrocampo.com",
-    "logo_url": "https://..."
+    "logo_url": "https://api.tu-dominio.com/storage/tenants/1/logo/abc123.png"
   }
 }
 ```
 
+> `logo_url` es la URL pública **absoluta** del logo, o **`null` si la finca no ha cargado logo** (nunca una URL vacía). Es exactamente el mismo valor que llega en `tenant.logo_url` del login, `select-tenant` y `/me` ([API_AUTH_FINCA.md](./API_AUTH_FINCA.md)), así que el front puede usar cualquiera de las dos fuentes para pintar el logo en el header.
+
 ### Editar (PUT)
 
-Todos los campos son opcionales (`sometimes`). Logo se envía como `multipart/form-data`.
+Todos los campos son opcionales (`sometimes`): enviar solo lo que cambie. `nombre` es obligatorio si `tipo_persona = NATURAL` y `razon_social` si `tipo_persona = JURIDICA`.
 
 | Campo | Tipo | Descripción |
 |-------|------|-------------|
-| `nombre` | string(100) | Nombre de la empresa |
+| `nombre` | string(100) | Nombre de la empresa. En persona natural: nombre completo del titular (nombres + apellidos) |
 | `tipo_persona` | string | `NATURAL` o `JURIDICA` |
-| `nit` | string(20) | NIT único por tenant |
-| `razon_social` | string(200) | Razón social |
+| `nit` | string(20) | Número de identificación, único por tenant: NIT (jurídica) o cédula (natural) |
+| `razon_social` | string(200) | Razón social (persona jurídica) |
+| `nombre_comercial` | string(200) \| null | Nombre comercial (persona natural; equivale a la razón social). Opcional: vacío o `null` lo borra y la finca se presenta con `nombre` |
 | `actividad_economica` | string(200) | Actividad económica principal |
-| `representante_nombre` | string(200) | Nombre completo del representante legal |
-| `representante_cedula` | string(20) | Cédula del representante legal |
-| `representante_cargo` | string(100) | Cargo del representante legal |
+| `representante_nombre` | string(200) | Nombre completo del representante legal (persona jurídica) |
+| `representante_cedula` | string(20) | Cédula del representante legal (persona jurídica) |
+| `representante_cargo` | string(100) | Cargo del representante legal (persona jurídica) |
 | `direccion` | string(200) | Dirección física |
 | `departamento` | string(100) | Departamento |
 | `municipio` | string(100) | Municipio |
@@ -1015,13 +1056,40 @@ Todos los campos son opcionales (`sometimes`). Logo se envía como `multipart/fo
 | `telefono` | string(20) | Celular |
 | `telefono_fijo` | string(20) | Teléfono fijo |
 | `sitio_web` | string(200) | Sitio web |
-| `logo` | file | Imagen del logo (jpeg/jpg/png/webp, máx 2MB) |
+| `logo` | file | Imagen del logo (jpeg/jpg/png/webp, máx 2MB). Va **solo** en `multipart/form-data` con `POST` + `_method=PUT` (ver nota arriba). El campo se llama `logo`, no `logo_url`. |
+
+> **Persona natural vs. jurídica en los PDF.** Los desprendibles identifican al empleador según `tipo_persona`: la jurídica sale con `razon_social` y `NIT …`; la natural con `nombre_comercial` (o `nombre`) y `C.C. …`, y el pie agrega el nombre completo del titular cuando hay nombre comercial. El mapeo campo a campo del formulario está en [API_CONFIGURACION_PERFIL.md](./API_CONFIGURACION_PERFIL.md#persona-jurídica-y-persona-natural-qué-va-en-cada-campo).
+
+### Subir o cambiar el logo
+
+```javascript
+const fd = new FormData();
+fd.append('_method', 'PUT');          // obligatorio: PHP no procesa multipart en un PUT real
+fd.append('logo', logoFile);          // input.files[0]; puede ir solo, sin más campos
+fd.append('nombre', 'AGRO CAMPO S.A.S.'); // opcional: texto y logo en el mismo request
+
+// No fijar Content-Type a mano: axios pone multipart/form-data con el boundary correcto.
+const { data } = await axios.post('/api/v1/tenant/configuracion/info-empresa', fd, {
+  headers: { Authorization: `Bearer ${token}`, 'X-Tenant-Id': tenantId },
+});
+
+tenantStore.logo_url = data.data.logo_url; // ya es la URL pública final, lista para el <img>
+```
+
+Reglas del logo:
+
+- Se guarda en el disco público en `tenants/{tenant_id}/logo/` con nombre aleatorio; **el logo anterior se borra** al subir uno nuevo, así que no hace falta cache-busting.
+- La respuesta del `PUT` devuelve el objeto completo con el nuevo `logo_url`; con eso el front actualiza el store sin volver a llamar a `/me`.
+- No existe endpoint para **quitar** el logo: solo se reemplaza.
+- El servidor debe tener el enlace `public/storage` (`php artisan storage:link`); sin él las URLs responden 404.
 
 ### Errores específicos
 
 | Código HTTP | code | Descripción |
 |-------------|------|-------------|
 | 422 | `NIT_DUPLICATED` | Ya existe otra finca con el mismo NIT |
+| 422 | `NO_DATA` | No llegó ningún campo. Causa típica: `FormData` enviado con `PUT` real en vez de `POST` + `_method=PUT`. |
+| 422 | — | `logo` no es imagen, formato distinto de jpeg/jpg/png/webp, o supera 2MB (`errors.logo`). |
 
 ---
 
@@ -1051,7 +1119,17 @@ Parámetros legales colombianos por tenant: año fiscal, SMMLV, auxilio de trans
     "fecha_limite_prima_segundo_semestre": "20 de diciembre",
     "dias_vacaciones_anuales": 15,
     "dias_anio_comercial": 360,
-    "dias_mes_comercial": 30
+    "dias_mes_comercial": 30,
+    "liq_auxilio_modo": "DEVENGADO_REAL",
+    "liq_intereses_dias_modo": "DIAS_VINCULACION",
+    "liq_descontar_suspensiones": true,
+    "liq_promedio_excluye_incapacidad": true,
+    "liq_prima_descontar_suspensiones": false,
+    "liq_vacaciones_sabado_habil": true,
+    "liq_vacaciones_anticipadas": false,
+    "uvt_vigente": "52374.00",
+    "liq_final_deducir_seguridad_social": true,
+    "liq_final_descontar_prestamos": true
   }
 }
 ```
@@ -1073,8 +1151,20 @@ Todos los campos son opcionales (`sometimes`).
 | `dias_vacaciones_anuales` | integer | 1–365 | Días de vacaciones remuneradas anuales (CST: 15) |
 | `dias_anio_comercial` | integer | 1–999 | Días del año comercial para cálculos (estándar: 360) |
 | `dias_mes_comercial` | integer | 1–99 | Días del mes comercial para cálculos (estándar: 30) |
+| `liq_auxilio_modo` | string | `DEVENGADO_REAL` \| `MENSUAL_COMPLETO` | Cómo entra el auxilio de transporte en la base de cesantías/intereses/prima. `DEVENGADO_REAL` (default): suma lo pagado en las nóminas cerradas del período (el auxilio se causa por día de servicio, Dec. 1258/1959 art. 5). `MENSUAL_COMPLETO`: valor mensual vigente completo si el colaborador tiene derecho (≤ 2 SMLV y `subsidio_transporte`); pro-trabajador, mayor costo. |
+| `liq_intereses_dias_modo` | string | `DIAS_VINCULACION` \| `DIAS_COMPUTADOS` | Días de la fórmula de intereses de cesantías. `DIAS_VINCULACION` (default): fracción de año de vínculo (Ley 52/1975); las suspensiones ya redujeron la cesantía y no se descuentan dos veces. `DIAS_COMPUTADOS`: los mismos días de la cesantía (paga menos; sin respaldo en el art. 53 CST). |
+| `liq_descontar_suspensiones` | boolean | — | Si los permisos no remunerados y las suspensiones disciplinarias descuentan días de cesantías (CST art. 53: "pueden descontarse", es una facultad). Default `true`. Se aplica igual todos los años y queda congelado en cada período. |
+| `liq_promedio_excluye_incapacidad` | boolean | — | Si los días de incapacidad EPS/ARL y licencias de maternidad/paternidad se excluyen del divisor del promedio salarial (base = "salario normal", CST art. 227). Default `true`. Con `false` el promedio incluye esos días (CSJ SL1659-2025 solo obliga a excluir suspensiones). |
+| `liq_prima_descontar_suspensiones` | boolean | — | **Prima de servicios (PR-L7).** Si los permisos no remunerados y las suspensiones disciplinarias descuentan días de la **prima**. Parámetro propio porque la doctrina está dividida: la CSJ Sala Laboral (18-sep-1980 y 9-nov-1990) sostiene que el art. 53 CST es taxativo y no autoriza el descuento en la prima; el Concepto Mintrabajo 55765/2021 sostiene que el art. 306 paga "proporcionalmente al tiempo trabajado". Default **`false`** (posición jurisprudencial, sin riesgo de reliquidación). Independiente de `liq_descontar_suspensiones` (cesantías). Congelado en cada período de prima y explicado en el comprobante. Neutro en valor para PRODUCCION con `DEVENGADO_REAL` (ambas vías dan Σ devengado ÷ 12); solo cambia la prima del FIJO. |
+| `liq_vacaciones_sabado_habil` | boolean | — | **Vacaciones (PR-L8).** Si el sábado cuenta como día hábil al contar los 15 días de vacaciones (CST art. 186). Domingos y festivos (Ley 51/1983) nunca cuentan; el sábado cuenta si la jornada de la empresa lo incluye (Mintrabajo). Default **`true`** (las fincas operan de lunes a sábado). Con `false`, 15 hábiles desde un lunes terminan 4 días calendario más tarde y se pagan más días. Congelado en `vacaciones.parametros_snapshot` de cada liquidación. |
+| `liq_vacaciones_anticipadas` | boolean | — | **Vacaciones (PR-L8).** Si se pueden liquidar días del período de causación **en curso** (lo causado proporcionalmente, nunca más). Default **`false`**: solo se liquidan períodos completos. Con `true` la liquidación avisa con `VACACIONES_ANTICIPADAS`; es riesgo del empleador porque si el trabajador se retira antes no puede exigírsele reintegro (Concepto Mintrabajo 14188). Congelado en `vacaciones.parametros_snapshot`. |
+| `uvt_vigente` | decimal | min:0 | **Liquidación final (PR-L9).** UVT del año (2026: **52.374**, Res. DIAN 000238/2025). Solo alimenta advertencias **informativas** de retención en la fuente en la liquidación final: `POSIBLE_RETENCION_INDEMNIZACION` si el salario mensual supera 204 UVT (ET 401-3) y `POSIBLE_RETENCION_PRESTACIONES` si supera 350 UVT (ET 206-4). La retención no se calcula (PR-L10). Congelado en `liquidaciones.parametros_snapshot`. |
+| `liq_final_deducir_seguridad_social` | boolean | — | **Liquidación final (PR-L9).** Si en la liquidación final se descuentan salud y pensión del trabajador **solo sobre lo salarial** pagado allí (el `SALARIO_PENDIENTE` manual; Ley 100/1993 art. 17). Las cesantías, sus intereses, la prima, las vacaciones compensadas y la indemnización nunca cotizan. Default **`true`**; el formulario puede sobrescribirlo por liquidación (`deducciones.seguridad_social`). Con `false` y salario pendiente > 0 advierte `SEGURIDAD_SOCIAL_NO_APLICADA`. |
+| `liq_final_descontar_prestamos` | boolean | — | **Liquidación final (PR-L9).** Si por defecto se proponen descontar los préstamos `VIGENTE` del colaborador por su **saldo completo** (CST arts. 149-150, con `autorizacion_escrita`). Default **`true`**. El formulario decide préstamo a préstamo (`deducciones.prestamos[]`); sin lista explícita se aplica este default. Al pagar la liquidación las cuotas se saldan con medio `LIQUIDACION_FINAL`. |
 
-> **Valores default al crear un tenant:** `anio_vigente = año_actual`, `tasa_interes_cesantias = 12`, fechas con los valores legales colombianos estándar, `dias_vacaciones_anuales = 15`, `dias_anio_comercial = 360`, `dias_mes_comercial = 30`.
+> **Valores default al crear un tenant:** `anio_vigente = año_actual`, `tasa_interes_cesantias = 12`, fechas con los valores legales colombianos estándar (`fecha_limite_prima_primer_semestre = "30 de junio"`, `fecha_limite_prima_segundo_semestre = "20 de diciembre"`, que se aplican en el **mismo año** del período; cesantías e intereses vencen en el año siguiente), `dias_vacaciones_anuales = 15`, `dias_anio_comercial = 360`, `dias_mes_comercial = 30`, `liq_auxilio_modo = DEVENGADO_REAL`, `liq_intereses_dias_modo = DIAS_VINCULACION`, `liq_descontar_suspensiones = true`, `liq_promedio_excluye_incapacidad = true`, `liq_prima_descontar_suspensiones = false`, `liq_vacaciones_sabado_habil = true`, `liq_vacaciones_anticipadas = false`, `uvt_vigente = 52374`, `liq_final_deducir_seguridad_social = true`, `liq_final_descontar_prestamos = true`.
+
+> **Módulo Liquidaciones.** Los diez parámetros `liq_*` / `uvt_vigente` se **congelan** al confirmar cada liquidación: los cinco de cesantías, intereses y prima en `liquidacion_periodos.parametros_snapshot` (`liq_prima_descontar_suspensiones` solo en los de prima), los dos de vacaciones en `vacaciones.parametros_snapshot` (PR-L8) y todos ellos más los tres de la liquidación final en `liquidaciones.parametros_snapshot` (PR-L9), de modo que una liquidación ya cerrada no cambia si el tenant modifica la configuración después. `dias_mes_comercial` es además el tope de la cola sin nómina cerrada que la prima, las vacaciones y la liquidación final proyectan (30 días) y el divisor del valor día de vacaciones e indemnización; `dias_vacaciones_anuales` (15) es el numerador de la causación proporcional. Fundamento y fórmulas en [PLAN_CESANTIAS_INTERESES.md](PLAN_CESANTIAS_INTERESES.md) §3 y §6, [PLAN_PRIMA_SERVICIOS.md](PLAN_PRIMA_SERVICIOS.md) §3 y §6, [PLAN_VACACIONES.md](PLAN_VACACIONES.md) §3 y §6 y [PLAN_LIQUIDACION_FINAL.md](PLAN_LIQUIDACION_FINAL.md) §3 y §6. Nota: el flag `afecta_prestaciones` de los motivos de ausencia (§ Motivos de ausencia) **no** lo consume ningún cálculo; la política de días de las prestaciones se decide por `tipo` de ausencia.
 
 ---
 
@@ -1377,8 +1467,8 @@ Catálogo paramétrico por tenant que alimenta el dropdown "Motivo" del wizard d
 | `GET` | `/motivos-ausencia/select` | `configuracion.editar` **o** `operaciones.crear` **o** `operaciones.editar` | Dropdown sin paginación (solo activos). Incluye `tipo_base` + flags + `color`. |
 | `GET` | `/motivos-ausencia` | `configuracion.editar` | Listar paginado. Filtros: `search`, `tipo_base`, `estado`. |
 | `GET` | `/motivos-ausencia/{id}` | `configuracion.editar` | Ver detalle. |
-| `POST` | `/motivos-ausencia` | `configuracion.editar` | Crear. |
-| `PUT` | `/motivos-ausencia/{id}` | `configuracion.editar` | Editar. |
+| `POST` | `/motivos-ausencia` | `configuracion.editar` | Crear. 422 `errors.nombre` (`code: MOTIVO_AUSENCIA_DUPLICADO` si llega por la BD) cuando el nombre ya existe en el tenant, incluso inactivo. |
+| `PUT` | `/motivos-ausencia/{id}` | `configuracion.editar` | Editar. Misma unicidad de `nombre`, ignorando el propio registro. |
 | `DELETE` | `/motivos-ausencia/{id}` | `configuracion.editar` | Eliminar. 409 `MOTIVO_CON_AUSENCIAS` si tiene ausencias asociadas. |
 
 ### Campos
@@ -1398,7 +1488,8 @@ Catálogo paramétrico por tenant que alimenta el dropdown "Motivo" del wizard d
 | `formula_calculo` | string(200) | — | Descripción libre de la fórmula si aplica. Solo informativo. |
 | `afecta_seguridad_social` | boolean | — | Default `false`. Se **snapshottea en `ausencias.afecta_seguridad_social`** al crear la ausencia. Indica si el período cuenta para IBC de salud/pensión. |
 | `afecta_parafiscales` | boolean | — | Default `false`. Snapshoteado en `ausencias`. Indica si el período cuenta para parafiscales (SENA, ICBF, Caja de Compensación). |
-| `afecta_prestaciones` | boolean | — | Default `false`. Snapshoteado en `ausencias`. Indica si el período cuenta para prestaciones sociales (cesantías, prima, vacaciones). |
+| `afecta_prestaciones` | boolean | — | Default `false`. Snapshoteado en `ausencias`. **Solo informativo: ningún cálculo lo consume.** El módulo Liquidaciones decide si una ausencia descuenta días de cesantías/intereses por el `tipo_base` de la ausencia (`App\Constants\PoliticaDiasPrestaciones` + `liq_descontar_suspensiones`), no por este flag; ver la nota "Módulo Liquidaciones" de §14 de este documento y [API_LIQUIDACIONES.md](./API_LIQUIDACIONES.md) Anexo A. |
+| 🆕 `afecta_auxilio_transporte` | boolean | — | **"Afecta subsidio de transporte"** (módulo Novedades, PR-N1). Default `true` = los días de la ausencia **descuentan** del auxilio de transporte, que es lo que la nómina hace hoy con toda ausencia. `false` = el colaborador **conserva** el auxilio esos días. Snapshoteado en `ausencias.afecta_auxilio_transporte`. Defaults del seeder y de la migración: `false` para `PERMISO_REMUNERADO`, `CALAMIDAD_DOMESTICA` y `LICENCIA_LUTO` (los paga el empleador; Ley 15/1959 art. 2, Dec. 1258/1959 art. 4); `true` para el resto (incapacidades y licencias de maternidad/paternidad las paga la EPS sobre el IBC; suspensiones y faltas no son servicio). Personalizable por tenant: el seeder nunca lo pisa. **La nómina lo consume desde PR-N6** (2026-10-01): `dias_auxilio = min(techo, dias_trabajados + días en rango de ausencias remuneradas de día completo con el flag en false)` y `subsidio = auxilio × dias_auxilio / 30` ([API_NOMINA.md §9.3](./API_NOMINA.md)); las no remuneradas y las parciales no suman, y el piso del IBC no lo mira. Con todos los motivos en `true` el resultado es idéntico al anterior a PR-N6. El cambio aplica a las nóminas que se liquiden después del deploy: una fila ya liquidada no se recalcula. |
 
 ### Crear / Editar
 
@@ -1416,7 +1507,8 @@ Catálogo paramétrico por tenant que alimenta el dropdown "Motivo" del wizard d
   "norma_legal": "CST Art. 57",
   "afecta_seguridad_social": true,
   "afecta_parafiscales": true,
-  "afecta_prestaciones": true
+  "afecta_prestaciones": true,
+  "afecta_auxilio_transporte": false
 }
 
 // PUT /motivos-ausencia/{id}
@@ -1444,15 +1536,18 @@ Catálogo paramétrico por tenant que alimenta el dropdown "Motivo" del wizard d
       "color": "#3b82f6",
       "afecta_seguridad_social": true,
       "afecta_parafiscales": false,
-      "afecta_prestaciones": false
+      "afecta_prestaciones": false,
+      "afecta_auxilio_transporte": true
     }
   ]
 }
 ```
 
+> `GET /operaciones/wizard-init` expone la misma proyección en `parametricas.motivos_ausencia[]`, cacheada 15 minutos por tenant (`WizardCache`): tras desplegar PR-N1 la columna nueva aparece en el bundle cuando expira la caché o con `php artisan cache:clear`.
+
 ### Catálogo sembrado
 
-`MotivoAusenciaSeeder` crea 11 motivos base por tenant activo (uno por `tipo_base`) con colores, porcentajes y flags de afectación según legislación laboral colombiana. Idempotente vía `updateOrCreate(tenant_id, nombre)`.
+`MotivoAusenciaSeeder` crea 11 motivos base por tenant activo (uno por `tipo_base`) con colores, porcentajes y flags de afectación según legislación laboral colombiana. Idempotente vía `updateOrCreate(tenant_id, nombre)`. `afecta_auxilio_transporte` entra como campo **personalizable** (como `nombre`, `color` o `requiere_soporte`): la migración `2026_10_01_000001` fija los defaults en los tenants existentes y el seeder solo lo escribe al crear un motivo nuevo.
 
 Expone `sembrarParaTenant(Tenant $tenant): int` — usado por `TenantController::store()` para que cada finca nueva reciba automáticamente los 11 motivos. Para re-sembrar en tenants existentes tras agregar los nuevos campos:
 
@@ -1460,7 +1555,7 @@ Expone `sembrarParaTenant(Tenant $tenant): int` — usado por `TenantController:
 php artisan db:seed --class=MotivoAusenciaSeeder
 ```
 
-Los tres flags (`afecta_seguridad_social`, `afecta_parafiscales`, `afecta_prestaciones`) quedan **snapshotteados en `ausencias`** al crear cada ausencia (via `Ausencia::booted() → creating`), preservando el histórico aunque el admin luego edite el motivo.
+Los cuatro flags (`afecta_seguridad_social`, `afecta_parafiscales`, `afecta_prestaciones`, `afecta_auxilio_transporte`) quedan **snapshotteados en `ausencias`** al crear cada ausencia (via `Ausencia::booted() → creating`), preservando el histórico aunque el admin luego edite el motivo. Desde PR-N1 el cambio de motivo de una ausencia PENDIENTE vuelve a snapshotear tipo y flags (`updating`).
 
 ### Errores específicos
 
@@ -1484,15 +1579,15 @@ Pantalla agrupada del frontend. Todos los endpoints usan **`configuracion.editar
 | 5 | Labores (palma fijas + custom palma + custom finca) — catálogo unificado con `tipo_pago` y `precio_palma` por labor | `GET/POST/PUT/DELETE /labores` | §4 |
 | 6 | Tipos de Horas Extras (incluye `descripcion` libre) | `GET/POST/PUT/DELETE /tipos-hora-extra` | §11 |
 | 7 | Tipos de Novedades (motivos de ausencia, con `color`) | `GET/POST/PUT/DELETE /motivos-ausencia` | §16 (este doc) |
-| 8 | Conceptos de Nómina (deducciones + bonificaciones) | `GET/POST/PUT/DELETE /nomina-conceptos` | ⚠ Vive en [API_NOMINA.md §6](./API_NOMINA.md) |
+| 8 | Conceptos de Nómina (deducciones + bonificaciones) | `GET/POST/PUT/DELETE /nomina-conceptos`, `GET /nomina-conceptos/{id}` (detalle para editar, 2026-12-14) | ⚠ Vive en [API_NOMINA.md §8](./API_NOMINA.md) |
 
-> **Excepción intencional — Conceptos de Nómina:** usa el permiso **`nomina-conceptos.gestionar`** (no `configuracion.editar`). Esto existe para que el rol "Contador" pueda gestionar conceptos sin tener que recibir acceso al resto de Configuración. Por esa diferencia de permiso vive documentado en `API_NOMINA.md §6` y no aquí.
+> **Excepción intencional — Conceptos de Nómina:** usa el permiso **`nomina-conceptos.gestionar`** (no `configuracion.editar`). Esto existe para que el rol "Contador" pueda gestionar conceptos sin tener que recibir acceso al resto de Configuración. Por esa diferencia de permiso vive documentado en `API_NOMINA.md §8` y no aquí. El detalle (`GET /nomina-conceptos/{id}`) acepta `nomina-conceptos.ver` o `nomina-conceptos.gestionar`.
 
 ---
 
 ## 17. Bundle inicial — Pantalla "Precios de Labores"
 
-Endpoint único que reemplaza los 6 requests paralelos que la pantalla **Configuración → Precios de Labores** disparaba al cargar. Devuelve los 6 datasets en una sola respuesta cacheada en el servidor (TTL 60 s por tenant). El caché se invalida automáticamente cuando se crea, edita o elimina cualquier labor, precio de cosecha, precio de abono o lote.
+Endpoint único que reemplaza los requests paralelos que la pantalla **Configuración → Precios de Labores** disparaba al cargar. Devuelve los 7 datasets en una sola respuesta cacheada en el servidor (TTL 60 s por tenant). El caché se invalida automáticamente cuando se crea, edita o elimina cualquier labor, **actividad de labor (sublabor)**, precio de cosecha, precio de abono o lote.
 
 ### Endpoint
 
@@ -1522,7 +1617,8 @@ Endpoint único que reemplaza los 6 requests paralelos que la pantalla **Configu
       { "id": 14, "nombre": "Plateo",        "categoria": "PALMA", "tipo": "PLATEO",        "tipo_pago": "POR_PALMA",   "precio_palma": "50.00", "es_sistema": true },
       { "id": 15, "nombre": "Poda",          "categoria": "PALMA", "tipo": "PODA",          "tipo_pago": "POR_PALMA",   "precio_palma": "80.00", "es_sistema": true },
       { "id": 16, "nombre": "Fertilización", "categoria": "PALMA", "tipo": "FERTILIZACION", "tipo_pago": "POR_PALMA",   "precio_palma": null,    "es_sistema": true },
-      { "id": 17, "nombre": "Sanidad",       "categoria": "PALMA", "tipo": "SANIDAD",       "tipo_pago": "JORNAL_FIJO", "precio_palma": null,    "es_sistema": true }
+      { "id": 17, "nombre": "Sanidad",       "categoria": "PALMA", "tipo": "SANIDAD",       "tipo_pago": "JORNAL_FIJO", "precio_palma": null,    "es_sistema": true },
+      { "id": 18, "nombre": "Otros",         "categoria": "PALMA", "tipo": "OTROS",         "tipo_pago": "JORNAL_FIJO", "precio_palma": null,    "es_sistema": true }
     ],
     "labores_palma_custom": [
       { "id": 32, "nombre": "Resiembra", "categoria": "PALMA", "tipo": null, "tipo_pago": "POR_PALMA", "precio_palma": "1500.00", "es_sistema": false }
@@ -1530,6 +1626,15 @@ Endpoint único que reemplaza los 6 requests paralelos que la pantalla **Configu
     "labores_finca": [
       { "id": 7, "nombre": "Reparación de portón", "categoria": "FINCA", "tipo": null, "tipo_pago": "JORNAL_FIJO", "precio_palma": "45000.00", "es_sistema": false }
     ],
+    "actividades_por_labor": {
+      "17": [
+        { "id": 1, "labor_id": 17, "nombre": "Fumigación foliar",  "precio": "1200.00", "estado": true  },
+        { "id": 2, "labor_id": 17, "nombre": "Control de chinche", "precio": null,      "estado": true  }
+      ],
+      "32": [
+        { "id": 3, "labor_id": 32, "nombre": "Resiembra manual",   "precio": "800.00",  "estado": false }
+      ]
+    },
     "lotes": [
       { "id": 1, "nombre": "Lote Norte", "predio_id": 1, "predio": { "id": 1, "nombre": "Predio A" } }
     ]
@@ -1549,13 +1654,288 @@ Endpoint único que reemplaza los 6 requests paralelos que la pantalla **Configu
     gcTime:    5 * 60_000,
   })
   ```
-- **Invalidar tras mutaciones:** después de cada `POST / PUT / DELETE` a `/labores`, `/precios-cosecha`, `/precios-abono` o `/lotes`, ejecutar:
+- **Invalidar tras mutaciones:** después de cada `POST / PUT / DELETE` a `/labores`, `/labores/{labor}/actividades`, `/labor-actividades/{id}`, `/precios-cosecha`, `/precios-abono` o `/lotes`, ejecutar:
   ```ts
   queryClient.invalidateQueries({ queryKey: ['precios-labores-bundle'] })
   ```
 - **Endpoints individuales se mantienen:** siguen funcionando para CRUD, búsquedas con filtros y paginación profunda. Solo la carga inicial de la pantalla usa el bundle.
-- **`labores_palma_fijas`** contiene siempre las 5 labores del sistema (`es_sistema=true`, `estado=true`). No incluye inactivas.
+- **`labores_palma_fijas`** contiene siempre las 6 labores del sistema (`es_sistema=true`, `estado=true`). No incluye inactivas.
+- **`actividades_por_labor`** es el dataset para editar el precio de las sublabores — el **único** lugar donde `labor_actividades.precio` es editable (vía `PUT /labor-actividades/{id}`, ver §19). Indexado por `labor_id`; solo trae labores que admiten sublabores (SANIDAD, OTROS y custom de PALMA) y activas. A diferencia del wizard, **incluye sublabores inactivas** (`estado: false`) porque esta pantalla las administra. Si el tenant no tiene ninguna, llega como `[]` (array vacío), no como `{}`.
 - **`lotes`** contiene solo lotes con `estado=true`, ordenados por nombre, con el predio anidado.
+
+---
+
+## 18. Rangos de Numeración Manual
+
+Configuración de prefijos y consecutivos para los documentos asociados a los viajes (remisiones, facturas, etc.). Permite a cada finca manejar sus propios rangos de numeración en lugar del consecutivo automático `REM-{YYYY}-{NNN}`.
+
+Cuando se crea un viaje con `rango_numeracion_id`, el sistema genera la remisión como `{prefijo}-{numero_zeropaded}`, donde el zero-padding se basa en el ancho del campo `numero_hasta`.
+
+**Ejemplo:** prefijo=`DEV`, numero_desde=1, numero_hasta=333, numero_actual=34 → remisión `DEV-034`.
+
+> El uso del rango en viajes es **opcional**: si no se envía `rango_numeracion_id` al crear un viaje, el sistema sigue usando el formato automático.
+
+### Endpoints
+
+| Método | URL | Permiso | Descripción |
+|---|---|---|---|
+| `GET` | `/rangos-numeracion/select` | `viajes.crear` **o** `configuracion.editar` | Dropdown sin paginación (solo activos). Filtro opcional `?tipo_documento=REMISION`. |
+| `GET` | `/rangos-numeracion` | `configuracion.editar` | Listar paginado. Filtros: `tipo_documento`, `prefijo`, `estado`, `incluir_eliminados`. |
+| `GET` | `/rangos-numeracion/{id}` | `configuracion.editar` | Ver detalle. |
+| `POST` | `/rangos-numeracion` | `configuracion.editar` | Crear rango. |
+| `PUT` | `/rangos-numeracion/{id}` | `configuracion.editar` | Editar rango. |
+| `DELETE` | `/rangos-numeracion/{id}` | `configuracion.editar` | Eliminar. Bloqueado con `409 RANGO_CON_VIAJES` solo si el rango tiene viajes **activos**. |
+
+> **Eliminación en tres niveles.** Los viajes no se borran físicamente (`estado_activo = false`), así que el rango decide el tipo de borrado según qué viajes lo referencian:
+>
+> | Situación | Comportamiento | Respuesta |
+> |---|---|---|
+> | Tiene viajes activos (`estado_activo = true`) | No se elimina: hay documentos en circulación | `409 RANGO_CON_VIAJES` |
+> | Solo tiene viajes anulados (`estado_activo = false`) | **Borrado lógico**: se marca `deleted_at` y `estado = false` | `200` con `tipo_eliminacion: "LOGICA"` |
+> | Nunca emitió un consecutivo (sin viajes) | **Borrado físico**: la fila desaparece | `200` con `tipo_eliminacion: "FISICA"` |
+>
+> El borrado lógico existe porque el rango es el respaldo de las remisiones que emitió, incluso de las anuladas: la fila se conserva para no romper `viajes.rango_numeracion_id`, pero desaparece de `/rangos-numeracion` y de `/rangos-numeracion/select`, y ya no puede generar consecutivos (responde `422 RANGO_INACTIVO` si se intenta usar en un viaje).
+>
+> El índice único de `prefijo` es **parcial** (`WHERE deleted_at IS NULL`), así que tras eliminar un rango se puede volver a crear otro con el mismo prefijo. Para consultar los eliminados: `GET /rangos-numeracion?incluir_eliminados=true`.
+>
+> Si solo quieres retirar un rango de circulación sin eliminarlo, edítalo con `PUT` y `estado = false`: deja de aparecer en el select pero sigue visible en el listado.
+
+> **Los consecutivos nunca se reutilizan.** `viajes` tiene `unique(tenant_id, remision)` y los viajes anulados conservan su remisión, así que un prefijo recreado no puede volver a emitir números que ya salieron:
+>
+> - Al **crear** un rango (o al editar `numero_actual`), si el prefijo ya emitió hasta el número *N*, la API responde `422 RANGO_CONSECUTIVO_EMITIDO` con `data.siguiente_disponible = N+1`.
+> - Al **generar** una remisión, el servicio salta los consecutivos ya ocupados y avanza `numero_actual` hasta el primer número libre (lo registra en el log). Si no queda ninguno, marca el rango agotado y responde `422 RANGO_AGOTADO`.
+>
+> Ejemplo: el prefijo `DEV` emitió `DEV-001`…`DEV-003` y esos viajes se anularon. Al recrear el rango `DEV` desde 1, el próximo viaje obtiene `DEV-004`, no `DEV-001`.
+
+### Tipos de documento válidos
+
+| `tipo_documento` | Descripción |
+|---|---|
+| `REMISION` | Remisión de viaje de fruto. Extensible a futuro (`FACTURA`, `NOTA_CREDITO`, etc.). |
+
+### Campos
+
+| Campo | Tipo | Requerido al crear | Descripción |
+|---|---|---|---|
+| `tipo_documento` | string(30) | ✔ | Solo `REMISION` por ahora. |
+| `prefijo` | string(20) | ✔ | Único por tenant. Ej: `DEV`, `REM-A`. |
+| `numero_desde` | integer | ✔ | Inicio del rango (min: 1). |
+| `numero_hasta` | integer | ✔ | Fin del rango. Debe ser ≥ `numero_desde`. |
+| `numero_actual` | integer | ✔ | Próximo número a asignar. Debe estar entre `numero_desde` y `numero_hasta`. |
+| `descripcion` | string(200) | — | Nota interna sobre el uso del rango. |
+| `estado` | boolean | — | Default `true`. |
+
+> `tipo_documento` y `prefijo` son **inmutables** tras la creación (no se pueden editar). Esto garantiza la trazabilidad de los documentos generados.
+>
+> `numero_actual` **no es editable** una vez que el rango tiene viajes activos asociados. Solo se pueden editar `numero_hasta`, `descripcion` y `estado`.
+
+### Crear (POST)
+
+```json
+// POST /rangos-numeracion
+{
+  "tipo_documento": "REMISION",
+  "prefijo": "DEV",
+  "numero_desde": 1,
+  "numero_hasta": 333,
+  "numero_actual": 1,
+  "descripcion": "Remisiones DEV para la sede principal"
+}
+```
+
+**Respuesta 201:**
+```json
+{
+  "data": {
+    "id": 1,
+    "tenant_id": 5,
+    "tipo_documento": "REMISION",
+    "prefijo": "DEV",
+    "numero_desde": 1,
+    "numero_hasta": 333,
+    "numero_actual": 1,
+    "descripcion": "Remisiones DEV para la sede principal",
+    "estado": true
+  }
+}
+```
+
+### Editar (PUT)
+
+Solo `numero_hasta`, `numero_actual` (si no hay viajes activos), `descripcion` y `estado`. Los campos `tipo_documento` y `prefijo` se ignoran silenciosamente.
+
+```json
+// PUT /rangos-numeracion/1
+{
+  "numero_hasta": 500,
+  "descripcion": "Rango ampliado a 500"
+}
+```
+
+### Select (GET)
+
+```json
+// GET /rangos-numeracion/select?tipo_documento=REMISION
+{
+  "data": [
+    {
+      "id": 1,
+      "tipo_documento": "REMISION",
+      "prefijo": "DEV",
+      "numero_desde": 1,
+      "numero_hasta": 333,
+      "numero_actual": 35,
+      "siguiente_numero": 41,
+      "siguiente_remision": "DEV-041",
+      "agotado": false
+    }
+  ]
+}
+```
+
+> **Para previsualizar la remisión usa `siguiente_remision`, no `numero_actual`.** `numero_actual` es solo el punto de partida; si esos consecutivos ya fueron emitidos (viajes anulados que conservan su remisión), el sistema los salta al guardar. `siguiente_numero` aplica ese mismo salto sin mutar nada, así que es el número que realmente va a quedar en el viaje.
+>
+> En el ejemplo `numero_actual = 35` pero `DEV-035`…`DEV-040` ya existen, así que el próximo viaje será `DEV-041`. Si el rango se quedó sin números libres, `siguiente_numero` y `siguiente_remision` vienen en `null` y `agotado: true`.
+
+### Errores específicos
+
+| Código HTTP | code | Cuándo |
+|---|---|---|
+| 409 | `RANGO_CON_VIAJES` | Intento de eliminar un rango o editar `numero_actual` cuando tiene viajes activos asociados. |
+| 422 | `RANGO_PREFIJO_DUPLICADO` | Ya existe un rango **no eliminado** con ese prefijo en el tenant (enforced por el unique parcial `(tenant_id, prefijo) WHERE deleted_at IS NULL`). |
+| 422 | `RANGO_CONSECUTIVO_EMITIDO` | Se intentó crear un rango (o mover `numero_actual`) sobre consecutivos que el prefijo ya emitió. La respuesta trae `data.ultimo_emitido` y `data.siguiente_disponible`. |
+| 422 | `RANGO_INACTIVO` | Se intentó usar al crear un viaje un rango inactivo (`estado = false`) o eliminado lógicamente. |
+| 422 | `RANGO_AGOTADO` | No quedan números libres en el rango: `numero_actual > numero_hasta`, o todos los restantes ya fueron emitidos. |
+
+---
+
+## 19. Actividades de Labor (Sublabores)
+
+Catálogo de actividades predefinidas para las tabs **SANIDAD** y **OTROS** del wizard de Operaciones. Reemplaza el campo de texto libre "Trabajo Realizado" por un select poblado desde este catálogo.
+
+### Alcance
+
+Solo aplica a labores donde:
+- `tipo = 'SANIDAD'` u `tipo = 'OTROS'` (fijas del sistema), O
+- `es_sistema = false` AND `categoria = 'PALMA'` AND `tipo IS NULL` (custom PALMA, que el wizard muestra en la tab "Otros")
+
+Es decir: todo lo que cae en las tabs Sanidad y Otros. Las demás fijas (COSECHA, PLATEO, PODA, FERTILIZACION) y las labores de **finca** no admiten actividades.
+
+> **Diferencia entre SANIDAD y OTROS:** en SANIDAD la actividad es **obligatoria** (el jornal exige `labor_actividad_id` **o** `descripcion`). En OTROS y en las custom de palma ambos campos son **opcionales** — el operador puede elegir del catálogo, escribir texto libre, o no poner nada.
+
+**Fuente única de verdad:** `Labor::admiteActividades()`. El hook `LaborActividad::saving()` y la query de `actividades_por_labor` del wizard se apoyan en ese predicado — no lo dupliques.
+
+### Esquema `labor_actividades`
+
+| Columna | Tipo | Nullable | Descripción |
+|---|---|---|---|
+| `id` | bigint (PK) | No | |
+| `tenant_id` | bigint (FK) | No | |
+| `labor_id` | bigint (FK → `labores`) | No | `restrictOnDelete` |
+| `nombre` | varchar(150) | No | |
+| `precio` | decimal(12,2) | **Sí** | Precio propio de la sublabor. `NULL` **o `0`** → el jornal usa `labores.precio_palma`. Solo editable con `configuracion.editar`. Ver **Precio de la sublabor** abajo |
+| `estado` | boolean | No | default: `true` |
+| `created_at` / `updated_at` | timestamp | Sí | |
+
+**Constraints:** `UNIQUE (tenant_id, labor_id, nombre)` · CHECK `precio IS NULL OR precio >= 0` · Índice: `(tenant_id, labor_id, estado)`
+
+### Endpoints
+
+| Método | Endpoint | Permiso | Descripción |
+|---|---|---|---|
+| `GET` | `/labores/{labor}/actividades` | `configuracion.editar` \| `operaciones.crear` \| `operaciones.editar` | Lista activas (sin `?estado`) o todas (`?estado=all`) o inactivas (`?estado=false`) |
+| `POST` | `/labores/{labor}/actividades` | `configuracion.editar` | Crea desde pantalla de configuración |
+| `POST` | `/labores/{labor}/actividades/wizard` | `operaciones.crear` \| `operaciones.editar` | Quick-create desde el wizard (sin `configuracion.editar`) |
+| `GET` | `/labor-actividades/{actividad}` | `configuracion.editar` | Detalle |
+| `PUT` | `/labor-actividades/{actividad}` | `configuracion.editar` | Actualizar |
+| `DELETE` | `/labor-actividades/{actividad}` | `configuracion.editar` | Eliminar. Borra en cascada los precios pactados con terceros para esa sublabor (`tercero_labor_actividad_precios`) |
+
+### Body POST/PUT
+
+```json
+{
+  "nombre": "Fumigación foliar",
+  "precio": 1200.00,
+  "estado": true
+}
+```
+
+- `precio` es **opcional** (`numeric`, `min:0`, máx. 2 decimales, tope `99999999.99`).
+- Omitirlo en un `PUT` lo deja **intacto**; enviar `"precio": null` lo **borra** y restaura el fallback a `labores.precio_palma`.
+- **`0` se comporta igual que `null` al calcular**: el jornal hereda `labores.precio_palma`. Cero no es una tarifa de cero pesos — es lo que manda el formulario cuando el campo se deja vacío. Si querés que la sublabor no remunere, dejá sin precio a la **labor padre**.
+- Solo se acepta en los endpoints bajo `configuracion.editar`. El quick-create del wizard lo ignora.
+
+### Respuesta GET lista
+
+```json
+{
+  "data": [
+    { "id": 1, "labor_id": 5, "nombre": "Fumigación foliar",  "precio": "1200.00", "estado": true },
+    { "id": 2, "labor_id": 5, "nombre": "Control de chinche", "precio": null,      "estado": true }
+  ]
+}
+```
+
+### `storeFromWizard` — comportamiento
+
+- Recibe solo `nombre`. **Nunca acepta `precio`**: si el body lo trae, se descarta y la sublabor se crea con `precio = NULL`. Es la separación que pide el módulo — se crean desde Operaciones, se les pone precio en Paramétricas.
+- Usa `firstOrCreate`: si el nombre ya existe, devuelve **409 `ACTIVIDAD_DUPLICADA`** con el registro existente en `data` (mismo patrón que `storeFromWizard` de labores de finca e insumos).
+- Requiere `operaciones.crear` o `operaciones.editar` (NO `configuracion.editar`).
+
+### Precio de la sublabor y precedencia
+
+`labor_actividades.precio` overridea **solo el monto**. El `tipo_pago` (POR_PALMA vs JORNAL_FIJO) siempre se hereda de la labor padre — por eso esta tabla no tiene `tipo_pago` ni `tarifa_jornal`, a diferencia de `tercero_labor_precios`.
+
+**Aplica únicamente a colaboradores propios.** Un jornal de operario de tercero ignora este precio por completo: lo pactado con el contratista es contractual y sale solo de sus tablas. Desde 2026-11-03 el contratista pacta **su propio** precio por sublabor en `tercero_labor_actividad_precios` (`POST /terceros/{t}/actividad-precios`, [API_TERCEROS.md §6.3](./API_TERCEROS.md)); si no lo pactó, cobra lo pactado por labor o el catálogo.
+
+La cascada que aplica `JornalCalculationService::resolverPrecioLabor()`:
+
+```
+jornal de operario (tercero_id != null):
+    tercero_labor_actividad_precios  →  tercero_labor_precios  →  labores.precio_palma  →  NULL
+        (la sublabor del tenant no participa; la pactada con ese tercero sí, y solo el monto)
+
+jornal de colaborador propio:
+    labor_actividades.precio  →  labores.precio_palma  →  NULL
+```
+
+Notas:
+
+- `precio = NULL` reproduce exactamente el comportamiento previo a esta columna. Al desplegar, todas las sublabores existentes quedan en `NULL`, así que **ningún jornal histórico cambia de valor**.
+- El precio se aplica igual en POR_PALMA (`precio × cantidad_palmas`) que en JORNAL_FIJO (valor plano), según el `tipo_pago` de la labor.
+- FERTILIZACION y COSECHA no admiten sublabores, así que sus fórmulas (`precio_abono` por rango de gramos y `precios_cosecha`) no se ven afectadas.
+- **Los jornales guardan `valor_total` como snapshot.** Cambiar el precio de una sublabor **no re-liquida** jornales ya guardados: la nómina suma los `valor_total` persistidos. Un jornal solo se re-calcula si su planilla se edita estando en `BORRADOR` — una vez aprobada, el valor queda sellado.
+- El precio se ignora si la sublabor no pertenece a la labor del jornal (validación 422 en el request + verificación redundante en el servicio).
+
+### Códigos de error específicos
+
+| Código HTTP | `code` | Cuándo |
+|---|---|---|
+| 422 | `LABOR_NO_ADMITE_ACTIVIDADES` | La labor no es SANIDAD, OTROS ni custom PALMA |
+| 409 | `ACTIVIDAD_DUPLICADA` | Nombre ya existe para esa labor en el tenant |
+| 409 | `ACTIVIDAD_CON_JORNALES` | Intento de eliminar una actividad con jornales asociados |
+
+### Integración con `wizardInit`
+
+El endpoint `GET /operaciones[/{id}]/wizard-init` incluye en `parametricas.actividades_por_labor` un diccionario indexado por `labor_id`:
+
+```json
+{
+  "actividades_por_labor": {
+    "5": [
+      { "id": 1, "labor_id": 5, "nombre": "Fumigación foliar",  "precio": "1200.00" },
+      { "id": 2, "labor_id": 5, "nombre": "Control de chinche", "precio": null }
+    ],
+    "12": [
+      { "id": 3, "labor_id": 12, "nombre": "Limpieza de drenajes", "precio": "800.00" }
+    ]
+  }
+}
+```
+
+El frontend indexa por `labor_id` para poblar el select cuando el usuario elige SANIDAD u OTROS. `precio` sirve para el preview del valor del jornal — recordar que **solo aplica si la persona seleccionada es un colaborador propio**, no un operario de tercero.
+
+> El wizard incluye solo las sublabores **activas**; el bundle de Configuración (§17) incluye también las inactivas, porque esa pantalla las administra.
 
 ---
 
