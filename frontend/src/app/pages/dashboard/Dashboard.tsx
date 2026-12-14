@@ -32,7 +32,6 @@ import {
 } from '../../../api/dashboard';
 import { prediosApi } from '../../../api/plantacion';
 import { SeccionInsightsIA } from '../../components/insights/SeccionInsightsIA';
-import PrimerosPasos from '../../components/dashboard/PrimerosPasos';
 
 /**
  * Períodos del panel, con la forma del diseño. El diseño trae tres; estos
@@ -256,8 +255,6 @@ export default function Dashboard() {
           </>
         }
       />
-
-      <PrimerosPasos />
 
       <SeccionInsightsIA />
 
