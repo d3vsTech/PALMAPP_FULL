@@ -1,5 +1,5 @@
 import { useState, useEffect, type ReactNode } from 'react';
-import { useParams, useNavigate } from 'react-router';
+import { useParams, useNavigate, useSearchParams } from 'react-router';
 
 import { formatFecha } from '../../utils/fecha';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
@@ -19,6 +19,9 @@ import {
 } from '../../../api/colaboradores';
 import { cop } from '../../lib/formato';
 import { toast } from 'sonner';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
+import { useAuth } from '../../contexts/AuthContext';
+import { NovedadesColaborador, PrestamosColaborador } from './HistorialColaborador';
 
 const TIPOS_DOC: Record<string, string> = {
   CC: 'Cédula de Ciudadanía', TI: 'Tarjeta de Identidad',
@@ -38,6 +41,14 @@ function Fila({ label, children }: { label: string; children: ReactNode }) {
 export default function ColaboradorDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { hasPermiso } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const pestana = searchParams.get('pestana') ?? 'ficha';
+
+  // El modulo de Novedades reutiliza los permisos de Operaciones
+  // (API_AUSENCIAS §0): no existe ningún `novedades.*` en el backend.
+  const verNovedades = hasPermiso('operaciones.ver');
+  const verPrestamos = hasPermiso('nomina.ver');
 
   const [colaborador, setColaborador] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -205,6 +216,22 @@ export default function ColaboradorDetail() {
         </CardContent>
       </Card>
 
+      <Tabs
+        value={pestana}
+        onValueChange={(v) => setSearchParams(v === 'ficha' ? {} : { pestana: v }, { replace: true })}
+        className="gap-6"
+      >
+        <TabsList className="w-full justify-start overflow-x-auto sm:w-auto">
+          <TabsTrigger value="ficha">Ficha</TabsTrigger>
+          {verNovedades && <TabsTrigger value="novedades">Novedades</TabsTrigger>}
+          {verPrestamos && <TabsTrigger value="prestamos">Préstamos</TabsTrigger>}
+          <TabsTrigger value="documentos">
+            Documentos
+            {documentos.length > 0 && <Badge variant="secondary" className="ml-1">{documentos.length}</Badge>}
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="ficha">
       {/* Grid de info detallada */}
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Información personal */}
@@ -336,7 +363,29 @@ export default function ColaboradorDetail() {
           </CardContent>
         </Card>
       </div>
+        </TabsContent>
 
+        {verNovedades && (
+          <TabsContent value="novedades">
+            <Card>
+              <CardContent>
+                <NovedadesColaborador empleadoId={Number(id)} />
+              </CardContent>
+            </Card>
+          </TabsContent>
+        )}
+
+        {verPrestamos && (
+          <TabsContent value="prestamos">
+            <Card>
+              <CardContent>
+                <PrestamosColaborador empleadoId={Number(id)} />
+              </CardContent>
+            </Card>
+          </TabsContent>
+        )}
+
+        <TabsContent value="documentos">
       {/* Documentos */}
       <Card>
         <CardHeader>
@@ -410,6 +459,8 @@ export default function ColaboradorDetail() {
           )}
         </CardContent>
       </Card>
+        </TabsContent>
+      </Tabs>
 
     </div>
   );
