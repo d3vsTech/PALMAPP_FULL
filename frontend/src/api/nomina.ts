@@ -2484,6 +2484,18 @@ export interface NominaTerceroActaResumen {
   orden_pago_numero: string | null;
   metodo_pago: MetodoPagoTercero | null;
   pagado_at: string | null;
+  /**
+   * 2026-12-14 (doc §7.1) — Lo que valía el acta cuando se registró el pago.
+   * No cambia después. `null` en un acta sin pagar y en las que se pagaron
+   * antes de esa fecha, donde no se guardó cuánto se giró.
+   */
+  monto_pagado?: number | null;
+  /**
+   * `total_a_transferir − monto_pagado`. Distinto de 0 = el acta se volvió a
+   * liquidar después de pagada: positivo falta girar, negativo se giró de
+   * más.
+   */
+  diferencia_con_pagado?: number | null;
 }
 
 /** Bloque `resumen` que trae el listado `terceros-actas` (doc §7.1). */
@@ -2494,6 +2506,21 @@ export interface NominaTerceroActaResumenGlobal {
   contratistas: number;
   /** Actas que nunca pasaron por `POST /liquidar` (doc §7.1). */
   sin_calcular?: number;
+}
+
+/**
+ * Aviso no bloqueante de `POST .../liquidar` (doc §7.3, 2026-12-14).
+ *
+ * Reliquidar un acta ya PAGADA sigue permitido, pero si el total cambió
+ * queda dinero descuadrado con el contratista y hay que decirlo.
+ */
+export interface AdvertenciaActaTercero {
+  code: 'ACTA_PAGADA_TOTAL_DIFIERE';
+  mensaje: string;
+  monto_pagado: number;
+  total_a_transferir: number;
+  /** Positivo: falta girar. Negativo: se giró de más. */
+  diferencia: number;
 }
 
 /** Detalle del acta (doc §7.2 - `GET /nominas/{id}/terceros/{tercero}`). */
@@ -2543,6 +2570,10 @@ export interface NominaTerceroActaDetalle {
     referencia_pago: string | null;
     pagado_at: string | null;
     pagado_por: number | null;
+    /** Ver `NominaTerceroActaResumen.monto_pagado` (doc §7.1). */
+    monto_pagado?: number | null;
+    /** Ver `NominaTerceroActaResumen.diferencia_con_pagado` (doc §7.1). */
+    diferencia_con_pagado?: number | null;
     observacion: string | null;
   };
   operarios: NominaTerceroOperario[];
@@ -3035,6 +3066,12 @@ export const nominaApi = {
       apiClient.post<{
         data: NominaTerceroActaDetalle;
         message: string;
+        /**
+         * §7.3 — Siempre presente, `[]` si no hay nada que avisar. Hoy solo
+         * `ACTA_PAGADA_TOTAL_DIFIERE`: el acta se volvió a liquidar después
+         * de pagada y el total ya no es el que se giró.
+         */
+        advertencias?: AdvertenciaActaTercero[];
         /** §7.3 — El acta también intenta el cierre; después ya no admite descuentos. */
         cierre_automatico?: CierreAutomaticoNomina;
       }>(
@@ -3464,8 +3501,26 @@ export const NominaErrorCodes = {
    * (doc §3.5 y §7.3). HTTP 404 o 422.
    */
   TERCERO_SIN_OPERARIOS_EN_NOMINA: 'TERCERO_SIN_OPERARIOS_EN_NOMINA',
-  /** Intento de registrar pago sobre un acta ya en PAGADO (doc §7.5). */
+  /**
+   * El acta ya está en PAGADO. Lo responde `registrar-pago` y, desde
+   * 2026-12-14, también agregar o eliminar un descuento (doc §7.5, §7.6):
+   * un descuento cambiaría lo que se le debe al contratista después de
+   * girarle. Los descuentos se registran **antes** de registrar el pago.
+   */
   ACTA_TERCERO_YA_PAGADA: 'ACTA_TERCERO_YA_PAGADA',
+  /**
+   * 2026-12-14 (doc §6.5) — La fila es de un operario de contratista: no
+   * tiene desprendible de pago. Lo responden desprendible, su PDF, el envío
+   * por WhatsApp y resumen-trabajo. El cuerpo trae `nomina_id`, `tercero_id`,
+   * `operario_id` y `enlaces` al acta, que es su documento.
+   */
+  DESPRENDIBLE_NO_APLICA_OPERARIO: 'DESPRENDIBLE_NO_APLICA_OPERARIO',
+  /**
+   * 2026-12-14 (doc §7.3) — **Advertencia, no error**: viaja en
+   * `advertencias[]` del 200 de liquidar el acta cuando el total nuevo no es
+   * el que ya se le giró al contratista.
+   */
+  ACTA_PAGADA_TOTAL_DIFIERE: 'ACTA_PAGADA_TOTAL_DIFIERE',
   /** Acta no calculada aún; ejecutar `POST /liquidar` primero (doc §7.2). */
   ACTA_NO_CALCULADA: 'ACTA_NO_CALCULADA',
   /**
@@ -3506,3 +3561,27 @@ export const NominaErrorCodes = {
 
 export type NominaErrorCode =
   typeof NominaErrorCodes[keyof typeof NominaErrorCodes];
+
+/** El acta a la que apunta un 409 `DESPRENDIBLE_NO_APLICA_OPERARIO`. */
+export interface ActaDelOperario {
+  nominaId: number;
+  terceroId: number;
+}
+
+/**
+ * Saca del 409 `DESPRENDIBLE_NO_APLICA_OPERARIO` (doc §6.5) el acta a la que
+ * hay que llevar al usuario.
+ *
+ * El cliente conserva el cuerpo completo del error, pero `ApiError` solo tipa
+ * lo común: `nomina_id` y `tercero_id` vienen sueltos ahí. Devuelve `null`
+ * si el error es otro o el cuerpo no los trae.
+ */
+export function actaDelOperario(e: unknown): ActaDelOperario | null {
+  if (typeof e !== 'object' || e === null) return null;
+  const cuerpo = e as { code?: unknown; nomina_id?: unknown; tercero_id?: unknown };
+  if (cuerpo.code !== NominaErrorCodes.DESPRENDIBLE_NO_APLICA_OPERARIO) return null;
+  const nominaId = Number(cuerpo.nomina_id);
+  const terceroId = Number(cuerpo.tercero_id);
+  if (!Number.isFinite(nominaId) || !Number.isFinite(terceroId)) return null;
+  return { nominaId, terceroId };
+}

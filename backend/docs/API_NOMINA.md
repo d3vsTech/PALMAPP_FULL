@@ -26,6 +26,8 @@
 > **Planillas sin aprobar el mismo día que otra ya aprobada (2026-12-01; [RIESGO_PLANILLAS_EN_BORRADOR_NOMINA.md](./RIESGO_PLANILLAS_EN_BORRADOR_NOMINA.md)).** Desde la planilla por predio un día puede tener una planilla APROBADA (Finca A) y otra en BORRADOR (Finca B). Ese día es laborable para toda la empresa, pero la nómina solo ve el trabajo de las planillas aprobadas: a quien solo aparece en la que sigue en borrador le figura **inasistencia** (pierde el día y puede perder el dominical). **El cálculo no cambia**; cambian los avisos y el cierre. La advertencia `PLANILLAS_SIN_APROBAR_EN_EL_RANGO` del preview (§5.1) distingue ahora esos **días mixtos** (`dias_mixtos`, `fechas_mixtas[]`, `detalle[]` por fecha y predio, `colaborador_en_borrador[]`, `bloquea_cierre`) y su texto ya no dice que "no cuentan como laborables" cuando sí cuentan. `POST /nominas/{id}/cerrar` (también el cierre automático) responde **409 `NOMINA_CON_PLANILLAS_EN_BORRADOR`** con `colaboradores[]` mientras algún colaborador propio de la nómina esté registrado en la planilla sin aprobar de un día mixto del período (§6.1, 3-quinquies); es **forzable con motivo obligatorio**. Los días sin ninguna planilla aprobada siguen solo avisando. Un tenant con una sola planilla por día **no ve ningún cambio**. Entrega para el front: [ENTREGA_FRONT_PLANILLAS_EN_BORRADOR_NOMINA.md](./ENTREGA_FRONT_PLANILLAS_EN_BORRADOR_NOMINA.md).
 >
 > **Gajos sin despachar: el aviso dice qué se paga y qué no (2026-12-10).** Una cosecha que nunca se cargó a un camión se liquida **completa** (sin reconteo se paga lo reportado), pero el aviso decía "se pagarán 0 de 159" y sumaba los clavijos de otras cosechas ("168 gajos en 1 cosecha"). **El cálculo no cambia**; cambia lo que se informa: `alertas_cosecha` trae por cosecha `gajos_a_liquidar`, `gajos_fuera_de_liquidacion`, `se_liquida_completa` y `mensaje`, y en la raíz `total_gajos_pendientes_alta`, `total_gajos_fuera_de_liquidacion_alta` y `mensaje`; la `advertencia` de liquidar/cerrar cuenta solo las cosechas `ALTA` y su texto distingue los dos casos; Validar Cosecha suma `gajos_fuera_de_liquidacion` y `total_gajos_fuera_de_liquidacion` ([§4.4](#qué-se-paga-y-qué-no-2026-12-10)). Entrega para el front: [ENTREGA_FRONT_ALERTA_GAJOS_SIN_DESPACHAR.md](./ENTREGA_FRONT_ALERTA_GAJOS_SIN_DESPACHAR.md).
+>
+> **Validar Cosecha solo se exige a la nómina que tiene cosecheros (2026-12-12).** Con varias nóminas en la misma quincena, la de los colaboradores que no cosecharon (administrativos, operarios de un contratista sin cosecha) seguía viendo "falta validar cosecha": `paso-4-checklist` calculaba `requiere_validacion_cosecha` para toda la finca, mientras el cierre ya lo acotaba a los colaboradores de la nómina. Ahora los dos usan la misma regla y `GET /validar-cosecha` también la devuelve (`requiere_validacion_cosecha`, aditivo), para que el wizard pueda saltar el paso ([§3.6](#36-checklist-del-paso-4-del-wizard--get-nominasidpaso-4-checklist), [§4.1](#41-bundle-de-comparación), [§4.3](#43-confirmar-validación)). **Ningún cálculo ni cierre cambia**: lo que cerraba sigue cerrando y lo que se bloqueaba se sigue bloqueando. Entrega para el front: [ENTREGA_FRONT_VALIDAR_COSECHA_POR_NOMINA.md](./ENTREGA_FRONT_VALIDAR_COSECHA_POR_NOMINA.md).
 
 ---
 
@@ -97,7 +99,9 @@ Códigos especiales del módulo:
 | `OPERARIO_LIQUIDADO_EN_TERCERO` | 409 | Intento de eliminar un tercero de la nómina con al menos un operario ya LIQUIDADO. |
 | `TERCERO_SIN_OPERARIOS_EN_NOMINA` | 404/422 | Intento de eliminar/liquidar un tercero que no tiene operarios en esa nómina. |
 | `NOMINA_TERCERO_NO_LIQUIDADO` | 409 | Intento de cerrar la nómina con al menos un contratista sin acta calculada (`nomina_tercero` ausente o con `calculada_at` NULL, es decir, nunca pasó por `POST /liquidar`). |
-| `ACTA_TERCERO_YA_PAGADA` | 409 | Intento de registrar pago sobre un acta ya en estado PAGADO. |
+| `ACTA_TERCERO_YA_PAGADA` | 409 | Acta ya en estado PAGADO: intento de registrar el pago otra vez o, desde 2026-12-14, de **agregar o eliminar un descuento** (§7.5, §7.6). |
+| `ACTA_PAGADA_TOTAL_DIFIERE` | 200 (advertencia) | 🆕 2026-12-14. `POST /liquidar` sobre un acta PAGADA dejó un total distinto del que se giró (`acta.monto_pagado`). No bloquea; viaja en `advertencias[]` (§7.3). |
+| `DESPRENDIBLE_NO_APLICA_OPERARIO` | 409 | 🆕 2026-12-14. Desprendible, PDF, WhatsApp o resumen de trabajo sobre la fila de un **operario de contratista**: no tiene desprendible, su documento es el acta. Trae `enlaces.acta` (§6.5). Antes respondía 500. |
 | `ACTA_NO_CALCULADA` | 409 / 404 | **409** (2026-10-24): `registrar-pago` o el PDF sobre un acta que existe pero nunca pasó por `POST /liquidar` (`calculada: false`). **404**: la fila de `nomina_tercero` no existe (solo nóminas anteriores a PR-3.5; hoy el paso 4 la pre-hidrata). |
 | `DESCUENTO_CONCEPTO_INVALIDO` | 422 | `concepto_id` no existe, no es `DEDUCCION_VOLUNTARIA` o está inactivo. |
 | `DESCUENTO_NO_ENCONTRADO` | 404 | El id de descuento no existe o no pertenece a esta acta. |
@@ -502,6 +506,8 @@ El bloqueo al cerrar dejó de ser tenant-wide. Antes preguntaba *"¿alguien en l
 
 El paso 3 (`GET /validar-cosecha`) **no cambió su filtrado**: sigue mostrando el período completo, porque la conciliación es finca-vs-extractora y una remisión cubre el viaje entero. Solo se le agregaron campos de contexto — ver [§4.1](#41-bundle-de-comparación).
 
+Como la pantalla muestra la finca entera, no basta mirarla para saber si el paso le toca a esta nómina: para eso está `requiere_validacion_cosecha` (2026-12-12), que el wizard debe usar para saltar el paso en una nómina sin cosecheros — p. ej. la de los operarios de un contratista que no cosecharon, creada después de pagar a los cosecheros en otra nómina de la misma quincena.
+
 ### 2.7 Checklist de cambios para el frontend
 
 #### Pantalla 1 — Modal "Nueva Nómina"
@@ -533,6 +539,7 @@ El paso 3 (`GET /validar-cosecha`) **no cambió su filtrado**: sigue mostrando e
 #### Pantalla 5 — Paso 3, Validar cosecha
 
 9. Opcional pero recomendado cuando el período está partido: usar `en_esta_nomina` para atenuar o marcar las filas de colaboradores que pertenecen a otra nómina, y mostrar `total_kg_de_esta_nomina` junto a `total_kg_colaboradores`.
+10. 🆕 2026-12-12 — **prioridad alta:** con `requiere_validacion_cosecha: false` el paso no debe pedir ajustar ni confirmar. Detalle en [ENTREGA_FRONT_VALIDAR_COSECHA_POR_NOMINA.md](./ENTREGA_FRONT_VALIDAR_COSECHA_POR_NOMINA.md).
 
 #### Resumen de esfuerzo
 
@@ -642,11 +649,13 @@ Idempotente por tipo: si el empleado/operario ya estaba en **esta** nómina, se 
   "message": "2 empleado(s) y 2 operario(s) agregado(s) a la nómina",
   "data": [
     { "id": 45, "empleado_id": 10, "operario_id": null, "salario_tipo": "VARIABLE", "estado": "PENDIENTE" },
-    { "id": 46, "empleado_id": null, "operario_id": 3, "tercero_id": 2, "salario_tipo": null, "estado": "PENDIENTE" }
+    { "id": 46, "empleado_id": null, "operario_id": 3, "tercero_id": 2, "salario_tipo": "VARIABLE", "estado": "PENDIENTE" }
   ],
   "omitidos": []
 }
 ```
+
+> **`salario_tipo` de un operario (corregido 2026-12-14).** La fila de un operario se guarda con `salario_tipo = "VARIABLE"`, como dice la tabla de arriba; los ejemplos mostraban `null` por error. El `null` solo aparece en `empleado.salario_tipo` del **preview** (§5.1), que es un objeto armado para el editor. Para saber si una fila es de operario use **`operario_id !== null`** (o `tercero_id`), no `salario_tipo`.
 
 #### `omitidos[]` — éxito parcial
 
@@ -726,7 +735,7 @@ Comportamiento (además de crear filas `nomina_empleado`):
 {
   "message": "5 operario(s) agregado(s) a la nómina",
   "data": [
-    { "id": 46, "nomina_id": 12, "empleado_id": null, "operario_id": 3, "tercero_id": 1, "salario_tipo": null, "estado": "PENDIENTE" },
+    { "id": 46, "nomina_id": 12, "empleado_id": null, "operario_id": 3, "tercero_id": 1, "salario_tipo": "VARIABLE", "estado": "PENDIENTE" },
     ...
   ],
   "omitidos": []
@@ -787,6 +796,8 @@ Devuelve el estado de hidratación de las 4 tablas que el paso "Confirmación" d
 
 `listo_para_cerrar = true` cuando hay al menos un colaborador y (`requiere_validacion_cosecha=false` OR `nomina_validacion_cosecha_confirmada=true`). El frontend puede usar este flag para habilitar/deshabilitar el botón "Cerrar" del paso 5.
 
+**`requiere_validacion_cosecha` — por nómina, no por finca (corregido 2026-12-12).** Es `true` solo si algún colaborador **de esta nómina** (empleado u operario de tercero) está en la cuadrilla de una cosecha APROBADA dentro del rango. Es exactamente la regla del cierre ([§4.3](#43-confirmar-validación)) y la misma que devuelve `GET /validar-cosecha`. Hasta esta fecha el checklist preguntaba por toda la finca: una nómina de terceros que no cosecharon, en una quincena donde otros sí, salía con `requiere_validacion_cosecha: true` y `listo_para_cerrar: false` aunque `POST /cerrar` la cerraba sin pedir nada (`bloqueos_cierre[]` ya venía bien). Entrega para el front: [ENTREGA_FRONT_VALIDAR_COSECHA_POR_NOMINA.md](./ENTREGA_FRONT_VALIDAR_COSECHA_POR_NOMINA.md).
+
 **`bloqueos_cierre[]`** — lo que **hoy** impediría cerrar la nómina, sea el cierre automático ([§6.1](#61-cerrar-nómina)) o el manual: las mismas validaciones 1-3 del cierre, con su `code`. Vacío en una nómina CERRADA. Con todas las filas liquidadas y esta lista vacía, la nómina ya debería estar CERRADA; si no lo está (p. ej. la validación de cosecha se confirmó después de liquidar a todos), basta `POST /nominas/{id}/cerrar`. No incluye `VACACIONES_DESACTUALIZADAS_EN_NOMINA`, que solo se detecta dentro de la transacción del cierre. 🆕 **PR-V2 (2026-11-19):** incluye `NOMINA_CON_VACACION_TRABAJADA` con `colaboradores[]` y **`forzable: true`**, el único bloqueo que `POST /nominas/{id}/cerrar` acepta saltar con `forzar` + `motivo_forzado` ([§6.1](#61-cerrar-nómina), 3-ter); el front debería ofrecer ahí mismo "Interrumpir vacación" (`colaboradores[].vacaciones[].enlaces.interrumpir`) y "Cerrar de todas formas".
 
 **`dias_descanso_fuera_de_rango[]` — aviso, NO bloqueo.** Domingos y festivos del mes que **ninguna** nómina del tenant cubre. Con cortes personalizados (§2.1) un domingo puede caer en el hueco entre dos nóminas y no pagarse nunca. No entra en `listo_para_cerrar` porque el hueco puede ser deliberado; el frontend debería mostrarlo como advertencia junto al botón "Cerrar".
@@ -802,7 +813,9 @@ Cuando el usuario hace clic en "Crear Período de Pago" (paso 4 del wizard front
 4. POST   /nominas/{id}/validar-cosecha/confirmar  → hidrata nomina_validacion_cosecha
 ```
 
-**Warning:** si el frontend salta 3 o 4, la nómina no podrá cerrarse: al liquidar la última fila el cierre automático vendrá con `cierre_automatico.code = NOMINA_VALIDACION_COSECHA_REQUERIDA` y `POST /nominas/{id}/cerrar` devolverá `409 NOMINA_VALIDACION_COSECHA_REQUERIDA`. Usa `GET /paso-4-checklist` para diagnosticar cuáles llamadas faltan.
+**Warning:** si el frontend salta 4 en una nómina con cosecheros, no podrá cerrarse: al liquidar la última fila el cierre automático vendrá con `cierre_automatico.code = NOMINA_VALIDACION_COSECHA_REQUERIDA` y `POST /nominas/{id}/cerrar` devolverá `409 NOMINA_VALIDACION_COSECHA_REQUERIDA`. Usa `GET /paso-4-checklist` para diagnosticar cuáles llamadas faltan.
+
+**Las llamadas 3 y 4 solo aplican cuando `requiere_validacion_cosecha` es `true`** ([§3.6](#36-checklist-del-paso-4-del-wizard--get-nominasidpaso-4-checklist), también en `GET /validar-cosecha`). En una nómina cuyos colaboradores no cosecharon en el rango el front debe saltarlas: no hay cosecha propia que validar ni promedio que afecte un pago de esa nómina. La 3 nunca fue requisito del cierre: es opcional incluso con cosecheros (sin ajuste manual rige el promedio automático).
 
 Las llamadas 3 y 4 son idempotentes (upsert), así que reintentos son seguros.
 
@@ -901,12 +914,14 @@ Requiere permiso `nomina.editar`. Calcula sin persistir.
       }
     ],
     "validado_at": "2026-06-10T14:32:00+00:00",
-    "validado_por": "Carlos Rodríguez"
+    "validado_por": "Carlos Rodríguez",
+    "requiere_validacion_cosecha": true
   }
 }
 ```
 
 - `validado_at` y `validado_por` son `null` si el paso aún no fue confirmado.
+- 🆕 2026-12-12 — `requiere_validacion_cosecha`: `true` si algún colaborador **de esta nómina** cosechó en el rango; es lo que decide si el cierre exige la confirmación ([§4.3](#43-confirmar-validación)). Con `false` el bundle sigue trayendo la cosecha de toda la finca (el filtrado no cambia, ver abajo), pero el paso es **solo informativo** para esta nómina: no hay que ajustar promedios ni confirmar. Mismo valor que en `paso-4-checklist` ([§3.6](#36-checklist-del-paso-4-del-wizard--get-nominasidpaso-4-checklist)). ⚠ Se calcula con los colaboradores **ya guardados** en la nómina: en una nómina sin nadie guardado vale siempre `false`. Si el wizard muestra el paso 3 con la selección todavía en estado local, debe cruzar esa selección con `detalle_por_colaborador[].tipo` + `colaborador_id` en vez de leer el campo ([ENTREGA_FRONT_VALIDAR_COSECHA_POR_NOMINA.md](./ENTREGA_FRONT_VALIDAR_COSECHA_POR_NOMINA.md)).
 - `diferencia_kg = total_kg_colaboradores − total_kg_extractora`. Objetivo: tender a 0. `total_kg_extractora` ya incluye la conciliación entre períodos: ver [§4.6](#46-conciliación-entre-períodos--breaking-change).
 - **Totales por colaborador** (`detalle_por_colaborador[]`): `kg` (Σ `kg_trabajado` de sus filas), `gajos` (Σ `gajos_persona`), `kg_extractora` y `diferencia_kg` (Σ de sus filas). Vienen redondeados (kg a 2, gajos a 4): la UI no necesita sumar filas para pintar la cabecera de cada colaborador.
 - El peso por colaborador se reparte **exacto** entre los miembros activos de la cuadrilla: `gajos_efectivos / N`, sin truncar (315 gajos entre 2 son 157,5 por persona). Esa porción viaja en cada fila como `gajos_persona`, junto con `n_cuadrilla`. Hasta 2026-09-04 se hacía `floor(gajos_efectivos / N)` y el residuo no se le atribuía a nadie; ese residuo ya no existe en ningún lado de la conciliación.
@@ -927,6 +942,15 @@ Lo que se agregó es contexto para la UI:
 | `total_kg_de_esta_nomina` | resumen | Recorte de `total_kg_colaboradores` a esos colaboradores. |
 
 Con una sola nómina por período, `en_esta_nomina` es `true` en todas las filas y `total_kg_de_esta_nomina == total_kg_colaboradores`. Cuando el período está partido, permite que la UI no dé a entender que toda esa fruta se va a liquidar aquí.
+
+**Qué es por nómina y qué es de la finca** — con varias nóminas en el mismo rango de días:
+
+| Cosa | Alcance | Consecuencia |
+|---|---|---|
+| Totales, diferencia y filas del bundle | Finca (rango de días) | Todas las nóminas del mismo rango ven la misma conciliación. |
+| `requiere_validacion_cosecha` | Nómina | Solo la exige la nómina que tiene cosecheros. |
+| Confirmación (`POST /confirmar`) | Nómina | Cada nómina con cosecheros confirma la suya; no se comparte. |
+| Ajuste manual (`PUT /promedios-lote/{lote}`) | Nómina × lote | **No se propaga.** Si se ajusta un lote en una nómina y no en otra del mismo rango, dos cosecheros de la misma cuadrilla cobran la misma cosecha a kg/gajo distintos. Hoy nada lo avisa: hay que repetir el ajuste a mano en cada nómina con cosecheros de ese lote. |
 
 **Cómo se calcula `kg_trabajado` por cuadrillero:**
 
@@ -1088,6 +1112,8 @@ Persiste el snapshot calculado por el bundle en `nomina_validacion_cosecha`. **I
 > **Cuándo es obligatorio:** el `POST /nominas/{id}/cerrar` verifica si existen `cosecha_cuadrilla` con operación APROBADA en el rango **cuyo cuadrillero esté en esta nómina**. Si las hay y no hay confirmación → 409 `NOMINA_VALIDACION_COSECHA_REQUERIDA`. Si no las hay, el paso 3 se puede omitir.
 >
 > El acotamiento por colaborador se introdujo con [§2.6](#26-varias-nóminas-en-un-mismo-período): antes la pregunta era tenant-wide y una nómina de puros administrativos quedaba bloqueada exigiendo validar cosecha ajena. También corrige el caso de una sola nómina a la que solo se le agregaron administrativos.
+>
+> **🆕 2026-12-12 — una sola regla, expuesta.** La regla vive en `CerrarNominaService::requiereValidacionCosecha()` y sale como `requiere_validacion_cosecha` en `GET /validar-cosecha` ([§4.1](#41-bundle-de-comparación)) y en `paso-4-checklist` ([§3.6](#36-checklist-del-paso-4-del-wizard--get-nominasidpaso-4-checklist)), que antes tenía su propia copia sin acotar. Aplica igual a empleados y a operarios de terceros, y basta **un** colaborador de la nómina con cosecha en el rango para que sea `true`. Con `false`, confirmar sigue permitido (guarda la foto de la conciliación de la finca) pero no hace falta.
 
 > **🆕 2026-10-12 — Reversiones que dejan la confirmación sin efecto.** Si después de confirmar alguien **devuelve a borrador una planilla con cosechas** ([API_OPERACIONES §7.3](./API_OPERACIONES.md)) o **reabre un viaje finalizado** ([API_VIAJES §5.10](./API_VIAJES.md)) cuya fecha cae en el rango de esta nómina (o la de alguna cosecha que transportaba), el backend pone `validado_at = null` en esta nómina: los kilos del bundle cambiaron y el cierre vuelve a exigir `POST /validar-cosecha/confirmar` (`NOMINA_VALIDACION_COSECHA_REQUERIDA`). Esas reversiones solo son posibles mientras la nómina siga **sin colaboradores liquidados**; con una fila `LIQUIDADO` o con la nómina `CERRADA` responden 409 (`OPERACION_EN_NOMINA_LIQUIDADA` / `VIAJE_EN_NOMINA_LIQUIDADA`). Plan: [PLAN_REVERSION_ESTADOS.md](./PLAN_REVERSION_ESTADOS.md).
 
@@ -1915,6 +1941,8 @@ Si hay jornales absorbidos, `advertencias[]` trae además (no bloquea):
 
 Devuelve los jornales y cosechas del empleado en el rango de la nómina, agrupados por categoría/tipo (idéntico a la sección "Resumen de Trabajo - Planilla Diaria" del mockup).
 
+> **Solo colaboradores propios.** Para la fila de un **operario de contratista** responde **409 `DESPRENDIBLE_NO_APLICA_OPERARIO`** (2026-12-14; antes 500). El desglose equivalente del operario es `enlaces.detalle_operario` del 409 = `GET /nominas/{id}/terceros/{tercero}/operarios/{op}/detalle` (§7.4). Cuerpo del 409 en §6.5.
+
 ```json
 {
   "data": {
@@ -2014,7 +2042,7 @@ Reglas:
 - 🆕 **`aplicar_complemento_smlv`** (boolean, opcional, 2026-12-01): interruptor del complemento de salario mínimo, **solo PRODUCCION** (422 en `aplicar_complemento_smlv` para FIJO y operarios). `false` = no se paga el complemento (`complemento_smlv = 0`); `true` = se paga. Ausente = lo que la fila ya tenía guardado o la regla de la empresa (§5.1 `garantia_smlv`). No requiere permiso adicional a `nomina.liquidar`. Se persiste en `nomina_empleado.aplica_complemento_smlv` junto con `complemento_smlv_calculado` (lo que habría pagado) y `complemento_smlv_base` (`PERIODO` \| `MES`); las tres vuelven en `data` de la respuesta. Apagarlo en la nómina que cierra el mes no impide liquidar, pero el cierre automático se detiene con `cierre_automatico.code = "NOMINA_BAJO_MINIMO_MENSUAL"` (§6.1).
 - ⚠ **`dias_trabajados` SOLO se acepta para colaboradores FIJO. Para VARIABLE se rechaza con 422.** Es un cambio de contrato deliberado: con el módulo de dominicales, `dias_trabajados` de un destajero dejó de ser *"días en que apareció"* y pasó a ser *"días que se le pagan"* — la unión de días productivos con los descansos efectivamente pagados (§9.1). Un override rompería a la vez el piso del IBC, el prorrateo del auxilio de transporte y la coherencia con el devengado. Además se valida que no exceda los días calendario reales del rango de la nómina (que puede ser de 15 días o un corte a la medida).
 - Para **operarios** (`salario_tipo === null`): `bonificaciones` y `deducciones_voluntarias` son rechazadas con **422**. Solo se acepta `dias_trabajados` opcional.
-- `bonificaciones[]` libre: cada fila se persiste como `nomina_empleado_concepto` con el concepto `BONIFICACION` (genérico, sembrado por defecto). El campo `nombre`/`observacion` se guarda en `observacion` de la fila para mostrarlo en el desprendible.
+- `bonificaciones[]` libre: cada fila se persiste como `nomina_empleado_concepto` con el concepto `BONIFICACION` (genérico, sembrado por defecto). El campo `nombre`/`observacion` se guarda en `observacion` de la fila para mostrarlo en el desprendible. 🆕 **2026-12-14:** si la finca borró ese concepto del catálogo, el backend **lo vuelve a crear** al liquidar; antes la bonificación se descartaba sin error (ni concepto ni suma en el neto). Una fila con `valor` 0 se sigue ignorando.
 - `deducciones_voluntarias[]` debe referenciar conceptos del catálogo (subtipo `PRESTAMO`, `AHORRO_VOLUNTARIO`, `LIBRANZA`, etc.). El frontend obtiene el dropdown desde `GET /nomina-conceptos/select?tipo=DEDUCCION_VOLUNTARIA`.
 - **`prestamo_cuota_id`** (opcional por ítem): la deducción es **una cuota** del módulo de Préstamos (ver §15); el backend la marca `APLICADA` y baja el saldo. **`prestamo_id` + `saldar: true`** (opcional por ítem): la deducción es **todo el saldo** del préstamo; todas sus cuotas pendientes pasan a `APLICADA` bajo ese concepto y el préstamo queda `PAGADO`. En ambas formas `concepto_id` puede omitirse (se usa `DCTO_ADELANTO`), y el backend valida **antes de persistir nada**, con 422 y código: préstamo del colaborador (`PRESTAMO_CUOTA_EMPLEADO_MISMATCH` / `PRESTAMO_EMPLEADO_MISMATCH`), VIGENTE (`PRESTAMO_NO_VIGENTE`), cuota PENDIENTE (`PRESTAMO_CUOTA_NO_PENDIENTE`), saldo con cuotas (`PRESTAMO_SIN_CUOTAS_PENDIENTES`) y **`valor` exactamente igual** al `monto` de la cuota o a `prestamos_vigentes[].saldo_pendiente` (`PRESTAMO_VALOR_NO_COINCIDE`, con `esperado` y `recibido`). La cuota no tiene que ser del período (se puede adelantar). Un ítem no lleva `prestamo_cuota_id` y `prestamo_id` a la vez, y `prestamo_id` exige `saldar: true`. **Re-liquidar** devuelve a PENDIENTE las cuotas que la fila había aplicado antes de reescribir los conceptos (un PAGADO vuelve a VIGENTE); el preview de esa fila ya las vuelve a proponer (`aplicada_en_esta_liquidacion` / `saldado_en_esta_liquidacion`, §5.1), así que reenviarlas tal cual no responde `PRESTAMO_CUOTA_NO_PENDIENTE`. Detalle y diagramas en [API_PRESTAMOS.md §7.2](./API_PRESTAMOS.md).
 - Las **deducciones legales** (SALUD, PENSIÓN, FSP) **no llegan en el body**: el motor las calcula y persiste automáticamente.
@@ -2190,7 +2218,7 @@ Tras cerrar:
 
 `GET /nomina-empleado/{id}/desprendible`
 
-Solo permitido si el empleado está LIQUIDADO. Devuelve la estructura completa para renderizar el desprendible en la UI:
+Solo permitido si el empleado está LIQUIDADO. Devuelve la estructura completa para renderizar el desprendible en la UI. La fila de un operario de contratista responde 409 `DESPRENDIBLE_NO_APLICA_OPERARIO` (§6.5).
 
 ```json
 {
@@ -2330,6 +2358,36 @@ Errores del enlace: firma alterada o vencida → 403 `ENLACE_INVALIDO_O_VENCIDO`
 
 > **No es integración real con WhatsApp Business API.** Si algún día se automatiza el envío, el contrato añadirá `provider`.
 
+### 6.5 🆕 Operarios de contratista: no hay desprendible (2026-12-14)
+
+La fila de un operario (`operario_id !== null`) **no tiene desprendible**: no hay contrato laboral ni deducciones, y lo liquidado se le paga al contratista en su acta (§7). Los cuatro endpoints que parten de la fila responden lo mismo, esté LIQUIDADA o PENDIENTE:
+
+| Endpoint | Antes | Ahora |
+|---|---|---|
+| `GET /nomina-empleado/{id}/desprendible` (§6.2) | 500 | 409 |
+| `GET /nomina-empleado/{id}/desprendible/pdf` (§6.3) | 500 | 409 |
+| `POST /nomina-empleado/{id}/desprendible/whatsapp` (§6.4) | 200 con una URL que luego daba 500 | 409 (no se genera URL) |
+| `GET /nomina-empleado/{id}/resumen-trabajo` (§5.2) | 500 | 409 |
+
+```jsonc
+// 409
+{
+  "message": "Esta fila es de un operario de contratista: no tiene desprendible de pago. Su liquidación está en el acta del contratista.",
+  "code": "DESPRENDIBLE_NO_APLICA_OPERARIO",
+  "nomina_empleado_id": 46,
+  "nomina_id": 12,
+  "tercero_id": 2,
+  "operario_id": 3,
+  "enlaces": {
+    "acta": "nominas/12/terceros/2",                               // §7.2
+    "acta_pdf": "nominas/12/terceros/2/acta/pdf",                  // §7.8
+    "detalle_operario": "nominas/12/terceros/2/operarios/3/detalle" // §7.4
+  }
+}
+```
+
+`enlaces` son rutas relativas a `/api/v1/tenant/`, como en el resto de la API. Con `nomina_id` y `tercero_id` el front arma su propia ruta a la pantalla del acta. Un enlace público firmado que apunte a la fila de un operario responde 403 `DOCUMENTO_NO_DISPONIBLE`. Guía para el front: [ENTREGA_FRONT_NOMINA_OPERARIO_Y_ACTA_PAGADA.md](./ENTREGA_FRONT_NOMINA_OPERARIO_Y_ACTA_PAGADA.md).
+
 ---
 
 ## 7. Acta de Tercero (Liquidación de Contratistas)
@@ -2377,7 +2435,9 @@ Devuelve una fila por cada `nomina_tercero` de la nómina con totales y estado. 
       "estado_pago": "PENDIENTE",
       "orden_pago_numero": null,
       "metodo_pago": null,
-      "pagado_at": null
+      "pagado_at": null,
+      "monto_pagado": null,            // 🆕 lo que se giró al registrar el pago
+      "diferencia_con_pagado": null    // 🆕 total_a_transferir − monto_pagado
     }
   ],
   "resumen": {
@@ -2393,6 +2453,8 @@ Devuelve una fila por cada `nomina_tercero` de la nómina con totales y estado. 
 > **Nota de ruta:** este endpoint es `/terceros-actas` (no `/terceros`) porque `POST /nominas/{id}/terceros` (§3.4) sirve para AGREGAR operarios al paso 4 del wizard. Separarlos evita colisión de rutas y clarifica la semántica.
 
 > 🆕 **`calculada` / `calculada_at` / `resumen.sin_calcular` (2026-10-24).** `calculada: false` = la fila es la pre-hidratada del paso 4 y nadie ha ejecutado `POST /liquidar`: sus totales en 0 no son reales, y pagar o imprimir responde `409 ACTA_NO_CALCULADA`. `resumen.sin_calcular` cuenta esas filas para el semáforo de la pantalla.
+
+> 🆕 **`monto_pagado` / `diferencia_con_pagado` (2026-12-14).** `monto_pagado` es el `total_a_transferir` que tenía el acta cuando se registró el pago; nada lo cambia después. `diferencia_con_pagado = total_a_transferir − monto_pagado`: distinto de 0 significa que el acta **se reliquidó después de pagada** (positivo = falta girar; negativo = se giró de más). Ambos son `null` en un acta PENDIENTE y en las que se pagaron antes de esta fecha (no se guardó cuánto se giró). Los agregados de `resumen` siguen sumando `total_a_transferir`.
 
 ### 7.2 Detalle del acta — `GET /nominas/{id}/terceros/{tercero}`
 
@@ -2443,6 +2505,8 @@ Devuelve el acta completa: datos del contratista (incluyendo bancarios si aplica
       "referencia_pago": null,
       "pagado_at": null,
       "pagado_por": null,
+      "monto_pagado": null,            // 🆕 ver §7.1
+      "diferencia_con_pagado": null,   // 🆕 ver §7.1
       "observacion": null
     },
     "operarios": [
@@ -2481,10 +2545,11 @@ Comportamiento (`LiquidarTerceroService::liquidar()`):
 - Escanea `jornales` del operario en el rango y snapshotea etiquetas distintas de labores en `labores_realizadas`.
 - Hace `updateOrCreate` con `UNIQUE(nomina_id, tercero_id)` / `UNIQUE(nomina_tercero_id, operario_id)` → idempotente.
 - **Marca `calculada_at`** (2026-10-24), aunque todo dé cero: un contratista sin trabajo en el período queda calculado y no bloquea el cierre. Es el único paso que habilita `registrar-pago` y el PDF.
-- **Preserva** `observacion` de la línea y `estado_pago` + datos de pago de la cabecera si ya existían.
+- **Preserva** `observacion` de la línea y `estado_pago` + datos de pago de la cabecera si ya existían, incluido **`monto_pagado`** (🆕 2026-12-14).
+- 🆕 **Acta ya PAGADA (2026-12-14):** se recalcula igual (decisión vigente, §7.9), pero si el total nuevo no es `monto_pagado` la respuesta trae la advertencia no bloqueante **`ACTA_PAGADA_TOTAL_DIFIERE`** y `acta.diferencia_con_pagado` queda distinto de 0. El PDF del acta muestra entonces "Valor pagado" y "Saldo por pagar" o "Pagado de más".
 - **Intenta el cierre automático** (§6.1) después de guardar el acta: la respuesta 200 trae `cierre_automatico` con el mismo contrato de §5.3. Si el acta era lo último pendiente, la nómina queda CERRADA y **ya no admite descuentos** (§7.5): regístrelos antes de liquidar el acta.
 
-**Response 200** — el acta completa recién calculada, **mismo shape que `GET /nominas/{id}/terceros/{tercero}` (§7.2)**, más `cierre_automatico`. La pantalla se pinta con este `data`; **no hace falta volver a llamar al GET**:
+**Response 200** — el acta completa recién calculada, **mismo shape que `GET /nominas/{id}/terceros/{tercero}` (§7.2)**, más `advertencias[]` (🆕, siempre presente; `[]` si no hay nada que avisar) y `cierre_automatico`. La pantalla se pinta con este `data`; **no hace falta volver a llamar al GET**:
 
 ```jsonc
 {
@@ -2505,8 +2570,23 @@ Comportamiento (`LiquidarTerceroService::liquidar()`):
         "labores_realizadas": ["Poda"], "total_jornales": 6080000.00, "total_cosecha": 0.00, "subtotal": 6080000.00, "observacion": null }
     ]
   },
+  "advertencias": [],
   "cierre_automatico": { "intentado": true, "cerrada": true, "estado": "CERRADA", "pendientes": 0, "code": null, "message": null, "vacaciones_pagadas": [], "advertencia": null }
 }
+```
+
+`advertencias[]` cuando se reliquida un acta PAGADA y el total cambió:
+
+```jsonc
+"advertencias": [
+  {
+    "code": "ACTA_PAGADA_TOTAL_DIFIERE",
+    "mensaje": "El acta ya está PAGADA por $3.661.300,00, pero su total ahora es $3.851.300,00: faltan $190.000,00 por girar al contratista.",
+    "monto_pagado": 3661300.00,
+    "total_a_transferir": 3851300.00,
+    "diferencia": 190000.00          // negativa = se giró de más
+  }
+]
 ```
 
 Secuencia recomendada para la pantalla "Liquidar — {contratista}":
@@ -2588,6 +2668,7 @@ Reglas del request (`AgregarDescuentoTerceroRequest`):
 
 Errores:
 - `409 NOMINA_CERRADA`
+- 🆕 `409 ACTA_TERCERO_YA_PAGADA` — el acta ya está PAGADA (2026-12-14). Un descuento cambiaría lo que se le debe al contratista después de girarle. No hay forma de agregarlo por API una vez pagada: regístrelo **antes** de registrar el pago.
 - `422 DESCUENTO_CONCEPTO_INVALIDO` — concepto no existe, no es `DEDUCCION_VOLUNTARIA` o está inactivo.
 - `404 ACTA_NO_CALCULADA` — solo si la fila no existe; un acta sin calcular **sí** admite descuentos (§7.3 recomienda registrarlos antes de liquidar).
 
@@ -2601,6 +2682,7 @@ Sin body. `{descuento}` es el `id` de la fila en `nomina_tercero_descuento`.
 
 Errores:
 - `409 NOMINA_CERRADA`
+- 🆕 `409 ACTA_TERCERO_YA_PAGADA` — el acta ya está PAGADA (2026-12-14); el descuento no se elimina.
 - `404 DESCUENTO_NO_ENCONTRADO` — el descuento no existe o no pertenece a esta acta.
 - `404 ACTA_NO_CALCULADA` — solo si la fila no existe; un acta sin calcular **sí** admite descuentos (§7.3 recomienda registrarlos antes de liquidar).
 
@@ -2621,6 +2703,8 @@ Marca el acta como `PAGADO` y persiste los datos del giro. Requiere permiso **`n
 
 **Excepción documentada — cierre inmutable:** este endpoint sigue habilitado incluso cuando `nomina.estado=CERRADA`. Es la única mutación permitida sobre una nómina cerrada. Motivo: el usuario cierra el período contablemente antes de coordinar la transferencia bancaria; el pago se registra en cuanto el tesorero confirme.
 
+🆕 **`monto_pagado` (2026-12-14):** al registrar el pago el acta guarda en `acta.monto_pagado` el `total_a_transferir` de ese momento. No se envía en el body. Dos registros simultáneos del mismo pago ya no se pisan: el segundo recibe `409 ACTA_TERCERO_YA_PAGADA`. Un body vacío `{}` funciona (antes respondía 500 al faltar `metodo_pago`).
+
 **Sin validación de datos bancarios:** el endpoint NUNCA revisa los datos bancarios del tercero. Cualquier combinación de body es aceptada — incluido `metodo_pago=TRANSFERENCIA` con el tercero sin bancarios cargados. La responsabilidad de confirmar que la transferencia sea viable queda en el operador que registra el pago.
 
 Errores adicionales:
@@ -2636,6 +2720,7 @@ PDF descargable con el detalle del acta. Requiere `nomina.ver`. Template: `resou
 - Tabla de operarios: nombre, cédula, cargo, labores realizadas, **Jornales**, **Cosecha**, **Subtotal**.
 - Sección de descuentos al pie del acta (fondo rojo) cuando `acta.descuentos` no está vacío: una fila por descuento con concepto y valor.
 - Totales: subtotal bruto, total descuentos (si aplica) y **Total a transferir** destacado.
+- 🆕 Si el acta está PAGADA y se reliquidó por otro valor (`diferencia_con_pagado ≠ 0`): líneas **"Valor pagado"** y **"Saldo por pagar"** o **"Pagado de más"** (2026-12-14).
 - Líneas de firma "Elaborado por (Finca)" y "Recibido por (Contratista)".
 
 Filename: `acta_tercero_{nit|cedula|id}_{anio}_{mes}[_Q{n}].pdf`.
@@ -2665,10 +2750,10 @@ START ─┘                                     │
 
 | Acción | PENDIENTE + nómina abierta (BORRADOR / EN_PROGRESO) | PENDIENTE + nómina CERRADA | PAGADO |
 |---|---|---|---|
-| `POST /liquidar` | ✅ (recalcula; 🆕 reliquida a cada operario) | ❌ `NOMINA_CERRADA` | ✅ si la nómina sigue abierta: recalcula y **conserva PAGADO** y sus datos de giro (así se corrigen las actas pagadas en cero, 2026-10-24 y 2026-11-11) · ❌ `NOMINA_CERRADA` si cerró |
+| `POST /liquidar` | ✅ (recalcula; 🆕 reliquida a cada operario) | ❌ `NOMINA_CERRADA` | ✅ si la nómina sigue abierta: recalcula y **conserva PAGADO**, sus datos de giro y `monto_pagado` (así se corrigen las actas pagadas en cero, 2026-10-24 y 2026-11-11); 🆕 avisa con `ACTA_PAGADA_TOTAL_DIFIERE` si el total ya no es el pagado · ❌ `NOMINA_CERRADA` si cerró |
 | `GET /operarios/{op}/detalle` (§7.4) | ✅ | ✅ | ✅ |
-| `POST /descuentos` (§7.5) | ✅ | ❌ `NOMINA_CERRADA` | ❌ `NOMINA_CERRADA` |
-| `DELETE /descuentos/{d}` (§7.6) | ✅ | ❌ `NOMINA_CERRADA` | ❌ `NOMINA_CERRADA` |
+| `POST /descuentos` (§7.5) | ✅ | ❌ `NOMINA_CERRADA` | ❌ `ACTA_TERCERO_YA_PAGADA` con la nómina abierta (🆕 2026-12-14; antes se aceptaba) · ❌ `NOMINA_CERRADA` si cerró |
+| `DELETE /descuentos/{d}` (§7.6) | ✅ | ❌ `NOMINA_CERRADA` | ❌ `ACTA_TERCERO_YA_PAGADA` con la nómina abierta (🆕 2026-12-14; antes se aceptaba) · ❌ `NOMINA_CERRADA` si cerró |
 | `POST /registrar-pago` (§7.7) | ✅ | ✅ (excepción) | ❌ `ACTA_TERCERO_YA_PAGADA` |
 | `GET /acta/pdf` (§7.8) | ✅ | ✅ | ✅ |
 | `DELETE /nominas/{id}/terceros/{tercero}` (§3.5) | ✅ (si operarios PENDIENTES) | ❌ `NOMINA_CERRADA` | ❌ `NOMINA_CERRADA` |

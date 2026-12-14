@@ -53,6 +53,20 @@ function toNumber(v: string | number | null | undefined): number {
   return parseFloat(v) || 0;
 }
 
+/**
+ * §7.1 — Lo girado y la diferencia cuando el acta se volvió a liquidar
+ * después de pagarla. `null` cuando cuadra, cuando sigue sin pagar, o cuando
+ * el backend es anterior al 2026-12-14 y no guardó cuánto se giró.
+ */
+function descuadreDelPago(
+  acta: NominaTerceroActaResumen,
+): { girado: number; diferencia: number } | null {
+  if (acta.monto_pagado == null || acta.diferencia_con_pagado == null) return null;
+  const diferencia = toNumber(acta.diferencia_con_pagado);
+  if (diferencia === 0) return null;
+  return { girado: toNumber(acta.monto_pagado), diferencia };
+}
+
 export default function LiquidarTerceros() {
   const { nominaId: nominaIdParam } = useParams();
   const navigate = useNavigate();
@@ -275,6 +289,7 @@ export default function LiquidarTerceros() {
           const telefono = detalle?.tercero.telefono ?? '';
           const operarios = detalle?.operarios ?? [];
           const subtotalAcatual = toNumber(acta.total_a_transferir);
+          const descuadre = descuadreDelPago(acta);
 
           return (
             <Card key={acta.id} className="gap-0 overflow-hidden">
@@ -305,6 +320,15 @@ export default function LiquidarTerceros() {
                     <p className="text-lg font-semibold tabular-nums text-foreground">
                       ${subtotalAcatual.toLocaleString('es-CO')}
                     </p>
+                    {descuadre && (
+                      <p className="text-xs font-medium text-warning">
+                        Pagado {cop(descuadre.girado)}
+                        {' · '}
+                        {descuadre.diferencia > 0
+                          ? `faltan ${cop(descuadre.diferencia)}`
+                          : `se giró ${cop(-descuadre.diferencia)} de más`}
+                      </p>
+                    )}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <Button

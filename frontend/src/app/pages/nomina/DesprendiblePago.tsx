@@ -15,7 +15,7 @@ import {
   Check, Printer, Download, MessageCircle, Loader2,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { nominaApi, DesprendibleData } from '../../../api/nomina';
+import { nominaApi, actaDelOperario, DesprendibleData } from '../../../api/nomina';
 import type { ApiError } from '../../../api/client';
 import { DetalleDescansos } from '../../components/nomina/DetalleDescansos';
 import { DetalleAusencias } from '../../components/nomina/DetalleAusencias';
@@ -55,9 +55,21 @@ export default function DesprendiblePago() {
     nominaApi
       .desprendible(nominaEmpleadoId)
       .then((res) => setData(res.data))
-      .catch((err: ApiError) => toast.error(err.message ?? 'Error al cargar desprendible'))
+      .catch((err: ApiError) => {
+        /*
+         * §6.5 — Un operario de contratista no tiene desprendible. Se llega
+         * acá por un enlace viejo o por la URL a mano: en vez de dejar la
+         * pantalla vacía, lo llevamos al acta, que es su documento.
+         */
+        const acta = actaDelOperario(err);
+        if (acta) {
+          navigate(`/nomina/${acta.nominaId}/tercero/${acta.terceroId}/liquidar`, { replace: true });
+          return;
+        }
+        toast.error(err.message ?? 'Error al cargar desprendible');
+      })
       .finally(() => setCargando(false));
-  }, [nominaEmpleadoId]);
+  }, [nominaEmpleadoId, navigate]);
 
   /**
    * Descarga el PDF que genera el backend (§6.3).

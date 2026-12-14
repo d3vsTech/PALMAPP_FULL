@@ -311,15 +311,14 @@ export default function LiquidarColaborador() {
             const res = await nominaApi.resumenTrabajo(nominaEmpleadoId);
             setResumen(res.data);
           }
-        } else {
-          // Operario VARIABLE-like (siempre tiene jornales/cosechas).
-          try {
-            const res = await nominaApi.resumenTrabajo(nominaEmpleadoId);
-            setResumen(res.data);
-          } catch {
-            // Silencioso — algunos backends no exponen resumen para operario.
-          }
         }
+        /*
+         * El operario no pide resumen de trabajo: desde 2026-12-14 ese
+         * endpoint responde 409 `DESPRENDIBLE_NO_APLICA_OPERARIO` en su fila
+         * (doc §6.5), y el bloque solo se pinta cuando `salario_tipo` es
+         * VARIABLE, que en un operario siempre llega nulo. Su desglose vive
+         * en el acta del contratista (§7.4).
+         */
       })
       .catch((err: ApiError) => toast.error(err.message ?? 'Error al cargar liquidación'))
       .finally(() => setCargando(false));
@@ -740,6 +739,16 @@ export default function LiquidarColaborador() {
        */
       if (avisarCierreAutomatico(res.cierre_automatico)) {
         navigate('/nomina');
+        return;
+      }
+      /*
+       * §6.5 — Un operario de contratista no tiene desprendible: no hay
+       * contrato laboral ni deducciones, y lo liquidado se le paga al
+       * contratista en su acta. Mandarlo al desprendible terminaba en un 409.
+       */
+      const tercero = preview?.empleado.tercero;
+      if (tercero) {
+        navigate(`/nomina/${nominaId}/tercero/${tercero.id}/liquidar`);
         return;
       }
       navigate(`/nomina/${nominaId}/desprendible/${nominaEmpleadoId}`);

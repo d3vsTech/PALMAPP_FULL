@@ -155,6 +155,14 @@ export default function LiquidarTerceroDetalle() {
       setActaSinCalcular(false);
       toast.success('Acta calculada');
       /*
+       * §7.3 — Recalcular un acta ya pagada deja dinero descuadrado con el
+       * contratista: o falta girarle, o se le giró de más. No bloquea, pero
+       * el aviso tiene que quedarse en pantalla.
+       */
+      for (const aviso of liq.advertencias ?? []) {
+        toast.warning(aviso.mensaje, { duration: 12000 });
+      }
+      /*
        * §7.3 — Calcular el acta también intenta el cierre. Si era lo último
        * pendiente, la nómina queda finalizada y el acta ya no admite
        * descuentos: por eso el aviso va aquí y no al salir de la pantalla.
@@ -269,6 +277,10 @@ export default function LiquidarTerceroDetalle() {
         toast.error('El concepto seleccionado no es válido');
       } else if (e.code === NominaErrorCodes.NOMINA_CERRADA) {
         toast.error('No se puede modificar una nómina cerrada');
+      } else if (e.code === NominaErrorCodes.ACTA_TERCERO_YA_PAGADA) {
+        // §7.5 — Otra persona registró el pago con esta pantalla abierta.
+        toast.error(e.message ?? 'El acta ya fue pagada: no admite descuentos');
+        cargarActa();
       } else {
         toast.error(e.message ?? 'No se pudo agregar el descuento');
       }
@@ -294,6 +306,10 @@ export default function LiquidarTerceroDetalle() {
         toast.error('El descuento ya no existe');
       } else if (e.code === NominaErrorCodes.NOMINA_CERRADA) {
         toast.error('No se puede modificar una nómina cerrada');
+      } else if (e.code === NominaErrorCodes.ACTA_TERCERO_YA_PAGADA) {
+        // §7.6 — Igual que al agregar: el pago se registró entre medias.
+        toast.error(e.message ?? 'El acta ya fue pagada: no admite descuentos');
+        cargarActa();
       } else {
         toast.error(e.message ?? 'No se pudo eliminar el descuento');
       }
@@ -462,6 +478,21 @@ export default function LiquidarTerceroDetalle() {
    * Un backend anterior a 2026-10-24 no manda `calculada`; ahí se cae a la
    * vieja señal de "todo en cero", que es lo que había antes del campo.
    */
+  /*
+   * §7.1 — El acta se volvió a liquidar después de pagarla y su total ya no
+   * es el que se le giró al contratista. `null` cuando cuadra, cuando sigue
+   * sin pagar, o cuando el backend es anterior al 2026-12-14 y no guardó lo
+   * girado.
+   */
+  const descuadrePago = (() => {
+    const girado = detalle.acta.monto_pagado;
+    const diferencia = detalle.acta.diferencia_con_pagado;
+    if (girado == null || diferencia == null) return null;
+    const dif = toNumber(diferencia);
+    if (dif === 0) return null;
+    return { girado: toNumber(girado), diferencia: dif };
+  })();
+
   const sinLiquidar = detalle.acta.calculada != null
     ? detalle.acta.calculada === false
     : toNumber(detalle.acta.total_bruto) === 0 && toNumber(detalle.acta.total_dias) === 0;
@@ -530,6 +561,15 @@ export default function LiquidarTerceroDetalle() {
               <p className="text-lg font-semibold tabular-nums text-foreground">
                 ${totalEmpresa.toLocaleString('es-CO')}
               </p>
+              {descuadrePago && (
+                <p className="text-xs font-medium text-warning">
+                  Pagado {cop(descuadrePago.girado)}
+                  {' · '}
+                  {descuadrePago.diferencia > 0
+                    ? `faltan ${cop(descuadrePago.diferencia)}`
+                    : `se giró ${cop(-descuadrePago.diferencia)} de más`}
+                </p>
+              )}
             </div>
             {sinLiquidar ? (
               <Button onClick={calcularActa} disabled={calculandoActa}>
@@ -943,6 +983,8 @@ export default function LiquidarTerceroDetalle() {
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-warning" strokeWidth={2} />
               <p className="text-sm text-foreground">
                 Al confirmar, la orden quedará marcada como liquidada. Revisa todos los valores antes de continuar.
+                {' '}
+                Después de registrar el pago no se podrán agregar ni quitar descuentos.
               </p>
             </div>
           </div>
