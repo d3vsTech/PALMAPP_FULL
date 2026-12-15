@@ -91,6 +91,19 @@ const CATALOGO: Record<string, DefinicionAdvertencia> = {
     titulo: 'No se aplica el complemento de salario mínimo',
     severidad: 'informativa',
   },
+  // 2026-12-14 — La nómina es de otro año que el vigente de la finca, así que
+  // se liquidó con el salario mínimo y el auxilio de SU año. No hay nada que
+  // decidir: es la quincena de diciembre que se liquida en enero.
+  PARAMETROS_LEGALES_DE_OTRO_ANIO: {
+    titulo: 'Se liquidó con el salario mínimo del año de la nómina',
+    severidad: 'informativa',
+  },
+  // Lo mismo, pero el backend no tiene las cifras de ese año: se usaron las de
+  // la finca. El arreglo es actualizar las constantes legales.
+  PARAMETROS_LEGALES_SIN_HISTORIAL: {
+    titulo: 'No hay salario mínimo registrado para el año de la nómina',
+    severidad: 'informativa',
+  },
   COSECHA_GAJOS_SIN_DESPACHAR: {
     titulo: 'Hay gajos sin cargar a ningún camión',
     severidad: 'critica',

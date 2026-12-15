@@ -478,7 +478,18 @@ export interface NominaEmpleado {
   promedio_kg_gajo?: string | null;
   cargo_snapshot?: string | null;
   predio_snapshot?: string | null;
+  /**
+   * §11 — Salario mínimo con el que se liquidó la fila. Desde 2026-12-14 es el
+   * del **año de la nómina**, no el que la finca tenga configurado el día que
+   * se liquida.
+   */
   salario_minimo_snapshot?: string | null;
+  /**
+   * §11 (2026-12-14) — Auxilio de transporte **mensual** con el que se
+   * liquidó, congelado al liquidar. `subsidio_transporte` es lo pagado, ya
+   * prorrateado por los días. `null` = fila anterior al cambio.
+   */
+  auxilio_transporte_snapshot?: string | null;
   liquidado_por?: number | null;
   liquidado_at?: string | null;
   /**
@@ -1167,6 +1178,39 @@ export interface GarantiaSmlv {
   };
 }
 
+/**
+ * De dónde salieron el salario mínimo y el auxilio con que se calculó el
+ * preview (2026-12-14, API_NOMINA §5.1 y API_PARAMETRICAS §14).
+ */
+export type FuenteParametrosLegales =
+  /** La nómina es del año vigente de la finca, o la finca no tiene año. */
+  | 'TENANT_CONFIG'
+  /** Es de otro año: valores legales de ese año, de la tabla del backend. */
+  | 'TABLA_LEGAL'
+  /** Otro año sin valores registrados: los de la finca. Lo normal en enero. */
+  | 'TENANT_CONFIG_SIN_HISTORIAL';
+
+/**
+ * Con qué salario mínimo y qué auxilio se liquidó esta fila.
+ *
+ * La nómina se liquida con los del **año de su `fecha_fin`**, no con los que
+ * la finca tenga configurados el día que se liquida: la segunda quincena de
+ * diciembre se liquida en enero, cuando la finca ya subió sus constantes.
+ * Para el año vigente de la finca nada cambia.
+ *
+ * Solo en el preview de un colaborador propio: el de un operario no lo trae.
+ */
+export interface ParametrosLegalesPreview {
+  /** Año de `fecha_fin` de la nómina. */
+  anio: number;
+  /** Año vigente de la finca. `null` si no lo tiene configurado. */
+  anio_config: number | null;
+  salario_minimo: number;
+  /** Auxilio **mensual**; `subsidio_transporte` es lo pagado, ya prorrateado. */
+  auxilio_transporte: number;
+  fuente: FuenteParametrosLegales;
+}
+
 export interface PreviewLiquidacion {
   dias_periodo: number;
   dias_trabajados: number;
@@ -1188,6 +1232,13 @@ export interface PreviewLiquidacion {
    * base de cotización. `null` en FIJO y operarios: no tienen complemento.
    */
   garantia_smlv?: GarantiaSmlv | null;
+  /**
+   * 2026-12-14 — Con qué salario mínimo y qué auxilio se calculó el preview.
+   * Aditivo: un backend sin desplegar no lo manda, y el preview de un operario
+   * tampoco. Cuando el año no es el vigente de la finca viene acompañado de un
+   * aviso en `advertencias[]`.
+   */
+  parametros_legales?: ParametrosLegalesPreview | null;
   total_horas_extra?: number;
   total_recargos?: number;
   total_incapacidades?: number;
@@ -1490,6 +1541,20 @@ export interface PreviewLiquidacion {
        * fila sin liquidar en una nómina anterior: el mes no se pudo medir.
        */
       | 'GARANTIA_MINIMO_MES_INCOMPLETA'
+      /**
+       * 2026-12-14 — La nómina es de un año distinto del vigente de la finca,
+       * así que se liquidó con el salario mínimo y el auxilio legales de **su**
+       * año (§14 de API_PARAMETRICAS). No hay nada que decidir: es el caso de
+       * la segunda quincena de diciembre liquidada en enero. Trae `anio`,
+       * `anio_config`, `salario_minimo` y `auxilio_transporte`.
+       */
+      | 'PARAMETROS_LEGALES_DE_OTRO_ANIO'
+      /**
+       * 2026-12-14 — Igual que el anterior, pero el backend no tiene los
+       * valores legales de ese año: se liquidó con los de la finca. Lo normal
+       * en enero, antes de actualizar las constantes legales.
+       */
+      | 'PARAMETROS_LEGALES_SIN_HISTORIAL'
       | string;
     mensaje?: string;
     /**
@@ -1546,6 +1611,15 @@ export interface PreviewLiquidacion {
     semana_previa?: DiaConPlanillaSinAprobar[];
     /** Planillas sin aprobar de días mixtos donde está **este** colaborador. */
     colaborador_en_borrador?: PlanillaDelDiaEnBorrador[];
+    /**
+     * 2026-12-14 — `PARAMETROS_LEGALES_DE_OTRO_ANIO` y
+     * `PARAMETROS_LEGALES_SIN_HISTORIAL` traen los mismos cuatro campos que
+     * `parametros_legales`, para que el aviso se explique solo.
+     */
+    anio?: number;
+    anio_config?: number | null;
+    salario_minimo?: number;
+    auxilio_transporte?: number;
   }>;
 
   /**

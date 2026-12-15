@@ -23,6 +23,7 @@
 **Códigos de error especiales:**
 - `OPERACION_APROBADA` (409) — la planilla padre está aprobada; bloquea mutaciones de datos.
 - `HORA_EXTRA_LIQUIDADA` (409) — el registro ya fue cerrado en nómina (inmutable).
+- 🆕 `COLABORADOR_SIN_CONTRATO_VIGENTE` (422) — el `empleado_id` no estaba vinculado el día de la planilla (sin contrato que cubra la fecha, o ficha inactiva sin retiro que lo explique). Aplica a `POST /operaciones/{id}/horas-extra`, `…/horas-extra/bulk` (`errors["items.{i}.empleado_id"]`) y `PUT /horas-extra/{id}` cuando cambia `empleado_id`. Ver [API_OPERACIONES.md §0 y §1.1](./API_OPERACIONES.md).
 - `HORA_EXTRA_ESTADO_INVALIDO` (409) — aprobar/rechazar solo funciona en PENDIENTE.
 - `TIPO_HORA_EXTRA_CON_REGISTROS` (409) — no se puede eliminar un tipo con horas extras asociadas.
 - `CALC_ERROR` (422) — empleado sin `salario_base` y tenant sin `salario_minimo_vigente` configurado.
@@ -135,7 +136,7 @@ Registro anidado a una Operación (planilla del día). Cada fila = 1 empleado + 
 | `porcentaje_recargo` | decimal(5,2) | **Snapshot**. |
 | `paga_hora_completa` | boolean | **Snapshot**. |
 | `cantidad_horas` | decimal(5,2) | Horas registradas (0.25 a 12). |
-| `valor_hora_base` | decimal(12,2) | **Snapshot** de `salario_base / tenant_config.divisor_jornada_mensual` al crear. |
+| `valor_hora_base` | decimal(12,2) | **Snapshot** al crear como placeholder. Al liquidar se recalcula (ver §2.3): FIJO usa este snapshot con piso SMLV; PRODUCCION lo ignora y recalcula con `(jornales+cosecha del período) / divisor`. |
 | `valor_calculado` | decimal(12,2) | Total a pagar (ver §2.3). |
 | `observacion` | text | |
 | `estado` | enum | `PENDIENTE`, `APROBADA`, `RECHAZADA`, `LIQUIDADA`. |
@@ -163,9 +164,32 @@ Toda mutación está adicionalmente bloqueada si `operacion.estado = APROBADA` (
 
 ### 2.3 Fórmula de cálculo
 
-```
-valor_hora_base = empleado.salario_base / tenant_config.divisor_jornada_mensual  // 240 por default
+El cálculo del `valor_hora_base` ocurre en **dos momentos** y difiere según la modalidad del empleado:
 
+#### Snapshot al crear la HE (`HoraExtra::booted()`)
+
+Se guarda como placeholder inicial. Solo depende de datos estáticos del empleado:
+
+```
+valor_hora_base = max(empleado.salario_base, SMLV) / tenant_config.divisor_jornada_mensual
+# 2026-12-14: SMLV = el del AÑO DE LA PLANILLA de la hora extra (API_PARAMETRICAS §14),
+# no el que la finca tenga configurado el día que se registra.
+```
+
+Si el empleado no tiene `salario_base`, se usa `salario_minimo_vigente` como fallback. Si ambos son null, se devuelve 422 `CALC_ERROR`.
+
+#### Cálculo real al liquidar / en preview (`NominaCalculationService::sumarHorasExtraYRecargos`)
+
+Depende de `empleado.modalidad_pago`:
+
+- **Empleado FIJO**: `valor_hora_base = max(salario_base, SMLV) / divisor_jornada_mensual` (usa el snapshot, con piso SMLV).
+- **Empleado PRODUCCION**: `valor_hora_base = max((SUM jornales + SUM cosecha del período), SMLV) / divisor_jornada_mensual` (base **dinámica**, calculada al vuelo). Doctrina CSJ Colombia: para trabajadores a destajo, el valor hora ordinaria se obtiene del ingreso real del período.
+
+La diferencia es clave: el snapshot inicial de una HE de PRODUCCION es orientativo (con `salario_base = SMLV`), pero al liquidar se sobreescribe con el devengado real del mes.
+
+#### Aplicación del recargo (igual en ambos casos)
+
+```
 si paga_hora_completa = true:
   valor_calculado = cantidad_horas × valor_hora_base × (1 + porcentaje_recargo / 100)
 
@@ -173,16 +197,20 @@ si paga_hora_completa = false:
   valor_calculado = cantidad_horas × valor_hora_base × (porcentaje_recargo / 100)
 ```
 
-Si el empleado no tiene `salario_base` (empleados de modalidad PRODUCCION), se usa `tenant_config.salario_minimo_vigente` como fallback. Si ambos son null, se devuelve 422 `CALC_ERROR`.
+**Divisor por defecto: 210** (42h/sem × 5 = 210, Ley 2101/2021 vigente desde el 15 julio 2026). Los tenants creados antes de esa fecha con divisor 240 fueron migrados automáticamente a 210. Cada tenant puede sobrescribir el valor desde `PUT /api/v1/tenant/configuracion/nomina` — ver §6.
 
-**Divisor por defecto: 240** (48h/sem × ~5 semanas — CST tradicional). Cada tenant puede cambiarlo a **210** (42h/sem, Ley 2101/2021) desde `PUT /api/v1/tenant/configuracion/nomina` — ver §6.
+> **Nota legal:** hay dos posturas sobre el divisor correcto tras la Ley 2101. El **Concepto MinTrabajo 08SE2023220000000010641** sostiene que el divisor debe mantenerse en **240** por el principio de no menoscabo salarial. La postura pro-trabajador y varios asesores laborales sostienen que debe ser **210** para reflejar el nuevo mínimo de horas mensuales. El sistema deja la decisión final al asesor legal de cada tenant.
 
-**Ejemplo:** Empleado con `salario_base = 1_500_000`, 2 horas de HED con `paga_hora_completa=true`:
-- `valor_hora_base = 1_500_000 / 240 = 6_250.00`
-- `valor_calculado = 2 × 6_250 × 1.25 = 15_625.00`
+**Ejemplo 1 (FIJO):** Empleado con `salario_base = 1_500_000`, 2 horas de HED con `paga_hora_completa=true`:
+- `valor_hora_base = 1_500_000 / 210 = 7_142.86`
+- `valor_calculado = 2 × 7_142.86 × 1.25 = 17_857.14`
 
-Para el mismo empleado, 2 horas de RN (`paga_hora_completa=false`):
-- `valor_calculado = 2 × 6_250 × 0.35 = 4_375.00`
+**Ejemplo 2 (PRODUCCION):** Empleado con `modalidad_pago = PRODUCCION` que devengó 2.000.000 en jornales+cosecha en el mes, 2 horas de HED con `paga_hora_completa=true`:
+- `valor_hora_base = 2_000_000 / 210 = 9_523.81`
+- `valor_calculado = 2 × 9_523.81 × 1.25 = 23_809.52`
+
+**Ejemplo 3 (RN, `paga_hora_completa=false`):** Empleado FIJO del ejemplo 1, 2 horas de RN:
+- `valor_calculado = 2 × 7_142.86 × 0.35 = 5_000.00`
 
 ### 2.4 Endpoints
 
@@ -336,14 +364,14 @@ curl "$BASE/operaciones/12/resumen" "${H[@]}"
 
 ## 6. Configuración
 
-El divisor de jornada mensual vive **per-tenant** en `tenant_config.divisor_jornada_mensual` (columna `smallint NOT NULL default 240`). No se configura desde código; cada finca lo administra por sí misma.
+El divisor de jornada mensual vive **per-tenant** en `tenant_config.divisor_jornada_mensual`. No se configura desde código; cada finca lo administra por sí misma.
 
-**Valores permitidos:** `240` (CST tradicional, 48h/sem) o `210` (Ley 2101/2021, 42h/sem). Cualquier otro valor es rechazado con 422.
+**Valores permitidos:** `210` (Ley 2101/2021, 42h/sem — default) o `240` (CST tradicional, 48h/sem — postura MinTrabajo). Cualquier otro valor es rechazado con 422.
 
 **Inicialización:**
-- Al crear una finca desde `POST /api/admin/tenants`, se inserta automáticamente `divisor_jornada_mensual = 240` (ver `StoreTenantRequest::configDefaults()`).
+- Al crear una finca desde `POST /api/admin/tenants`, se inserta automáticamente `divisor_jornada_mensual = 210` (ver `StoreTenantRequest::configDefaults()`).
 - El seeder demo (`DatabaseSeeder`) hace lo mismo para desarrollo.
-- Los tenants existentes al momento de la migración heredan `240` por el `default` de la columna.
+- Los tenants existentes que tenían `240` fueron migrados automáticamente a `210` por la migración `2026_07_28_000001_update_divisor_jornada_mensual_ley_2101` (Ley 2101 vigente desde el 15 julio 2026).
 
 **Endpoints:**
 
@@ -357,7 +385,7 @@ Validación: `integer|in:210,240`. Si llega otro valor → 422. Se audita como `
 
 Detalles completos del endpoint: [API_PARAMETRICAS.md §8](./API_PARAMETRICAS.md).
 
-**Impacto del cambio:** solo afecta **nuevas** horas extras. Los registros ya creados tienen `valor_hora_base` snapshotteado al momento del POST, así que el historial queda congelado aunque luego el admin cambie el divisor.
+**Impacto del cambio:** el snapshot al POST usa el divisor vigente en ese momento. **Al liquidar la nómina**, el valor se recalcula con el divisor actual del tenant (para FIJO se aplica el piso SMLV con el divisor nuevo; para PRODUCCION se recalcula íntegramente con base dinámica). Los registros de nóminas ya cerradas no se recalculan — quedan con su snapshot histórico.
 
 ---
 

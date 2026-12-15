@@ -663,6 +663,7 @@ Detalle del cálculo, del interruptor y de los avisos: [API_NOMINA.md](./API_NOM
 | Código HTTP | code | Descripción |
 |---|---|---|
 | 422 | `CORTE_QUINCENA_INVALIDO` | Los días de quincena no son coherentes (`dia_fin_q1 < dia_inicio_q1`, solapamiento Q1/Q2, o `dia_fin_q2 < dia_inicio_q2`). |
+| 422 | `ANIO_VIGENTE_VENCIDO` / `ANIO_VIGENTE_NO_COINCIDE` | 🆕 2026-12-14. Se cambia `salario_minimo_vigente` con el año vigente vencido, o con el valor legal de otro año. Error en `errors.salario_minimo_vigente[]` + `anio_sugerido`; el año se cambia en constantes legales (§14). |
 
 ---
 
@@ -1140,7 +1141,7 @@ Todos los campos son opcionales (`sometimes`).
 
 | Campo | Tipo | Valores / Rango | Descripción |
 |-------|------|-----------------|-------------|
-| `anio_vigente` | integer | 2020–2100 | Año fiscal activo del tenant |
+| `anio_vigente` | integer | 2020–2100 | Año al que corresponden `salario_minimo_vigente` y `auxilio_transporte`. 🆕 2026-12-14: decide con qué valores se calcula lo de **otros** años (ver "Año vigente y valores por año") |
 | `salario_minimo_vigente` | decimal | min:0 | SMMLV vigente (COP) |
 | `auxilio_transporte` | decimal | min:0 | Auxilio de transporte mensual (COP) |
 | `tasa_interes_cesantias` | decimal | 0–100 | Tasa de interés anual sobre cesantías (%) |
@@ -1162,9 +1163,40 @@ Todos los campos son opcionales (`sometimes`).
 | `liq_final_deducir_seguridad_social` | boolean | — | **Liquidación final (PR-L9).** Si en la liquidación final se descuentan salud y pensión del trabajador **solo sobre lo salarial** pagado allí (el `SALARIO_PENDIENTE` manual; Ley 100/1993 art. 17). Las cesantías, sus intereses, la prima, las vacaciones compensadas y la indemnización nunca cotizan. Default **`true`**; el formulario puede sobrescribirlo por liquidación (`deducciones.seguridad_social`). Con `false` y salario pendiente > 0 advierte `SEGURIDAD_SOCIAL_NO_APLICADA`. |
 | `liq_final_descontar_prestamos` | boolean | — | **Liquidación final (PR-L9).** Si por defecto se proponen descontar los préstamos `VIGENTE` del colaborador por su **saldo completo** (CST arts. 149-150, con `autorizacion_escrita`). Default **`true`**. El formulario decide préstamo a préstamo (`deducciones.prestamos[]`); sin lista explícita se aplica este default. Al pagar la liquidación las cuotas se saldan con medio `LIQUIDACION_FINAL`. |
 
-> **Valores default al crear un tenant:** `anio_vigente = año_actual`, `tasa_interes_cesantias = 12`, fechas con los valores legales colombianos estándar (`fecha_limite_prima_primer_semestre = "30 de junio"`, `fecha_limite_prima_segundo_semestre = "20 de diciembre"`, que se aplican en el **mismo año** del período; cesantías e intereses vencen en el año siguiente), `dias_vacaciones_anuales = 15`, `dias_anio_comercial = 360`, `dias_mes_comercial = 30`, `liq_auxilio_modo = DEVENGADO_REAL`, `liq_intereses_dias_modo = DIAS_VINCULACION`, `liq_descontar_suspensiones = true`, `liq_promedio_excluye_incapacidad = true`, `liq_prima_descontar_suspensiones = false`, `liq_vacaciones_sabado_habil = true`, `liq_vacaciones_anticipadas = false`, `uvt_vigente = 52374`, `liq_final_deducir_seguridad_social = true`, `liq_final_descontar_prestamos = true`.
+> **Valores default al crear un tenant:** `anio_vigente = 2026` (el año del salario mínimo y el auxilio por defecto; los tres se actualizan juntos), `tasa_interes_cesantias = 12`, fechas con los valores legales colombianos estándar (`fecha_limite_prima_primer_semestre = "30 de junio"`, `fecha_limite_prima_segundo_semestre = "20 de diciembre"`, que se aplican en el **mismo año** del período; cesantías e intereses vencen en el año siguiente), `dias_vacaciones_anuales = 15`, `dias_anio_comercial = 360`, `dias_mes_comercial = 30`, `liq_auxilio_modo = DEVENGADO_REAL`, `liq_intereses_dias_modo = DIAS_VINCULACION`, `liq_descontar_suspensiones = true`, `liq_promedio_excluye_incapacidad = true`, `liq_prima_descontar_suspensiones = false`, `liq_vacaciones_sabado_habil = true`, `liq_vacaciones_anticipadas = false`, `uvt_vigente = 52374`, `liq_final_deducir_seguridad_social = true`, `liq_final_descontar_prestamos = true`.
 
 > **Módulo Liquidaciones.** Los diez parámetros `liq_*` / `uvt_vigente` se **congelan** al confirmar cada liquidación: los cinco de cesantías, intereses y prima en `liquidacion_periodos.parametros_snapshot` (`liq_prima_descontar_suspensiones` solo en los de prima), los dos de vacaciones en `vacaciones.parametros_snapshot` (PR-L8) y todos ellos más los tres de la liquidación final en `liquidaciones.parametros_snapshot` (PR-L9), de modo que una liquidación ya cerrada no cambia si el tenant modifica la configuración después. `dias_mes_comercial` es además el tope de la cola sin nómina cerrada que la prima, las vacaciones y la liquidación final proyectan (30 días) y el divisor del valor día de vacaciones e indemnización; `dias_vacaciones_anuales` (15) es el numerador de la causación proporcional. Fundamento y fórmulas en [PLAN_CESANTIAS_INTERESES.md](PLAN_CESANTIAS_INTERESES.md) §3 y §6, [PLAN_PRIMA_SERVICIOS.md](PLAN_PRIMA_SERVICIOS.md) §3 y §6, [PLAN_VACACIONES.md](PLAN_VACACIONES.md) §3 y §6 y [PLAN_LIQUIDACION_FINAL.md](PLAN_LIQUIDACION_FINAL.md) §3 y §6. Nota: el flag `afecta_prestaciones` de los motivos de ausencia (§ Motivos de ausencia) **no** lo consume ningún cálculo; la política de días de las prestaciones se decide por `tipo` de ausencia.
+
+### 🆕 Año vigente y valores por año (2026-12-14)
+
+`salario_minimo_vigente` y `auxilio_transporte` son **los del año `anio_vigente`**. Lo que se calcula de ese año usa esos dos valores, como siempre. Lo que se calcula de **otro** año —la nómina de diciembre que se liquida en enero, las cesantías y sus intereses, una liquidación final con retiro en diciembre, la hora extra de una planilla de diciembre— usa el salario mínimo y el auxilio **legales de ese año**, que el backend tiene en una tabla propia (2020 a 2026).
+
+| Caso | Valores que se usan |
+|---|---|
+| El año de lo que se calcula es `anio_vigente` | Los de la finca |
+| Es otro año y el backend lo tiene | Los legales de ese año. Si la finca tiene el auxilio en `0`, el auxilio sigue en `0` |
+| Es otro año y el backend no lo tiene | Los de la finca, con el aviso `PARAMETROS_LEGALES_SIN_HISTORIAL` en el preview de la nómina |
+| La finca no tiene `anio_vigente` | Los de la finca, siempre (sin año no se sabe de cuándo son) |
+
+**Consecuencia para quien edita:** al empezar el año se cambian **los tres** campos a la vez (año, salario mínimo y auxilio). Lo del año anterior que falte por liquidar se sigue calculando con los valores de ese año.
+
+**Guarda al guardar** (`PUT`, también en `PUT /configuracion/nomina`), solo cuando `salario_minimo_vigente` **cambia**:
+
+| HTTP | `code` | Cuándo | Qué trae |
+|---|---|---|---|
+| 422 | `ANIO_VIGENTE_VENCIDO` | Se cambia el salario mínimo y el año vigente ya terminó (enero: se sube el valor y se deja el año anterior). | `message`, `errors.anio_vigente[]`, `anio_sugerido` |
+| 422 | `ANIO_VIGENTE_NO_COINCIDE` | El valor nuevo es el salario mínimo legal de **otro** año de la tabla. | `message`, `errors.anio_vigente[]`, `anio_sugerido` |
+
+```json
+{
+  "message": "El año vigente es 2026 y ya terminó. Si el salario mínimo nuevo es el de 2027, cambie también el año vigente a 2027: lo de 2026 se sigue calculando con los valores legales de ese año.",
+  "code": "ANIO_VIGENTE_VENCIDO",
+  "errors": { "anio_vigente": ["El año vigente es 2026 y ya terminó. …"] },
+  "anio_sugerido": 2027
+}
+```
+
+Guardar el formulario completo **sin** cambiar el salario mínimo nunca dispara la guarda. En `PUT /configuracion/nomina` el error llega en `errors.salario_minimo_vigente[]` (ese endpoint no recibe el año).
 
 ---
 

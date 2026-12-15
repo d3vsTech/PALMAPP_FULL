@@ -1724,6 +1724,7 @@ export default function LiquidarColaborador() {
               que cambia. El backend recalcula todo el preview al moverla. */}
           <InterruptorComplementoSmlv
             garantia={preview.garantia_smlv}
+            parametrosLegales={preview.parametros_legales}
             onCambiar={(aplica) => { void cambiarComplementoSmlv(aplica); }}
             simulando={simulandoComplemento}
             deshabilitado={enviando}

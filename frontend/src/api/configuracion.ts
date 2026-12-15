@@ -667,6 +667,16 @@ export interface CambioPasswordPayload {
 // ═════════════════════════════════════════════════════════════════════════════
 
 export interface ConstantesLegales {
+  /**
+   * Año al que corresponden `salario_minimo_vigente` y `auxilio_transporte`.
+   *
+   * 2026-12-14 — Dejó de ser un rótulo: decide con qué valores se calcula lo
+   * de **otros** años. Lo del año vigente usa los de la finca; lo de otro año
+   * (la nómina de diciembre liquidada en enero, las cesantías, una liquidación
+   * final con retiro en diciembre) usa el salario mínimo y el auxilio legales
+   * de ese año. Al empezar el año hay que cambiar los tres campos a la vez:
+   * ver {@link ErrorAnioVigente}.
+   */
   anio_vigente: number;
   salario_minimo_vigente: number | string;
   auxilio_transporte: number | string;
@@ -730,6 +740,46 @@ export interface ConstantesLegales {
 }
 
 export type ConstantesLegalesPayload = Partial<ConstantesLegales>;
+
+/**
+ * 2026-12-14 — El año vigente dejó de ser un rótulo (API_PARAMETRICAS §14).
+ *
+ * `salario_minimo_vigente` y `auxilio_transporte` son los del año
+ * `anio_vigente`. Lo que se liquida de **otro** año usa el salario mínimo y el
+ * auxilio legales de ese año, que el backend tiene en su propia tabla: así, en
+ * enero la finca sube sus constantes sin esperar a cerrar diciembre.
+ *
+ * El precio es que el año tiene que ir al día. El `PUT` lo vigila, pero solo
+ * cuando el salario mínimo **cambia**: guardar el formulario sin tocarlo nunca
+ * dispara la guarda.
+ */
+export type CodigoErrorAnioVigente =
+  /** Se sube el salario mínimo y el año vigente ya terminó (el caso de enero). */
+  | 'ANIO_VIGENTE_VENCIDO'
+  /** El valor nuevo es el salario mínimo legal de otro año de la tabla. */
+  | 'ANIO_VIGENTE_NO_COINCIDE';
+
+/**
+ * El 422 de la guarda del año vigente. `anio_sugerido` es el año al que el
+ * backend cree que pertenece el salario mínimo nuevo: con eso la pantalla
+ * ofrece el arreglo en vez de dejar al usuario adivinando cuál poner.
+ *
+ * Llega igual desde `PUT /configuracion/constantes-legales` (el mensaje en
+ * `errors.anio_vigente`) y desde `PUT /configuracion/nomina` (en
+ * `errors.salario_minimo_vigente`, porque ese endpoint no recibe el año).
+ */
+export interface ErrorAnioVigente {
+  message: string;
+  code: CodigoErrorAnioVigente;
+  errors?: Record<string, string[]>;
+  anio_sugerido?: number;
+}
+
+/** ¿El error del PUT es la guarda del año vigente? */
+export function esErrorAnioVigente(e: unknown): e is ErrorAnioVigente {
+  const code = (e as { code?: string } | null)?.code;
+  return code === 'ANIO_VIGENTE_VENCIDO' || code === 'ANIO_VIGENTE_NO_COINCIDE';
+}
 
 // ═════════════════════════════════════════════════════════════════════════════
 // 16. MOTIVOS DE AUSENCIA (Tipos de Novedades)

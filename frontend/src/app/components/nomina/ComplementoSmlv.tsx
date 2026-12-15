@@ -2,7 +2,7 @@ import { Loader2 } from 'lucide-react';
 import { Switch } from '../ui/switch';
 import { Badge } from '../ui/badge';
 import { formatFecha } from '../../utils/fecha';
-import type { GarantiaSmlv } from '../../../api/nomina';
+import type { GarantiaSmlv, ParametrosLegalesPreview } from '../../../api/nomina';
 import { cop } from '../../lib/formato';
 
 /**
@@ -22,11 +22,18 @@ const pesos = (n: number) => cop(n);
 /** El interruptor, con lo que paga al lado y el resumen del mes debajo. */
 export function InterruptorComplementoSmlv({
   garantia,
+  parametrosLegales,
   onCambiar,
   simulando = false,
   deshabilitado = false,
 }: {
   garantia?: GarantiaSmlv | null;
+  /**
+   * 2026-12-14 — Con qué salario mínimo se midió el piso. Se muestra el del
+   * preview y no el de la configuración: una nómina de diciembre liquidada en
+   * enero usa el del año de la nómina, no el que la finca ya actualizó.
+   */
+  parametrosLegales?: ParametrosLegalesPreview | null;
   onCambiar: (aplica: boolean) => void;
   /** `true` mientras el preview nuevo está en vuelo. */
   simulando?: boolean;
@@ -60,6 +67,7 @@ export function InterruptorComplementoSmlv({
               ? `Paga ${pesos(calculado)} para llegar al mínimo proporcional.`
               : 'No hay nada que completar: el período ya supera el mínimo.'}
           </p>
+          <SalarioMinimoDelAnio parametros={parametrosLegales} />
         </div>
         <Switch
           checked={garantia.aplica}
@@ -70,6 +78,31 @@ export function InterruptorComplementoSmlv({
 
       <ResumenDelMes garantia={garantia} />
     </div>
+  );
+}
+
+/**
+ * El salario mínimo con el que se midió el piso, y de qué año es.
+ *
+ * El año solo se nombra cuando no es el vigente de la finca: ahí es donde la
+ * cifra sorprende, porque en enero la finca ya cambió sus constantes y la
+ * quincena de diciembre se sigue liquidando con las del año anterior.
+ */
+function SalarioMinimoDelAnio({
+  parametros,
+}: {
+  parametros?: ParametrosLegalesPreview | null;
+}) {
+  if (!parametros) return null;
+
+  const otroAnio = parametros.anio_config != null
+    && parametros.anio_config !== parametros.anio;
+
+  return (
+    <p className="mt-0.5 text-xs text-muted-foreground">
+      Mínimo mensual {otroAnio ? `de ${parametros.anio}` : 'vigente'}:
+      {' '}{pesos(parametros.salario_minimo)}
+    </p>
   );
 }
 

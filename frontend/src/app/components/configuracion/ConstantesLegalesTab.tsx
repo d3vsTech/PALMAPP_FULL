@@ -17,6 +17,7 @@ import { Switch } from '../ui/switch';
 import { formatThousands, parseCOP } from '../lib/format';
 import {
   configuracionApi,
+  esErrorAnioVigente,
   type ConstantesLegales,
   type ConstantesLegalesPayload,
 } from '../../../api/configuracion';
@@ -145,9 +146,61 @@ function formToPayload(f: FormState): ConstantesLegalesPayload {
   };
 }
 
+/**
+ * El 422 de la guarda del año vigente, ya listo para pintar bajo el campo
+ * (2026-12-14, API_PARAMETRICAS §14). `anioSugerido` es el año al que el
+ * backend cree que pertenece el salario mínimo nuevo.
+ */
+interface ErrorAnio {
+  mensaje: string;
+  anioSugerido?: number;
+}
+
+/** El 422 del año vigente, o `null` si el error es cualquier otro. */
+function leerErrorAnio(e: unknown): ErrorAnio | null {
+  if (!esErrorAnioVigente(e)) return null;
+  const delCampo = e.errors?.anio_vigente?.[0] ?? e.errors?.salario_minimo_vigente?.[0];
+  return {
+    mensaje: delCampo ?? e.message,
+    anioSugerido: e.anio_sugerido,
+  };
+}
+
+/**
+ * Lo que la guarda señaló, bajo el campo, con el arreglo a un clic.
+ *
+ * El botón solo pone el año en el formulario: guardar sigue siendo del
+ * usuario, porque cambiar el año sin subir el salario mínimo y el auxilio
+ * dejaría la finca liquidando el año nuevo con las cifras del anterior.
+ */
+function AvisoAnioVigente({
+  error, onUsarSugerido,
+}: {
+  error: ErrorAnio;
+  onUsarSugerido: (anio: number) => void;
+}) {
+  return (
+    <div className="space-y-2 rounded-lg bg-destructive-soft p-3">
+      <p className="text-xs text-foreground">{error.mensaje}</p>
+      {error.anioSugerido != null && (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="h-7"
+          onClick={() => onUsarSugerido(error.anioSugerido!)}
+        >
+          Cambiar el año a {error.anioSugerido}
+        </Button>
+      )}
+    </div>
+  );
+}
+
 export function ConstantesLegalesTab() {
   const [constantes, setConstantes] = useState<FormState>(FORM_VACIO);
   const [loading, setLoading] = useState(true);
+  const [errorAnio, setErrorAnio] = useState<ErrorAnio | null>(null);
 
   useEffect(() => {
     let cancelado = false;
@@ -165,10 +218,14 @@ export function ConstantesLegalesTab() {
   }, []);
 
   const handleChange = (field: keyof FormState, value: string | boolean) => {
+    // Tocar el año o el salario mínimo deja sin sentido el 422 anterior: el
+    // usuario ya está corrigiendo justo lo que la guarda señaló.
+    if (field === 'anoVigente' || field === 'smmlv') setErrorAnio(null);
     setConstantes((prev) => ({ ...prev, [field]: value } as FormState));
   };
 
   const handleSave = async () => {
+    setErrorAnio(null);
     try {
       const res = await configuracionApi.constantesLegales.actualizar(
         formToPayload(constantes)
@@ -176,6 +233,12 @@ export function ConstantesLegalesTab() {
       setConstantes(apiToForm(res.data));
       toast.success('Constantes legales guardadas correctamente');
     } catch (e: any) {
+      const delAnio = leerErrorAnio(e);
+      if (delAnio) {
+        setErrorAnio(delAnio);
+        toast.error(delAnio.mensaje);
+        return;
+      }
       if (e?.errors) {
         const primero = Object.values(e.errors).flat()[0];
         toast.error(typeof primero === 'string' ? primero : 'Error de validación');
@@ -203,10 +266,21 @@ export function ConstantesLegalesTab() {
               min={2020}
               max={2100}
               value={constantes.anoVigente}
-              onChange={(e) => handleChange('anoVigente', e.target.value)} className="tabular-nums" />
-            <p className="text-xs text-muted-foreground">
-              Año fiscal con el que trabaja la finca (2020 – 2100).
-            </p>
+              onChange={(e) => handleChange('anoVigente', e.target.value)}
+              aria-invalid={errorAnio ? true : undefined}
+              className={`tabular-nums${errorAnio ? ' border-destructive' : ''}`} />
+            {errorAnio ? (
+              <AvisoAnioVigente
+                error={errorAnio}
+                onUsarSugerido={(anio) => handleChange('anoVigente', String(anio))}
+              />
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                Es el año del salario mínimo y el auxilio de transporte que siguen.
+                Al empezar el año cambie los tres a la vez; lo del año anterior que
+                falte por liquidar se sigue calculando con los valores de ese año.
+              </p>
+            )}
           </div>
 
           <div className="space-y-2">

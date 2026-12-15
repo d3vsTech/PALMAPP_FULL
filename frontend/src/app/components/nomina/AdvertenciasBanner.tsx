@@ -9,6 +9,7 @@ import { Link } from 'react-router';
 import type { PlanillaDelDiaEnBorrador, VacacionTrabajadaEnNomina } from '../../../api/nomina';
 import { formatFecha } from '../../utils/fecha';
 import { nombrePredio, planillasPorAprobar, rutaPlanilla } from '../../utils/planillasEnBorrador';
+import { useAuth } from '../../contexts/AuthContext';
 
 /**
  * Advertencias no bloqueantes de nómina (§5.1 y §6.1). Se usa en:
@@ -168,6 +169,29 @@ function AccionesPlanillas({ item }: { item: AdvertenciaItem }) {
   );
 }
 
+/**
+ * 2026-12-14 — El backend no tiene el salario mínimo del año de esta nómina y
+ * usó el de la finca. El arreglo vive en Constantes legales, así que el aviso
+ * lleva ahí; sin el permiso de configuración el enlace no se pinta, porque
+ * quien liquida no siempre puede entrar.
+ */
+function AccionConstantesLegales({ codigo }: { codigo: string }) {
+  const { hasPermiso } = useAuth();
+  if (codigo !== 'PARAMETROS_LEGALES_SIN_HISTORIAL') return null;
+  if (!hasPermiso('configuracion.editar')) return null;
+
+  return (
+    <div className="mt-1.5">
+      <Link
+        to="/configuracion?seccion=parametros-legales"
+        className="inline-flex h-7 items-center rounded-md border border-border px-2.5 text-xs font-medium hover:bg-muted"
+      >
+        Abrir constantes legales
+      </Link>
+    </div>
+  );
+}
+
 function Bloque({
   items,
   severidad,
@@ -203,6 +227,7 @@ function Bloque({
                 <AccionesVacacion item={a} onInterrumpir={onInterrumpirVacacion} />
               )}
               <AccionesPlanillas item={a} />
+              <AccionConstantesLegales codigo={codigo} />
             </div>
           </div>
         );
