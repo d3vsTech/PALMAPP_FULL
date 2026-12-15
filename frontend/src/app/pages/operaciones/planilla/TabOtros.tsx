@@ -225,7 +225,7 @@ export function TabOtros({
                                     Número de palmas <span className="text-destructive">*</span>
                                   </Label>
                                   <Input id="tabotros-numero-de-palmas"
-                                    type="number" step="0.001"
+                                    type="number" step={1}
                                     placeholder="0"
                                     value={otrosEnEdicion.numeroPalmas ?? ''}
                                     onChange={(e) =>

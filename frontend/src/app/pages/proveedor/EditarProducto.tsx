@@ -295,7 +295,7 @@ export default function EditarProducto() {
                     </Label>
                     <Input
                       id="stock"
-                      type="number" step="0.001"
+                      type="number" step={1}
                       placeholder="0"
                       value={stock}
                       onChange={(e) => setStock(e.target.value)}
@@ -308,7 +308,7 @@ export default function EditarProducto() {
                     <Label htmlFor="stock-min">Stock mínimo</Label>
                     <Input
                       id="stock-min"
-                      type="number" step="0.001"
+                      type="number" step={1}
                       placeholder="0"
                       value={stockMin}
                       onChange={(e) => setStockMin(e.target.value)}
@@ -345,7 +345,7 @@ export default function EditarProducto() {
                         <div className="space-y-2">
                           <Label className="text-xs" htmlFor="editarprod-cantidad-minima">Cantidad mínima</Label>
                           <Input id="editarprod-cantidad-minima"
-                            type="number" step="0.001"
+                            type="number" step={1}
                             placeholder="0"
                             value={pv.cantidad_minima}
                             onChange={(e) => actualizarPV(index, 'cantidad_minima', parseFloat(e.target.value) || 0)}

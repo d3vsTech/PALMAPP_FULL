@@ -1144,7 +1144,7 @@ export default function ConteoCosecha() {
                         {/* Gajos Reportados */}
                         <div className="space-y-2">
                           <Label htmlFor="conteocose-gajos-reportados">Gajos reportados</Label>
-                          <Input id="conteocose-gajos-reportados" type="number" step="0.001" value={cosechaEnEdicion.gajos || ''} disabled />
+                          <Input id="conteocose-gajos-reportados" type="number" step={1} value={cosechaEnEdicion.gajos || ''} disabled />
                         </div>
 
                         {/* Gajos en Viaje — se persiste como
@@ -1156,7 +1156,7 @@ export default function ConteoCosecha() {
                         <div className="space-y-2">
                           <Label htmlFor="conteocose-gajos-en-viaje">Gajos en el viaje</Label>
                           <Input id="conteocose-gajos-en-viaje"
-                            type="number" step="0.001"
+                            type="number" step={1}
                             placeholder="0"
                             min={0}
                             onFocus={(e) => e.currentTarget.select()}
@@ -1185,7 +1185,7 @@ export default function ConteoCosecha() {
                         <div className="space-y-2">
                           <Label htmlFor="conteocose-gajos-pendientes-por-enviar">Gajos pendientes por enviar</Label>
                           <Input id="conteocose-gajos-pendientes-por-enviar"
-                            type="number" step="0.001"
+                            type="number" step={1}
                             value={Math.max(cosechaEnEdicion.gajosDisponibles - cosechaEnEdicion.gajosEnViaje, 0)}
                             disabled
                             className="bg-muted font-semibold"
@@ -1196,7 +1196,7 @@ export default function ConteoCosecha() {
                         <div className="space-y-2">
                           <Label htmlFor="conteocose-peso-en-kg-opcional">Peso en kg (opcional)</Label>
                           <Input id="conteocose-peso-en-kg-opcional"
-                            type="number" step="0.001"
+                            type="number" step="any"
                             placeholder="0"
                             value={cosechaEnEdicion.pesoKg || ''}
                             onChange={(e) => {

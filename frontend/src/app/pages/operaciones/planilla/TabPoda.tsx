@@ -167,7 +167,7 @@ export function TabPoda({
                               <div className="space-y-2">
                                 <Label htmlFor="tabpoda-numero-de-palmas">Número de palmas</Label>
                                 <Input id="tabpoda-numero-de-palmas"
-                                  type="number" step="0.001"
+                                  type="number" step={1}
                                   placeholder="0"
                                   value={podaEnEdicion.numeroPalmas || ''}
                                   onChange={(e) => setPodaEnEdicion({ ...podaEnEdicion, numeroPalmas: parseFloat(e.target.value) || 0 })}

@@ -453,7 +453,7 @@ export default function ConfiguracionInicialWizard() {
                       <Label htmlFor="tiempoPreparacion">Tiempo de preparación (horas)</Label>
                       <Input
                         id="tiempoPreparacion"
-                        type="number" step="0.001"
+                        type="number" step={1}
                         value={configuracionEnvios.tiempoPreparacion}
                         onChange={(e) =>
                           setConfiguracionEnvios({
@@ -471,7 +471,7 @@ export default function ConfiguracionInicialWizard() {
                       <Label htmlFor="costoEnvioGratis">Monto para envío gratis (COP)</Label>
                       <Input
                         id="costoEnvioGratis"
-                        type="number" step="0.001"
+                        type="number" step={1}
                         value={configuracionEnvios.costoEnvioGratis}
                         onChange={(e) =>
                           setConfiguracionEnvios({

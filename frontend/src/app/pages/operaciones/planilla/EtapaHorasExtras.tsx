@@ -147,7 +147,7 @@ export function EtapaHorasExtras({
               <div className="space-y-2">
                 <Label htmlFor="etapahoras-numero-de-horas">Número de Horas</Label>
                 <Input id="etapahoras-numero-de-horas"
-                  type="number" step="0.001"
+                  type="number" step="0.25"
                   placeholder="0"
                   value={horaExtraEnEdicion.numeroHoras || ''}
                   onChange={(e) => {

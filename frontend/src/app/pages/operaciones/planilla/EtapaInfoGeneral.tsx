@@ -221,7 +221,7 @@ export function EtapaInfoGeneral({
               <Label htmlFor="lluvia">Lluvia (mm)</Label>
               <Input
                 id="lluvia"
-                type="number" step="0.001"
+                type="number" step="any"
                 placeholder="Ej: 15"
                 value={lluvia}
                 onChange={(e) => setLluvia(e.target.value)}

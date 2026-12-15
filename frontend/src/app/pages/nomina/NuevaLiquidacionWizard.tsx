@@ -269,7 +269,7 @@ export default function NuevaLiquidacionWizard() {
                 <Input
                   id="diasTrabajados"
                   type="number"
-                  step="0.001"
+                  step={1}
                   placeholder="180"
                   value={diasTrabajados}
                   onChange={(e) => setDiasTrabajados(e.target.value)}

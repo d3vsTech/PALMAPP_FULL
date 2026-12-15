@@ -425,7 +425,7 @@ export default function AjustesCosecha() {
               <div className="space-y-2">
                 <Label htmlFor="ajustescos-silenciar-por-n-viajes">Silenciar por cuántos viajes</Label>
                 <Input id="ajustescos-silenciar-por-n-viajes"
-                  type="number" step="0.001"
+                  type="number" step={1}
                   min={1}
                   max={20}
                   value={silenciarViajes}

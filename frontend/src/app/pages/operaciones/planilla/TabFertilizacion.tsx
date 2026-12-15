@@ -182,7 +182,7 @@ export function TabFertilizacion({
                               <div className="space-y-2">
                                 <Label htmlFor="tabfertili-numero-de-palmas">Número de palmas</Label>
                                 <Input id="tabfertili-numero-de-palmas"
-                                  type="number" step="0.001"
+                                  type="number" step={1}
                                   placeholder="0"
                                   value={fertilizacionEnEdicion.palmas || ''}
                                   onChange={(e) => setFertilizacionEnEdicion({ ...fertilizacionEnEdicion, palmas: parseFloat(e.target.value) || 0 })}
@@ -228,7 +228,7 @@ export function TabFertilizacion({
                               <div className="space-y-2">
                                 <Label htmlFor="tabfertili-cantidad-gramos">Cantidad (gramos)</Label>
                                 <Input id="tabfertili-cantidad-gramos"
-                                  type="number" step="0.001"
+                                  type="number" step={1}
                                   placeholder="0"
                                   value={fertilizacionEnEdicion.cantidadGramos || ''}
                                   onChange={(e) => setFertilizacionEnEdicion({ ...fertilizacionEnEdicion, cantidadGramos: parseFloat(e.target.value) || 0 })}

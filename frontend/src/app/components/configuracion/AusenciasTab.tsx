@@ -443,7 +443,7 @@ export function AusenciasTab() {
                 <Label htmlFor="porcentaje">Porcentaje de aplicación</Label>
                 <Input
                   id="porcentaje"
-                  type="number" step="0.001"
+                  type="number" step="any"
                   min={0}
                   max={100}
                   placeholder="100"

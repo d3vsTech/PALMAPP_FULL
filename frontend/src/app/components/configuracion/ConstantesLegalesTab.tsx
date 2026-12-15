@@ -120,15 +120,23 @@ function apiToForm(data: ConstantesLegales): FormState {
   };
 }
 
+/**
+ * Un año y unos días no tienen fracción, y el backend los valida como enteros.
+ * El redondeo es la red para un valor sucio que ya esté guardado: hasta hoy
+ * estos campos subían de milésima en milésima con las flechas y dejaban cosas
+ * como "2025,999", que al guardar solo producían un 422 sin explicación.
+ */
+const entero = (v: string) => Math.round(Number(v));
+
 function formToPayload(f: FormState): ConstantesLegalesPayload {
   return {
-    anio_vigente:                          Number(f.anoVigente),
+    anio_vigente:                          entero(f.anoVigente),
     salario_minimo_vigente:                Number(f.smmlv),
     auxilio_transporte:                    Number(f.auxilioTransporte),
     tasa_interes_cesantias:                Number(f.tasaInteresesCesantias),
-    dias_vacaciones_anuales:               Number(f.diasVacacionesAnuales),
-    dias_anio_comercial:                   Number(f.diasAnoComercial),
-    dias_mes_comercial:                    Number(f.diasMesComercial),
+    dias_vacaciones_anuales:               entero(f.diasVacacionesAnuales),
+    dias_anio_comercial:                   entero(f.diasAnoComercial),
+    dias_mes_comercial:                    entero(f.diasMesComercial),
     fecha_limite_consignacion_cesantias:   f.fechaLimiteCesantias,
     fecha_limite_pago_intereses_cesantias: f.fechaLimiteInteresesCesantias,
     fecha_limite_prima_primer_semestre:    f.fechaLimitePrimaPrimerSemestre,
@@ -262,7 +270,7 @@ export function ConstantesLegalesTab() {
             <Label htmlFor="anoVigente">Año vigente <span className="text-destructive">*</span></Label>
             <Input
               id="anoVigente"
-              type="number" step="0.001"
+              type="number" step={1}
               min={2020}
               max={2100}
               value={constantes.anoVigente}
@@ -317,7 +325,7 @@ export function ConstantesLegalesTab() {
             <Label htmlFor="diasAnoComercial">Días del año comercial <span className="text-destructive">*</span></Label>
             <Input
               id="diasAnoComercial"
-              type="number" step="0.001"
+              type="number" step={1} min={1} max={999}
               value={constantes.diasAnoComercial}
               onChange={(e) => handleChange('diasAnoComercial', e.target.value)}
               placeholder="360" className="tabular-nums" />
@@ -327,7 +335,7 @@ export function ConstantesLegalesTab() {
             <Label htmlFor="diasMesComercial">Días del mes comercial <span className="text-destructive">*</span></Label>
             <Input
               id="diasMesComercial"
-              type="number" step="0.001"
+              type="number" step={1} min={1} max={99}
               value={constantes.diasMesComercial}
               onChange={(e) => handleChange('diasMesComercial', e.target.value)}
               placeholder="30" className="tabular-nums" />
@@ -449,7 +457,7 @@ export function ConstantesLegalesTab() {
             <div className="relative">
               <Input
                 id="tasaInteresesCesantias"
-                type="number" step="0.001"
+                type="number" step="0.01" min={0} max={100}
                 value={constantes.tasaInteresesCesantias}
                 onChange={(e) => handleChange('tasaInteresesCesantias', e.target.value)}
                 placeholder="12"
@@ -523,7 +531,7 @@ export function ConstantesLegalesTab() {
           <Label htmlFor="diasVacacionesAnuales">Días de vacaciones anuales <span className="text-destructive">*</span></Label>
           <Input
             id="diasVacacionesAnuales"
-            type="number" step="0.001"
+            type="number" step={1} min={1} max={365}
             value={constantes.diasVacacionesAnuales}
             onChange={(e) => handleChange('diasVacacionesAnuales', e.target.value)}
             placeholder="15" className="tabular-nums" />

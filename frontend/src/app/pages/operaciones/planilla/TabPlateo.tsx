@@ -157,7 +157,7 @@ export function TabPlateo({
                               <div className="space-y-2">
                                 <Label htmlFor="tabplateo-numero-de-palmas">Número de palmas</Label>
                                 <Input id="tabplateo-numero-de-palmas"
-                                  type="number" step="0.001"
+                                  type="number" step={1}
                                   placeholder="0"
                                   value={plateoEnEdicion.numeroPalmas || ''}
                                   onChange={(e) => setPlateoEnEdicion({ ...plateoEnEdicion, numeroPalmas: parseFloat(e.target.value) || 0 })}

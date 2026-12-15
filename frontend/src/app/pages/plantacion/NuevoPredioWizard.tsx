@@ -1893,7 +1893,7 @@ export default function NuevoPredioWizard() {
                           <div className="space-y-2">
                             <Label className="text-sm" htmlFor="nuevopredi-cantidad-de-palmas">Cantidad de palmas</Label>
                             <Input id="nuevopredi-cantidad-de-palmas"
-                              type="number" step="0.001"
+                              type="number" step={1}
                               placeholder="Ej: 50"
                               min="0"
                               max={disponiblesSinLinea > 0 ? disponiblesSinLinea : undefined}
@@ -2079,7 +2079,7 @@ export default function NuevoPredioWizard() {
                             <div className="space-y-2">
                               <Label className="text-sm font-medium" htmlFor="nuevopredi-numero-de-palmas">Número de palmas</Label>
                               <Input id="nuevopredi-numero-de-palmas"
-                                type="number" step="0.001"
+                                type="number" step={1}
                                 placeholder="Ej: 170"
                                 value={cantPalmasForm[sub.id] ?? String(sub.cantidadPalmas ?? '')}
                                 onChange={e => setCantPalmasForm(prev => ({ ...prev, [sub.id]: e.target.value }))}
@@ -2131,7 +2131,7 @@ export default function NuevoPredioWizard() {
                               <div className="space-y-2">
                                 <Label htmlFor="nuevopredi-cantidad-de-palmas-2">Cantidad de palmas</Label>
                                 <Input id="nuevopredi-cantidad-de-palmas-2"
-                                  type="number" step="0.001"
+                                  type="number" step={1}
                                   placeholder="Ej: 50"
                                   min="0"
                                   value={cantPalmasForm[sub.id] ?? ''}
@@ -2423,7 +2423,7 @@ export default function NuevoPredioWizard() {
           <div className="space-y-2 py-2">
             <Label className="text-sm" htmlFor="nuevopredi-cantidad-de-palmas-3">Cantidad de palmas</Label>
             <Input id="nuevopredi-cantidad-de-palmas-3"
-              type="number" step="0.001"
+              type="number" step={1}
               min={0}
               max={nuevaLineaPrompt?.disponibles ?? 0}
               placeholder={`Máx ${nuevaLineaPrompt?.disponibles ?? 0}`}

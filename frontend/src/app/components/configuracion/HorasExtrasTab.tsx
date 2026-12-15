@@ -255,7 +255,7 @@ export function HorasExtrasTab() {
             <Input
               id="horasSemanales"
               type="number"
-              step="0.001"
+              step={1}
               min={1}
               max={96}
               value={horasSemanales}

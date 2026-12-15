@@ -170,7 +170,7 @@ export function TabCosecha({
                               <div className="space-y-2">
                                 <Label htmlFor="tabcosecha-gajos-recogidos">Gajos recogidos</Label>
                                 <Input id="tabcosecha-gajos-recogidos"
-                                  type="number" step="0.001"
+                                  type="number" step={1}
                                   placeholder="0"
                                   value={cosechaEnEdicion.gajosRecogidos || ''}
                                   onChange={(e) => {
@@ -181,7 +181,7 @@ export function TabCosecha({
                               <div className="space-y-2">
                                 <Label htmlFor="tabcosecha-kilos-opcional">Kilos (opcional)</Label>
                                 <Input id="tabcosecha-kilos-opcional"
-                                  type="number" step="0.001"
+                                  type="number" step="any"
                                   placeholder="0"
                                   value={cosechaEnEdicion.kilos || ''}
                                   onChange={(e) => {
