@@ -632,7 +632,7 @@ const operaciones: Reporte = {
 const viajes: Reporte = {
   id: 'viajes',
   nombre: 'Viajes',
-  descripcion: 'Remisiones de cosecha, peso recibido y calificación de la extractora.',
+  descripcion: 'Remisiones con vehículo, conductor, gajos, peso y estado.',
   icono: Truck,
   unidad: ['viaje', 'viajes'],
   permiso: 'viajes.ver',
@@ -715,11 +715,11 @@ interface SubloteFila {
 const plantacion: Reporte = {
   id: 'plantacion',
   nombre: 'Mi plantación',
-  descripcion: 'Predios, lotes y sublotes con sus hectáreas y palmas.',
+  descripcion: 'Predios, lotes y sublotes con hectáreas y palmas.',
   icono: Palmtree,
-  unidad: ['predio', 'predios'],
+  unidad: ['lote', 'lotes'],
   permiso: 'lotes.ver',
-  contar: () => contarCon((page) => prediosApi.listar({ per_page: 1, page })),
+  contar: () => contarCon((page) => lotesApi.listar({ per_page: 1, page })),
   hojas: async () => {
     const [predios, lotes, sublotes] = await Promise.all([
       traerTodo<PredioFila>((page) => prediosApi.listar({ per_page: POR_PAGINA, page })),
@@ -793,7 +793,7 @@ const plantacion: Reporte = {
 const tienda: Reporte = {
   id: 'tienda',
   nombre: 'Tienda de insumos',
-  descripcion: 'Pedidos al marketplace y los productos de cada uno.',
+  descripcion: 'Pedidos a proveedores, productos, valores y estado.',
   icono: ShoppingCart,
   unidad: ['pedido', 'pedidos'],
   filtro: filtroPeriodo,

@@ -41,12 +41,15 @@ export default function Reportes() {
   const [filtros, setFiltros] = useState<Record<string, string>>(() => filtroInicial(disponibles));
   const [descargando, setDescargando] = useState<string | null>(null);
 
+  /** Lo elegido, o la primera opción si la tarjeta apareció después. */
+  const filtroDe = (r: Reporte) => filtros[r.id] ?? r.filtro?.opciones[0].valor ?? '';
+
   const finca = [user?.fincaActual?.nombre, user?.fincaActual?.razon_social]
     .filter(Boolean)
     .join(' · ');
 
   const encabezado = (r: Reporte, hoja: string): Encabezado => {
-    const opcion = r.filtro?.opciones.find((o) => o.valor === filtros[r.id]);
+    const opcion = r.filtro?.opciones.find((o) => o.valor === filtroDe(r));
     return {
       titulo: hoja === r.nombre ? `PalmApp · ${r.nombre}` : `PalmApp · ${r.nombre} · ${hoja}`,
       finca,
@@ -61,7 +64,7 @@ export default function Reportes() {
       // dispararlos a la vez satura al backend justo cuando alguien liquida.
       const hojas: { hoja: Awaited<ReturnType<Reporte['hojas']>>[number]; encabezado: Encabezado }[] = [];
       for (const r of reportes) {
-        const suyas = await r.hojas(filtros[r.id]);
+        const suyas = await r.hojas(filtroDe(r));
         hojas.push(...suyas.map((hoja) => ({ hoja, encabezado: encabezado(r, hoja.nombre) })));
       }
       await descargarExcel(hojas, nombreArchivo(titulo));
@@ -100,7 +103,6 @@ export default function Reportes() {
 
       {disponibles.length === 0 ? (
         <EmptyState
-          icon={FileSpreadsheet}
           title="No hay reportes disponibles"
           description="Los reportes salen de los módulos a los que tenga acceso. Pida los permisos que necesite al administrador de la finca."
         />
@@ -110,7 +112,7 @@ export default function Reportes() {
             <TarjetaReporte
               key={r.id}
               reporte={r}
-              filtro={filtros[r.id]}
+              filtro={filtros[r.id] ?? r.filtro?.opciones[0].valor ?? ''}
               onFiltro={(v) => setFiltros((f) => ({ ...f, [r.id]: v }))}
               descargando={descargando}
               onDescargar={() => descargar(r.id, [r], r.nombre)}
@@ -166,7 +168,7 @@ function TarjetaReporte({
   return (
     <Card className="gap-0 p-5">
       <div className="flex items-center gap-3">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-primary-soft text-primary">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary">
           <Icono className="h-5 w-5" strokeWidth={2} />
         </span>
         <div className="min-w-0">
