@@ -162,6 +162,9 @@ const UsuarioDetalle = lazyWithRetry(() => import('./pages/usuarios/UsuarioDetal
 const UsuarioNuevoEditar = lazyWithRetry(() => import('./pages/usuarios/UsuarioNuevoEditar'));
 const UsuarioPermisos = lazyWithRetry(() => import('./pages/usuarios/UsuarioPermisos'));
 
+// Reportes
+const Reportes = lazyWithRetry(() => import('./pages/reportes/Reportes'));
+
 // Configuración
 const Configuracion = lazyWithRetry(() => import('./pages/configuracion/Configuracion'));
 const NuevoConceptoNomina = lazyWithRetry(() => import('./pages/configuracion/NuevoConceptoNomina'));
@@ -426,6 +429,8 @@ export const router = createBrowserRouter([
       { path: 'viajes/:id',                element: protegida('viajes.ver', <DetalleViaje />) },
       { path: 'remisiones',                element: protegida('viajes.ver', <Viajes />) },
       { path: 'remisiones/:id',            element: protegida('viajes.ver', <DetalleViaje />) },
+
+      { path: 'reportes',                element: conSuspense(<Reportes />) },
 
       { path: 'market',                  element: conSuspense(<Market />) },
       { path: 'market/proveedores',      element: conSuspense(<Proveedores />) },

@@ -30,6 +30,7 @@ import {
   FileText,
   ChevronsLeft,
   ChevronsRight,
+  FileSpreadsheet,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -63,6 +64,9 @@ export const navItems: NavItem[] = [
   { label: 'Liquidaciones', href: '/liquidaciones', icon: FileText, seccion: 'personal', permiso: 'liquidaciones.ver' },
   { label: 'Agente IA', href: '/agente-ia', icon: Sparkles, seccion: 'herramientas' },
   { label: 'Tienda de insumos', href: '/market', icon: ShoppingCart, seccion: 'herramientas' },
+  // Sin permiso propio: la pantalla ya esconde la tarjeta de cada módulo
+  // al que el usuario no tenga acceso, y una lista vacía se explica sola.
+  { label: 'Reportes', href: '/reportes', icon: FileSpreadsheet, seccion: 'herramientas' },
   { label: 'Usuarios', href: '/usuarios', icon: UserCog, seccion: 'herramientas', permiso: 'usuarios.ver' },
   { label: 'Configuración', href: '/configuracion', icon: Settings, seccion: 'herramientas', permiso: 'configuracion.editar' },
 ];
