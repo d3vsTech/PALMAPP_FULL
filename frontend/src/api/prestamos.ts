@@ -710,6 +710,9 @@ export const prestamosApi = {
    * historial actualizado (doc §8.2).
    *
    * Errores: 422 `PRESTAMO_NO_VIGENTE`, 422 `PRESTAMO_SIN_CUOTAS_PENDIENTES`.
+   * Y, cuando otra operación toca la misma cuota en ese instante, 409
+   * `CUOTA_YA_APLICADA` o 409 `PRESTAMO_NO_VIGENTE`: no se registró nada y
+   * hay que recargar el préstamo antes de volver a intentar (doc §8.2).
    */
   registrarAbono: (id: number, payload: RegistrarAbonoPayload) =>
     apiClient.post<{ data: HistorialAbonos; message: string }>(
@@ -818,6 +821,13 @@ export const PrestamoErrorCodes = {
   PRESTAMOS_NO_SIMULTANEOS: 'PRESTAMOS_NO_SIMULTANEOS',
   /** `prestamo_cuota_id` en liquidación referencia una cuota ya APLICADA o inexistente. */
   PRESTAMO_CUOTA_NO_PENDIENTE: 'PRESTAMO_CUOTA_NO_PENDIENTE',
+  /**
+   * 409 (2026-12-15, doc §0 y §8.2) — la cuota estaba PENDIENTE al leerla y
+   * otra operación la aplicó o la reprogramó en ese mismo instante. El abono
+   * no se registró. Trae `prestamo_cuota_id` y `prestamo_id`. No se reintenta
+   * solo: la cuota siguiente la decide el usuario viendo el historial.
+   */
+  CUOTA_YA_APLICADA: 'CUOTA_YA_APLICADA',
   /** La cuota no pertenece al empleado que se está liquidando. */
   PRESTAMO_CUOTA_EMPLEADO_MISMATCH: 'PRESTAMO_CUOTA_EMPLEADO_MISMATCH',
   /** Intento de crear un préstamo para un operario de tercero (doc §0). */

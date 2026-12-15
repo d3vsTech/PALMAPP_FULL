@@ -882,10 +882,17 @@ export default function LiquidarColaborador() {
       navigate(`/nomina/${nominaId}/desprendible/${nominaEmpleadoId}`);
     } catch (err) {
       const e = err as ApiError;
-      if (e.code === NominaErrorCodes.PRESTAMO_CUOTA_NO_PENDIENTE) {
+      if (e.code === NominaErrorCodes.PRESTAMO_CUOTA_NO_PENDIENTE
+        || e.code === NominaErrorCodes.CUOTA_YA_APLICADA) {
+        // `CUOTA_YA_APLICADA` es el 409 de la carrera: la cuota estaba
+        // pendiente cuando se cargó el preview y otra operación la aplicó
+        // mientras esta pantalla estaba abierta. No se guardó nada, así que
+        // se trata igual que la cuota ya aplicada: avisar y recargar, que es
+        // lo que quita del editor la cuota que ya no se puede descontar.
         toast.error('Una de las cuotas de préstamo ya fue aplicada en otra nómina', {
           duration: 9000,
-          description: 'Se recargaron los descuentos del préstamo: revise y vuelva a guardar.',
+          description: e.message
+            ?? 'Se recargaron los descuentos del préstamo: revise y vuelva a guardar.',
         });
         void recargarPrestamos();
       } else if (e.code === NominaErrorCodes.PRESTAMO_CUOTA_EMPLEADO_MISMATCH
@@ -899,7 +906,14 @@ export default function LiquidarColaborador() {
         });
         void recargarPrestamos();
       } else if (e.code === NominaErrorCodes.PRESTAMO_NO_VIGENTE) {
-        toast.error('El préstamo ya no está vigente: se pagó o se canceló');
+        // Con 409 el préstamo se pagó o se canceló en ese mismo instante, así
+        // que el bloque de préstamos del editor quedó viejo. Con 422 es el
+        // caso de siempre y el mensaje basta.
+        toast.error('El préstamo ya no está vigente: se pagó o se canceló', {
+          duration: 9000,
+          description: e.status === 409 ? e.message : undefined,
+        });
+        if (e.status === 409) void recargarPrestamos();
       } else if (e.code === NominaErrorCodes.PRESTAMO_SIN_CUOTAS_PENDIENTES) {
         toast.error('Ese préstamo ya no tiene cuotas pendientes');
       } else if (e.code === NominaErrorCodes.PRESTAMO_VALOR_NO_COINCIDE) {

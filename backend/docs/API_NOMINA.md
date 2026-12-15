@@ -3948,9 +3948,10 @@ Módulo independiente accesible desde el botón **"Préstamos"** de la pantalla 
 | `PRESTAMO_VALOR_MENOR_QUE_ABONADO` | 422 | Reprogramación con `valor_total` menor o igual a lo abonado; trae `abonado` y `recibido` |
 | `PRESTAMOS_NO_SIMULTANEOS` | 422 | Activar el descuento `SECUENCIAL` con menos de dos préstamos vigentes |
 | `PRESTAMO_CUOTA_NO_PENDIENTE` | 422 | `prestamo_cuota_id` en liquidación referencia cuota ya APLICADA |
+| `CUOTA_YA_APLICADA` | 409 | Carrera al liquidar: otra operación aplicó o reprogramó la cuota después de validarla. La liquidación de la fila no se guarda; trae `prestamo_cuota_id` y `prestamo_id`. Recargar el preview y liquidar de nuevo |
 | `PRESTAMO_CUOTA_EMPLEADO_MISMATCH` | 422 | La cuota no existe en el tenant o no pertenece al colaborador que se liquida |
 | `PRESTAMO_EMPLEADO_MISMATCH` | 422 | `prestamo_id` + `saldar` sobre un préstamo inexistente en el tenant o de otro colaborador |
-| `PRESTAMO_NO_VIGENTE` | 422 | Cuota o saldo de un préstamo CANCELADO o PAGADO |
+| `PRESTAMO_NO_VIGENTE` | 422 / 409 | Cuota o saldo de un préstamo CANCELADO o PAGADO (422); 409 si dejó de estar vigente mientras se aplicaba la cuota |
 | `PRESTAMO_SIN_CUOTAS_PENDIENTES` | 422 | `saldar` sobre un préstamo sin cuotas pendientes |
 | `PRESTAMO_VALOR_NO_COINCIDE` | 422 | `valor` ≠ `monto` de la cuota, o ≠ suma de las pendientes al saldar; trae `esperado` y `recibido` |
 

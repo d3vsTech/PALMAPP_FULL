@@ -1884,7 +1884,9 @@ export interface DeduccionVoluntariaInput {
    * envía.
    *
    * Errores: `PRESTAMO_CUOTA_NO_PENDIENTE`, `PRESTAMO_CUOTA_EMPLEADO_MISMATCH`,
-   * `PRESTAMO_NO_VIGENTE`, `PRESTAMO_VALOR_NO_COINCIDE`.
+   * `PRESTAMO_NO_VIGENTE`, `PRESTAMO_VALOR_NO_COINCIDE`. Desde 2026-12-15, si
+   * otra operación aplica una de esas cuotas en el mismo instante, responde
+   * 409 `CUOTA_YA_APLICADA` (o `PRESTAMO_NO_VIGENTE`) y no guarda nada.
    */
   prestamo_cuota_id?: number;
   /**
@@ -3644,6 +3646,14 @@ export const NominaErrorCodes = {
    * que ya está APLICADA (doc §5.3 + §15).
    */
   PRESTAMO_CUOTA_NO_PENDIENTE: 'PRESTAMO_CUOTA_NO_PENDIENTE',
+  /**
+   * 409 (2026-12-15) — la cuota estaba PENDIENTE al leer el preview y otra
+   * operación (otra nómina, un abono directo o una reprogramación) la aplicó
+   * antes de que esta liquidación la guardara. No se persistió nada: la fila
+   * queda como estaba. Trae `prestamo_cuota_id` y `prestamo_id`. Se maneja
+   * igual que `PRESTAMO_CUOTA_NO_PENDIENTE`: avisar y recargar el preview.
+   */
+  CUOTA_YA_APLICADA: 'CUOTA_YA_APLICADA',
   /**
    * La cuota de préstamo no pertenece al empleado que se está liquidando
    * (doc §15).

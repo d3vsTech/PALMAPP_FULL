@@ -212,7 +212,21 @@ export default function AbonosPrestamo() {
       toast.success(res.message ?? 'Pago registrado');
     } catch (err) {
       const e = err as ApiError;
-      if (e.code === PrestamoErrorCodes.PRESTAMO_NO_VIGENTE) {
+      /*
+       * 409 (2026-12-15) — otra operación aplicó esa misma cuota en el mismo
+       * instante: una nómina que se estaba liquidando, otro abono o una
+       * reprogramación. El abono no se registró. Se cierra el diálogo y se
+       * recarga: cuál es la cuota que sigue lo decide el usuario viendo el
+       * historial actualizado, no un reintento automático.
+       */
+      if (e.status === 409) {
+        toast.error(e.message ?? 'La cuota ya no está pendiente: otra operación la aplicó.', {
+          duration: 9000,
+          description: 'No se registró el pago. Revise el historial actualizado.',
+        });
+        setModalAbierto(false);
+        cargar();
+      } else if (e.code === PrestamoErrorCodes.PRESTAMO_NO_VIGENTE) {
         toast.error('El préstamo no está vigente. No se pueden registrar más pagos.');
       } else if (e.code === PrestamoErrorCodes.PRESTAMO_SIN_CUOTAS_PENDIENTES) {
         toast.error('Todas las cuotas del préstamo ya fueron aplicadas.');
