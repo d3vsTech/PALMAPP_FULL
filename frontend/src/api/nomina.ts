@@ -151,14 +151,20 @@ export interface CierreAutomaticoNomina {
   /** `COSECHA_GAJOS_SIN_DESPACHAR` del cierre (§4.4). */
   advertencia?: AdvertenciaGajosSinDespachar | null;
   /**
-   * Con `VACACIONES_DESACTUALIZADAS_EN_NOMINA`, las filas a re-liquidar; con
-   * `NOMINA_CON_NOVEDADES_PENDIENTES` (PR-N8), los colaboradores que retienen
-   * el cierre. La liquidación sí quedó guardada: la nómina sigue EN_PROGRESO.
+   * Con `VACACIONES_DESACTUALIZADAS_EN_NOMINA` y con
+   * `NOVEDADES_DESACTUALIZADAS_EN_NOMINA` (2026-12-16), las filas a
+   * re-liquidar; con `NOMINA_CON_NOVEDADES_PENDIENTES` (PR-N8), los
+   * colaboradores que retienen el cierre. La liquidación sí quedó guardada:
+   * la nómina sigue EN_PROGRESO.
    */
   detalle?: {
     nomina_empleado_ids?: number[];
     vacaciones?: Array<Record<string, unknown>>;
-    colaboradores?: Array<ColaboradorConNovedadesPendientes | ColaboradorConVacacionTrabajada>;
+    colaboradores?: Array<
+      | ColaboradorConNovedadesPendientes
+      | ColaboradorConVacacionTrabajada
+      | ColaboradorConNovedadesDesactualizadas
+    >;
     /**
      * PR-V2 — `NOMINA_CON_VACACION_TRABAJADA` se puede saltar desde el cierre
      * manual con motivo. El cierre automático **nunca** fuerza.
@@ -1042,6 +1048,61 @@ export interface BloqueoLiquidacion {
 }
 
 /**
+ * Qué le pasó a una novedad desde que la fila se liquidó (2026-12-16).
+ *
+ * `AGREGADA` se aprobó después, `MODIFICADA` se editó después y `RETIRADA`
+ * se rechazó, se borró o quedó colgando de una planilla que dejó de estar
+ * aprobada. Una `RETIRADA` solo trae `id` y `cambio`: no hay más que mostrar.
+ */
+export type CambioNovedadEnNomina = 'AGREGADA' | 'MODIFICADA' | 'RETIRADA';
+
+/** Una hora extra que ya no coincide con lo que la fila liquidó. */
+export interface HoraExtraDesactualizada {
+  id: number;
+  cambio: CambioNovedadEnNomina;
+  fecha?: string;
+  codigo?: string;
+  cantidad_horas?: number;
+  operacion_id?: number;
+}
+
+/** Una ausencia de día completo que ya no coincide con lo que la fila liquidó. */
+export interface AusenciaDesactualizada {
+  id: number;
+  cambio: CambioNovedadEnNomina;
+  numero?: string;
+  tipo?: string;
+  fecha_inicio?: string;
+  fecha_fin?: string;
+  origen?: string;
+  enlaces?: { detalle?: string };
+}
+
+/**
+ * Una fila del 409 `NOVEDADES_DESACTUALIZADAS_EN_NOMINA` (2026-12-16, §6.1
+ * paso 3-sexies).
+ *
+ * La fila se liquidó con unas horas extra y unas ausencias, y hoy son otras.
+ * Cerrar así dejaría esa novedad marcada como pagada sin haber entrado a
+ * ningún total, y no volvería a ninguna nómina. **No es forzable**: la única
+ * salida es volver a liquidar la fila.
+ *
+ * `horas_extra[]` y `ausencias[]` traen solo lo que cambió, no todo lo del
+ * colaborador; `resumen` es la frase lista para pintar junto al nombre.
+ */
+export interface ColaboradorConNovedadesDesactualizadas {
+  nomina_empleado_id: number;
+  empleado_id: number;
+  nombre_completo: string;
+  documento: string;
+  liquidado_at?: string | null;
+  resumen?: string;
+  horas_extra?: HoraExtraDesactualizada[];
+  ausencias?: AusenciaDesactualizada[];
+  enlaces?: { reliquidar?: string };
+}
+
+/**
  * Lo que hoy impediría cerrar la nómina (§3.6 y §6.1).
  *
  * La mayoría son un `code` y un texto (`NOMINA_CON_PENDIENTES`,
@@ -1074,9 +1135,15 @@ export interface BloqueoCierre {
     | ColaboradorConVacacionTrabajada
     | ColaboradorBajoMinimoMensual
     | ColaboradorEnPlanillaBorrador
+    | ColaboradorConNovedadesDesactualizadas
   >;
   /** 2026-12-01 — `NOMINA_CON_PLANILLAS_EN_BORRADOR`: los días mixtos. */
   fechas?: string[];
+  /**
+   * 2026-12-16 — `NOVEDADES_DESACTUALIZADAS_EN_NOMINA`: las filas que hay que
+   * volver a liquidar. Es el mismo conjunto que `colaboradores[]`.
+   */
+  nomina_empleado_ids?: number[];
 }
 
 export interface PendientesPorAprobar {
@@ -2906,7 +2973,9 @@ export interface PasoCuatroChecklist {
    * validaciones del cierre con su `code`. Vacío en una CERRADA. Con todas
    * las filas liquidadas y esta lista vacía, el botón "Cerrar" manual basta.
    * No incluye `VACACIONES_DESACTUALIZADAS_EN_NOMINA`, que solo se detecta
-   * dentro de la transacción del cierre.
+   * dentro de la transacción del cierre. Desde el 2026-12-16 **sí** incluye
+   * `NOVEDADES_DESACTUALIZADAS_EN_NOMINA`, con `colaboradores[]` y
+   * `nomina_empleado_ids[]`.
    */
   bloqueos_cierre?: BloqueoCierre[];
   /**
@@ -3528,6 +3597,15 @@ export const NominaErrorCodes = {
    * decidirla y **volver a liquidar** a esa gente.
    */
   NOMINA_CON_NOVEDADES_PENDIENTES: 'NOMINA_CON_NOVEDADES_PENDIENTES',
+  /**
+   * 409 (2026-12-16, §6.1 paso 3-sexies) — Al cerrar: alguna fila se liquidó
+   * con horas extra o ausencias distintas de las que hay hoy, porque se
+   * aprobaron, se editaron o se rechazaron después de liquidarla. Cerrar así
+   * las dejaría marcadas como pagadas sin haberse pagado. Trae
+   * `nomina_empleado_ids[]` y `colaboradores[]`; **no es forzable**: hay que
+   * volver a liquidar esas filas. El checklist del paso 4 lo anticipa.
+   */
+  NOVEDADES_DESACTUALIZADAS_EN_NOMINA: 'NOVEDADES_DESACTUALIZADAS_EN_NOMINA',
   /** Intento de quitar un empleado ya liquidado. */
   EMPLEADO_LIQUIDADO: 'EMPLEADO_LIQUIDADO',
   /** Intento de pedir desprendible a un empleado aún PENDIENTE. */

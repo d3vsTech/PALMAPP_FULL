@@ -302,6 +302,12 @@ export default function NominaDetalle() {
    * su fila se liquidó con una falta que no existe. Forzable **con** motivo.
    */
   const [planillasEnBorrador, setPlanillasEnBorrador] = useState<BloqueoCierre | null>(null);
+  /**
+   * 2026-12-16 — El 409 `NOVEDADES_DESACTUALIZADAS_EN_NOMINA`: alguna fila se
+   * liquidó con horas extra o ausencias distintas de las que hay hoy. **No es
+   * forzable**, así que el diálogo solo dice a quién hay que volver a liquidar.
+   */
+  const [novedadesDesactualizadas, setNovedadesDesactualizadas] = useState<BloqueoCierre | null>(null);
   const [motivoForzado, setMotivoForzado] = useState('');
   const [vacacionAInterrumpir, setVacacionAInterrumpir] = useState<VacacionTrabajadaEnNomina | null>(null);
 
@@ -881,6 +887,22 @@ export default function NominaDetalle() {
           colaboradores: cuerpo.colaboradores,
           forzable: cuerpo.forzable ?? true,
           motivo_requerido: cuerpo.motivo_requerido ?? false,
+        });
+      } else if (e.code === NominaErrorCodes.NOVEDADES_DESACTUALIZADAS_EN_NOMINA) {
+        /*
+         * 2026-12-16 — La novedad se aprobó, se editó o se rechazó después de
+         * liquidar la fila, así que el cálculo guardado no la tiene. Cerrar
+         * la dejaría marcada como pagada sin haberse pagado, y no volvería a
+         * ninguna nómina. No hay forzar: se vuelve a liquidar y ya.
+         */
+        const cuerpo = e as unknown as Pick<BloqueoCierre, 'colaboradores' | 'nomina_empleado_ids'>;
+        setConfirmarCerrar(false);
+        setNovedadesDesactualizadas({
+          code: NominaErrorCodes.NOVEDADES_DESACTUALIZADAS_EN_NOMINA,
+          message: e.message ?? 'Hay filas liquidadas con novedades que hoy son otras',
+          colaboradores: cuerpo.colaboradores,
+          nomina_empleado_ids: cuerpo.nomina_empleado_ids,
+          forzable: false,
         });
       } else if (e.code === NominaErrorCodes.VACACIONES_DESACTUALIZADAS_EN_NOMINA) {
         // PR-L15 — Alguna fila liquidó un tramo que ya no coincide con la
@@ -2289,6 +2311,35 @@ export default function NominaDetalle() {
             >
               {accionando ? 'Cerrando...' : 'Cerrar de todas formas'}
             </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* 2026-12-16 — Alguna fila se liquidó con novedades que hoy son otras.
+          No se fuerza: cerrar así dejaría esa hora extra o esa ausencia
+          marcada como pagada sin haber entrado a ningún total. */}
+      <AlertDialog
+        open={novedadesDesactualizadas != null}
+        onOpenChange={(abierto) => { if (!abierto) setNovedadesDesactualizadas(null); }}
+      >
+        <AlertDialogContent className="max-h-[85vh] overflow-y-auto">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Hay filas liquidadas con novedades viejas</AlertDialogTitle>
+            <AlertDialogDescription>
+              Esas horas extra o ausencias se aprobaron, se editaron o se rechazaron
+              después de liquidar la fila, así que no entraron al cálculo. Vuelva a
+              liquidar a esos colaboradores: al liquidar al último, la nómina se cierra
+              sola.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {novedadesDesactualizadas && (
+            <BloqueosCierre
+              bloqueos={[novedadesDesactualizadas]}
+              rutaReliquidar={rutaReliquidar}
+            />
+          )}
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={accionando}>Entendido</AlertDialogCancel>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

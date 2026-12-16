@@ -21,6 +21,12 @@ const QUE_HACER: Record<string, string> = {
     'Falta liquidar el acta de un contratista. Hágalo y la nómina se cierra sola.',
   VACACIONES_DESACTUALIZADAS_EN_NOMINA:
     'Vuelva a liquidar los colaboradores con vacaciones; eso reintenta el cierre.',
+  // 2026-12-16 — Una hora extra o una ausencia se aprobó, se editó o se
+  // rechazó después de liquidar la fila. No se fuerza: cerrar así la dejaría
+  // marcada como pagada sin haberse pagado.
+  NOVEDADES_DESACTUALIZADAS_EN_NOMINA:
+    'Alguna fila se liquidó con novedades que hoy son otras. Vuelva a liquidar '
+    + 'esos colaboradores; la última re-liquidación cierra la nómina.',
   NOMINA_CON_PENDIENTES:
     'Todavía quedan colaboradores por liquidar.',
   // 2026-12-01 — Los dos de abajo los deja el cierre automático, que nunca

@@ -16,6 +16,10 @@
  *   registrados en una planilla sin aprobar de un día que ya tiene otra
  *   aprobada: su fila se liquidó con una falta que no existe. Se resuelve
  *   aprobando esa planilla y volviendo a liquidarlos; es forzable con motivo.
+ * - `NOVEDADES_DESACTUALIZADAS_EN_NOMINA` (2026-12-16) trae las filas que se
+ *   liquidaron con horas extra o ausencias distintas de las de hoy. No se
+ *   fuerza: cerrar así dejaría esa novedad marcada como pagada sin haberse
+ *   pagado. Se resuelve volviendo a liquidar esas filas.
  * - `NOMINA_BAJO_MINIMO_MENSUAL` (2026-12-01) trae el mes de cada colaborador
  *   que quedó bajo el mínimo proporcional: la salida normal es volver a
  *   liquidar su fila con el complemento encendido. También es forzable, y a
@@ -30,6 +34,7 @@ import type {
   ColaboradorEnPlanillaBorrador,
   ColaboradorConNovedadesPendientes,
   ColaboradorConVacacionTrabajada,
+  ColaboradorConNovedadesDesactualizadas,
   VacacionTrabajadaEnNomina,
 } from '../../../api/nomina';
 import { NominaErrorCodes } from '../../../api/nomina';
@@ -211,6 +216,78 @@ function FilaEnPlanillaBorrador({
   );
 }
 
+/** Qué le pasó a la novedad, en palabras del liquidador (2026-12-16). */
+const CAMBIO: Record<string, string> = {
+  AGREGADA: 'se aprobó después de liquidar',
+  MODIFICADA: 'se editó después de liquidar',
+  RETIRADA: 'se rechazó o se borró después de liquidar',
+};
+
+/**
+ * Una fila que se liquidó con novedades que hoy son otras (2026-12-16).
+ *
+ * `resumen` ya dice qué cambió en una frase; debajo va el detalle de cada
+ * novedad, que es lo que permite decidir sin salir a buscarla. No hay nada
+ * que aprobar: la novedad ya está decidida, lo que quedó viejo es el cálculo.
+ */
+function FilaNovedadDesactualizada({
+  col,
+  rutaReliquidar,
+}: {
+  col: ColaboradorConNovedadesDesactualizadas;
+  rutaReliquidar?: (nominaEmpleadoId: number) => string;
+}) {
+  const horas = col.horas_extra ?? [];
+  const ausencias = col.ausencias ?? [];
+
+  return (
+    <li className="rounded-md bg-card p-3">
+      <p className="text-sm font-medium text-foreground">{col.nombre_completo}</p>
+      <p className="text-xs text-muted-foreground">{col.documento}</p>
+      {col.resumen && <p className="mt-1 text-xs text-foreground">{col.resumen}</p>}
+      <ul className="mt-1.5 space-y-1">
+        {horas.map((h) => (
+          <li key={`he-${h.id}`} className="flex flex-wrap items-baseline gap-x-2 text-xs">
+            <span className="text-foreground">
+              {h.codigo ? `Hora extra ${h.codigo}` : 'Hora extra'}
+            </span>
+            {h.fecha && <span className="text-muted-foreground">{formatFecha(h.fecha)}</span>}
+            {h.cantidad_horas != null && (
+              <span className="text-muted-foreground tabular-nums">{h.cantidad_horas} h</span>
+            )}
+            <span className="text-muted-foreground">{CAMBIO[h.cambio] ?? h.cambio}</span>
+          </li>
+        ))}
+        {ausencias.map((a) => (
+          <li key={`au-${a.id}`} className="flex flex-wrap items-baseline gap-x-2 text-xs">
+            <span className="text-foreground">{a.numero ?? a.tipo ?? 'Ausencia'}</span>
+            {a.fecha_inicio && a.fecha_fin && (
+              <span className="text-muted-foreground">{rango(a.fecha_inicio, a.fecha_fin)}</span>
+            )}
+            <span className="text-muted-foreground">{CAMBIO[a.cambio] ?? a.cambio}</span>
+            {a.cambio !== 'RETIRADA' && (
+              <Link
+                to={`/novedades?novedad=${a.id}&fuente=AUSENCIA`}
+                className="underline underline-offset-2"
+              >
+                Revisar
+              </Link>
+            )}
+          </li>
+        ))}
+      </ul>
+      {rutaReliquidar && (
+        <Link
+          to={rutaReliquidar(col.nomina_empleado_id)}
+          className="mt-1 inline-block text-xs underline underline-offset-2"
+        >
+          Volver a liquidar
+        </Link>
+      )}
+    </li>
+  );
+}
+
 export function BloqueosCierre({
   bloqueos,
   onInterrumpir,
@@ -241,6 +318,7 @@ export function BloqueosCierre({
             const esVacacionTrabajada = b.code === NominaErrorCodes.NOMINA_CON_VACACION_TRABAJADA;
             const esBajoMinimo = b.code === NominaErrorCodes.NOMINA_BAJO_MINIMO_MENSUAL;
             const esPlanillaBorrador = b.code === NominaErrorCodes.NOMINA_CON_PLANILLAS_EN_BORRADOR;
+            const esNovedadVieja = b.code === NominaErrorCodes.NOVEDADES_DESACTUALIZADAS_EN_NOMINA;
             const colaboradores = b.colaboradores ?? [];
             return (
               <li key={b.code}>
@@ -269,7 +347,14 @@ export function BloqueosCierre({
                           rutaReliquidar={rutaReliquidar}
                         />
                       ))}
-                      {!esVacacionTrabajada && !esBajoMinimo && !esPlanillaBorrador
+                      {esNovedadVieja && (colaboradores as ColaboradorConNovedadesDesactualizadas[]).map((c) => (
+                        <FilaNovedadDesactualizada
+                          key={c.nomina_empleado_id}
+                          col={c}
+                          rutaReliquidar={rutaReliquidar}
+                        />
+                      ))}
+                      {!esVacacionTrabajada && !esBajoMinimo && !esPlanillaBorrador && !esNovedadVieja
                         && (colaboradores as ColaboradorConNovedadesPendientes[]).map((c) => (
                           <FilaColaborador key={c.nomina_empleado_id} col={c} />
                         ))}
@@ -283,7 +368,9 @@ export function BloqueosCierre({
                         && 'Encienda el complemento de salario mínimo al volver a liquidar, o cierre aceptando pagar por debajo del mínimo.'}
                       {esPlanillaBorrador
                         && 'Apruebe esas planillas y vuelva a liquidar a esos colaboradores: al liquidar al último, la nómina se cierra sola.'}
-                      {!esVacacionTrabajada && !esBajoMinimo && !esPlanillaBorrador
+                      {esNovedadVieja
+                        && 'Vuelva a liquidar esas filas para que el cálculo tome las novedades de hoy: al liquidar la última, la nómina se cierra sola.'}
+                      {!esVacacionTrabajada && !esBajoMinimo && !esPlanillaBorrador && !esNovedadVieja
                         && 'Después de decidir cada novedad, vuelva a liquidar a esos colaboradores.'}
                     </p>
                   </>
