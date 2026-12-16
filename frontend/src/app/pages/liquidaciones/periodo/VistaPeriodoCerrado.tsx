@@ -8,7 +8,7 @@
  * reapertura (§4.3). El PDF lo arma el backend con los datos congelados
  * al confirmar, así que aquí no se recalcula nada.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '../../../components/ui/button';
 import { Badge } from '../../../components/ui/badge';
 import { Label } from '../../../components/ui/label';
@@ -48,6 +48,38 @@ interface Props {
   tipo: TipoPeriodoDetalle;
   /** Recarga el período tras un giro, anulación o reapertura. */
   onReload: () => Promise<unknown>;
+}
+
+/**
+ * Cuántos desprendibles se traen al entrar y de a cuántos a la vez.
+ *
+ * Los tres componentes de la base viven en el comprobante de cada fila y no
+ * en el período, así que la tarjeta los muestra vacíos hasta que llegan. Se
+ * precargan para no obligar a desplegar cada colaborador, pero es una
+ * petición por fila: pasado el tope se vuelve al desglose bajo demanda, que
+ * es lo que evita que un período de toda la finca tarde en abrir.
+ */
+const PRECARGA_MAX = 40;
+const PRECARGA_TANDA = 4;
+
+/** Trae los desprendibles de a pocos, sin tumbar al backend ni bloquear la vista. */
+async function precargarDesprendibles(
+  ids: number[],
+  guardar: (id: number, detalle: DesprendibleLiquidacion) => void,
+  sigueVivo: () => boolean,
+) {
+  for (let i = 0; i < ids.length; i += PRECARGA_TANDA) {
+    if (!sigueVivo()) return;
+    const tanda = ids.slice(i, i + PRECARGA_TANDA);
+    const traidos = await Promise.all(
+      // El que falle se queda sin precargar y nada más: la tarjeta sigue
+      // mostrando "Se detalla al abrir el desglose" y al abrirla se reintenta
+      // con su propio aviso de error.
+      tanda.map((id) => liquidacionesApi.desprendible(id).then((r) => r.data, () => null)),
+    );
+    if (!sigueVivo()) return;
+    traidos.forEach((detalle, j) => { if (detalle) guardar(tanda[j], detalle); });
+  }
 }
 
 /** Estado de giro del período: completo, parcial o solo liquidado. */
@@ -106,6 +138,20 @@ export default function VistaPeriodoCerrado({ periodo, tipo, onReload }: Props) 
     .filter((x): x is string => !!x)
     .sort()
     .pop();
+
+  const idsLiquidadas = filas.filter(f => f.estado === 'LIQUIDADO').map(f => f.id).join(',');
+
+  useEffect(() => {
+    const ids = idsLiquidadas ? idsLiquidadas.split(',').map(Number) : [];
+    if (ids.length === 0 || ids.length > PRECARGA_MAX) return;
+    let vivo = true;
+    void precargarDesprendibles(
+      ids,
+      (id, detalle) => setDetalles(prev => (prev[id] ? prev : { ...prev, [id]: detalle })),
+      () => vivo,
+    );
+    return () => { vivo = false; };
+  }, [idsLiquidadas]);
 
   const toggleDetalle = async (fila: LiquidacionFila) => {
     if (expandidas.includes(fila.id)) {

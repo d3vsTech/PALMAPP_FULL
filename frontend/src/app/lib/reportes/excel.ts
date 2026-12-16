@@ -133,9 +133,21 @@ export async function descargarExcel(
   hojaDeInformacion(libro, hojas, nombres);
 
   const buffer = await libro.xlsx.writeBuffer();
-  const blob = new Blob([buffer], {
-    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  });
+  guardarArchivo(
+    new Blob([buffer], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    }),
+    archivo,
+  );
+}
+
+/**
+ * Dispara la descarga de un blob con el nombre dado.
+ *
+ * Vive aquí porque lo usan las dos vías: el Excel que se arma en el navegador
+ * y el que llega hecho desde el backend (`GET reportes/...`).
+ */
+export function guardarArchivo(blob: Blob, archivo: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

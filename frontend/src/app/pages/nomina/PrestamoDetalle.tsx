@@ -232,6 +232,7 @@ Descarga el PDF: ${res.data.url}`;
           `C.C. ${prestamo.empleado.documento}`,
           prestamo.empleado.cargo,
           prestamo.frecuencia === 'QUINCENAL' ? 'Descuento quincenal' : 'Descuento mensual',
+          prestamo.created_at ? `Registrado el ${fmtFecha(prestamo.created_at)}` : '',
           prestamo.reprogramado_at ? `Reprogramado el ${fmtFecha(prestamo.reprogramado_at)}` : '',
         ].filter(Boolean).join(' · ')}
         actions={

@@ -81,7 +81,10 @@ function conceptosFila(
       detalle: detalle ? undefined : 'Se detalla al abrir el desglose',
     },
     { label: 'Auxilio de transporte', valor: detalle ? fmtCOP(detalle.base.auxilio_transporte) : '—' },
-    { label: 'Promedio variables', valor: detalle ? fmtCOP(detalle.base.promedio_variables) : '—' },
+    {
+      label: 'Promedio variables (horas extra, recargos y dominicales)',
+      valor: detalle ? fmtCOP(detalle.base.promedio_variables) : '—',
+    },
   ];
   return [
     ...componentes,

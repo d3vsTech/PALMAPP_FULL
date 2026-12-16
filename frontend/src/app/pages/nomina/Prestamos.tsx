@@ -199,6 +199,7 @@ export default function Prestamos() {
                   <th className={`${th} text-right`}>Saldo</th>
                   <th className={`${th} hidden text-right lg:table-cell`}>Cuota</th>
                   <th className={`${th} hidden text-left lg:table-cell`}>Avance</th>
+                  <th className={`${th} hidden text-left xl:table-cell`}>Registrado</th>
                   <th className={`${th} hidden text-left xl:table-cell`}>Fecha fin</th>
                   <th className={`${th} hidden text-left sm:table-cell`}>Estado</th>
                   <th className="px-5 py-2.5"><span className="sr-only">Acciones</span></th>
@@ -207,7 +208,7 @@ export default function Prestamos() {
               <tbody className="divide-y divide-border">
                 {cargando ? (
                   <tr>
-                    <td colSpan={9} className="px-5 py-10 text-center text-sm text-muted-foreground">
+                    <td colSpan={10} className="px-5 py-10 text-center text-sm text-muted-foreground">
                       <span className="inline-flex items-center gap-2">
                         <Loader2 className="h-4 w-4 animate-spin" />
                         Cargando préstamos...
@@ -216,7 +217,7 @@ export default function Prestamos() {
                   </tr>
                 ) : prestamosFiltrados.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="px-5 py-10 text-center text-sm text-muted-foreground">
+                    <td colSpan={10} className="px-5 py-10 text-center text-sm text-muted-foreground">
                       {prestamos.length === 0
                         ? 'Aún no hay préstamos registrados. Crea uno con «Nuevo préstamo».'
                         : 'No se encontraron préstamos con los filtros aplicados.'}
@@ -292,6 +293,9 @@ export default function Prestamos() {
                               {p.avance ?? `${p.cuotas_pagadas}/${p.num_cuotas}`}
                             </span>
                           </div>
+                        </td>
+                        <td className={`${td} hidden text-muted-foreground xl:table-cell`}>
+                          {fmtFecha(p.created_at)}
                         </td>
                         <td className={`${td} hidden text-muted-foreground xl:table-cell`}>
                           {fmtFecha(p.fecha_fin)}

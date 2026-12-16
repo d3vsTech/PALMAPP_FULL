@@ -9,7 +9,7 @@ import {
   Truck,
   Users,
 } from 'lucide-react';
-import type { Celda, Hoja, OpcionFiltro, Reporte } from './tipos';
+import type { Celda, Hoja, OpcionFiltro, RangoFechas, Reporte } from './tipos';
 import { colaboradoresApi } from '../../../api/colaboradores';
 import { nominaApi } from '../../../api/nomina';
 import { prestamosApi } from '../../../api/prestamos';
@@ -61,10 +61,14 @@ export function legible(valor: string | null | undefined): string {
 
 const si = (v: boolean | null | undefined) => (v ? 'Sí' : 'No');
 
+/**
+ * Los mismos valores que usa el backend (API_REPORTES §0.1), para que el
+ * selector del servidor y el conteo local hablen el mismo idioma.
+ */
 export const PERIODOS: OpcionFiltro[] = [
   { valor: 'todo', etiqueta: 'Todo el historial' },
-  { valor: 'anio', etiqueta: 'Este año' },
-  { valor: 'tres-meses', etiqueta: 'Últimos 3 meses' },
+  { valor: 'este_anio', etiqueta: 'Este año' },
+  { valor: 'ultimos_3_meses', etiqueta: 'Últimos 3 meses' },
 ];
 
 const filtroPeriodo = { etiqueta: 'Período', opciones: PERIODOS };
@@ -75,11 +79,17 @@ const filtroPeriodo = { etiqueta: 'Período', opciones: PERIODOS };
  */
 export function rangoDePeriodo(
   periodo: string,
+  personalizado?: RangoFechas | null,
   hoy = new Date(),
-): { desde: string; hasta: string } | null {
+): RangoFechas | null {
   const iso = (d: Date) => d.toISOString().slice(0, 10);
-  if (periodo === 'anio') return { desde: `${hoy.getFullYear()}-01-01`, hasta: iso(hoy) };
-  if (periodo === 'tres-meses') {
+  if (periodo === 'personalizado') {
+    return personalizado?.desde && personalizado.hasta ? personalizado : null;
+  }
+  if (periodo === 'este_anio') {
+    return { desde: `${hoy.getFullYear()}-01-01`, hasta: `${hoy.getFullYear()}-12-31` };
+  }
+  if (periodo === 'ultimos_3_meses') {
     return {
       desde: iso(new Date(hoy.getFullYear(), hoy.getMonth() - 3, hoy.getDate())),
       hasta: iso(hoy),
@@ -88,14 +98,45 @@ export function rangoDePeriodo(
   return null;
 }
 
+/**
+ * Si una fecha cae dentro del rango. Sin rango, todo entra.
+ *
+ * Compara los `AAAA-MM-DD` como texto: es el mismo orden que el cronológico y
+ * no arrastra el huso horario, que con fechas sin hora corre el día.
+ */
+export function enRango(iso: string | null | undefined, rango: RangoFechas | null): boolean {
+  if (!rango) return true;
+  const ymd = String(iso ?? '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return false;
+  return ymd >= rango.desde && ymd <= rango.hasta;
+}
+
+/**
+ * Si un período de `desde`–`hasta` se cruza con el rango, extremos incluidos.
+ *
+ * Es la regla del backend para cesantías, intereses y prima (API_REPORTES
+ * §5.1): entra el período que toca el rango, aunque cubra más que él.
+ */
+export function cruzaRango(
+  desde: string | null | undefined,
+  hasta: string | null | undefined,
+  rango: RangoFechas | null,
+): boolean {
+  if (!rango) return true;
+  const d = String(desde ?? '').slice(0, 10);
+  const h = String(hasta ?? '').slice(0, 10);
+  if (!d || !h) return false;
+  return d <= rango.hasta && h >= rango.desde;
+}
+
 /** Si una fecha cae en el período elegido. Para los endpoints que no filtran. */
-export function enPeriodo(iso: string | null | undefined, periodo: string, hoy = new Date()): boolean {
-  if (periodo === 'todo') return true;
-  const f = aFecha(iso);
-  if (!f) return false;
-  if (periodo === 'anio') return f.getFullYear() === hoy.getFullYear();
-  const desde = new Date(hoy.getFullYear(), hoy.getMonth() - 3, hoy.getDate());
-  return f >= desde && f <= hoy;
+export function enPeriodo(
+  iso: string | null | undefined,
+  periodo: string,
+  personalizado?: RangoFechas | null,
+  hoy = new Date(),
+): boolean {
+  return enRango(iso, rangoDePeriodo(periodo, personalizado, hoy));
 }
 
 /** Tope de páginas: una finca grande no debe colgar el navegador en silencio. */
@@ -217,24 +258,23 @@ const pagos: Reporte = {
   unidad: ['período', 'períodos'],
   permiso: 'nomina.ver',
   filtro: filtroPeriodo,
-  contar: async (f) => {
+  contar: async (f, rango) => {
     // El endpoint filtra por año, así que "todo" y "este año" se cuentan con
-    // una sola petición. Solo los tres meses obligan a traer y filtrar.
-    if (f !== 'tres-meses') {
-      const anio = f === 'anio' ? new Date().getFullYear() : undefined;
+    // una sola petición. Los demás rangos obligan a traer y filtrar por la
+    // fecha de fin, que es la que decide si un período entra.
+    if (f === 'todo' || f === 'este_anio') {
+      const anio = f === 'este_anio' ? new Date().getFullYear() : undefined;
       return contarCon((page) => nominaApi.listar({ per_page: 1, page, anio }));
     }
-    const filas = await traerTodo((page) =>
-      nominaApi.listar({ per_page: POR_PAGINA, page, anio: new Date().getFullYear() }),
-    );
-    return filas.filter((n) => enPeriodo(n.fecha_fin, f)).length;
+    const filas = await traerTodo((page) => nominaApi.listar({ per_page: POR_PAGINA, page }));
+    return filas.filter((n) => enPeriodo(n.fecha_fin, f, rango)).length;
   },
-  hojas: async (f) => {
-    const anio = f === 'todo' ? undefined : new Date().getFullYear();
+  hojas: async (f, rango) => {
+    const anio = f === 'este_anio' ? new Date().getFullYear() : undefined;
     const todas = await traerTodo((page) =>
       nominaApi.listar({ per_page: POR_PAGINA, page, anio }),
     );
-    const filas = todas.filter((n) => enPeriodo(n.fecha_fin, f));
+    const filas = todas.filter((n) => enPeriodo(n.fecha_fin, f, rango));
     return [
       {
         nombre: 'Períodos de pago',
@@ -280,15 +320,21 @@ const pagos: Reporte = {
 
 // ─── Préstamos ───────────────────────────────────────────────────────────────
 
+/** Los valores son los del backend (API_REPORTES §4); la API los pide en mayúscula. */
 const ESTADOS_PRESTAMO: OpcionFiltro[] = [
   { valor: 'todos', etiqueta: 'Todos' },
-  { valor: 'VIGENTE', etiqueta: 'Vigentes' },
-  { valor: 'PAGADO', etiqueta: 'Pagados' },
-  { valor: 'CANCELADO', etiqueta: 'Cancelados' },
+  { valor: 'vigentes', etiqueta: 'Vigentes' },
+  { valor: 'pagados', etiqueta: 'Pagados' },
+  { valor: 'cancelados', etiqueta: 'Cancelados' },
 ];
 
-const estadoPrestamo = (f: string) =>
-  f === 'todos' ? undefined : (f as 'VIGENTE' | 'PAGADO' | 'CANCELADO');
+const ESTADO_API: Record<string, 'VIGENTE' | 'PAGADO' | 'CANCELADO'> = {
+  vigentes: 'VIGENTE',
+  pagados: 'PAGADO',
+  cancelados: 'CANCELADO',
+};
+
+const estadoPrestamo = (f: string) => ESTADO_API[f];
 
 const prestamos: Reporte = {
   id: 'prestamos',
@@ -298,12 +344,25 @@ const prestamos: Reporte = {
   unidad: ['préstamo', 'préstamos'],
   permiso: 'nomina.ver',
   filtro: { etiqueta: 'Estado', opciones: ESTADOS_PRESTAMO },
-  contar: (f) =>
-    contarCon((page) => prestamosApi.listar({ per_page: 1, page, estado: estadoPrestamo(f) })),
-  hojas: async (f) => {
+  contar: async (f, rango) => {
+    // Sin rango basta con el total que ya devuelve el listado. Con él hay que
+    // traerlos y mirar la fecha de registro, que es por la que filtra el
+    // backend: el endpoint solo acepta año, no un rango.
+    if (!rango) {
+      return contarCon((page) =>
+        prestamosApi.listar({ per_page: 1, page, estado: estadoPrestamo(f) }),
+      );
+    }
     const filas = await traerTodo((page) =>
       prestamosApi.listar({ per_page: POR_PAGINA, page, estado: estadoPrestamo(f) }),
     );
+    return filas.filter((p) => enRango(p.created_at, rango)).length;
+  },
+  hojas: async (f, rango) => {
+    const todos = await traerTodo((page) =>
+      prestamosApi.listar({ per_page: POR_PAGINA, page, estado: estadoPrestamo(f) }),
+    );
+    const filas = todos.filter((p) => enRango(p.created_at, rango ?? null));
     return [
       {
         nombre: 'Préstamos',
@@ -344,23 +403,26 @@ const prestamos: Reporte = {
 
 // ─── Liquidaciones ───────────────────────────────────────────────────────────
 
+/** Los valores son los del backend (API_REPORTES §5). */
 const HOJAS_LIQUIDACION: OpcionFiltro[] = [
   { valor: 'todas', etiqueta: 'Todas, una hoja por tipo' },
-  { valor: 'CESANTIAS', etiqueta: 'Solo cesantías' },
-  { valor: 'INTERESES_CESANTIAS', etiqueta: 'Solo intereses' },
-  { valor: 'PRIMA', etiqueta: 'Solo prima' },
+  { valor: 'cesantias', etiqueta: 'Solo cesantías' },
+  { valor: 'intereses', etiqueta: 'Solo intereses' },
+  { valor: 'prima', etiqueta: 'Solo prima' },
   { valor: 'vacaciones', etiqueta: 'Solo vacaciones' },
-  { valor: 'finales', etiqueta: 'Solo liquidación final' },
+  { valor: 'final', etiqueta: 'Solo liquidación final' },
 ];
 
 /** Cesantías, intereses y prima comparten endpoint, columnas y forma. */
 async function hojaDePeriodos(
   tipo: 'CESANTIAS' | 'INTERESES_CESANTIAS' | 'PRIMA',
   nombre: string,
+  rango: RangoFechas | null = null,
 ): Promise<Hoja> {
-  const filas = await traerTodo((page) =>
+  const todos = await traerTodo((page) =>
     liquidacionesApi.listar({ tipo, per_page: POR_PAGINA, page }),
   );
+  const filas = todos.filter((p) => cruzaRango(p.fecha_inicio, p.fecha_fin, rango));
   return {
     nombre,
     columnas: [
@@ -392,8 +454,11 @@ async function hojaDePeriodos(
   };
 }
 
-async function hojaDeVacaciones(): Promise<Hoja> {
-  const filas = await traerTodo((page) => vacacionesApi.listar({ per_page: POR_PAGINA, page }));
+async function hojaDeVacaciones(rango: RangoFechas | null = null): Promise<Hoja> {
+  // El endpoint filtra por fechas de disfrute, que es la regla del backend.
+  const filas = await traerTodo((page) =>
+    vacacionesApi.listar({ per_page: POR_PAGINA, page, ...(rango ?? {}) }),
+  );
   return {
     nombre: 'Vacaciones',
     columnas: [
@@ -429,10 +494,11 @@ async function hojaDeVacaciones(): Promise<Hoja> {
   };
 }
 
-async function hojaDeFinales(): Promise<Hoja> {
-  const filas = await traerTodo((page) =>
+async function hojaDeFinales(rango: RangoFechas | null = null): Promise<Hoja> {
+  const todas = await traerTodo((page) =>
     liquidacionFinalApi.listar({ per_page: POR_PAGINA, page }),
   );
+  const filas = todas.filter((l) => enRango(l.fecha_retiro, rango));
   return {
     nombre: 'Liquidación final',
     columnas: [
@@ -466,6 +532,31 @@ async function hojaDeFinales(): Promise<Hoja> {
   };
 }
 
+/** Períodos de cesantías, intereses o prima que se cruzan con el rango. */
+async function contarPeriodos(
+  tipo: 'CESANTIAS' | 'INTERESES_CESANTIAS' | 'PRIMA',
+  rango: RangoFechas | null,
+): Promise<number> {
+  // El listado solo filtra por año, así que con un rango toca traerlos.
+  if (!rango) {
+    return contarCon((page) => liquidacionesApi.listar({ tipo, per_page: 1, page }));
+  }
+  const filas = await traerTodo((page) =>
+    liquidacionesApi.listar({ tipo, per_page: POR_PAGINA, page }),
+  );
+  return filas.filter((p) => cruzaRango(p.fecha_inicio, p.fecha_fin, rango)).length;
+}
+
+async function contarFinales(rango: RangoFechas | null): Promise<number> {
+  if (!rango) {
+    return contarCon((page) => liquidacionFinalApi.listar({ per_page: 1, page }));
+  }
+  const filas = await traerTodo((page) =>
+    liquidacionFinalApi.listar({ per_page: POR_PAGINA, page }),
+  );
+  return filas.filter((l) => enRango(l.fecha_retiro, rango)).length;
+}
+
 const liquidaciones: Reporte = {
   id: 'liquidaciones',
   nombre: 'Liquidaciones',
@@ -474,36 +565,30 @@ const liquidaciones: Reporte = {
   unidad: ['registro', 'registros'],
   permiso: 'liquidaciones.ver',
   filtro: { etiqueta: 'Qué incluir', opciones: HOJAS_LIQUIDACION },
-  contar: async (f) => {
+  contar: async (f, rango) => {
+    const pide = (tipo: string) => f === 'todas' || f === tipo;
+    const r = rango ?? null;
     const totales = await Promise.all([
-      f === 'todas' || f === 'CESANTIAS'
-        ? contarCon((page) => liquidacionesApi.listar({ tipo: 'CESANTIAS', per_page: 1, page }))
+      pide('cesantias') ? contarPeriodos('CESANTIAS', r) : 0,
+      pide('intereses') ? contarPeriodos('INTERESES_CESANTIAS', r) : 0,
+      pide('prima') ? contarPeriodos('PRIMA', r) : 0,
+      pide('vacaciones')
+        ? contarCon((page) => vacacionesApi.listar({ per_page: 1, page, ...(r ?? {}) }))
         : 0,
-      f === 'todas' || f === 'INTERESES_CESANTIAS'
-        ? contarCon((page) =>
-            liquidacionesApi.listar({ tipo: 'INTERESES_CESANTIAS', per_page: 1, page }),
-          )
-        : 0,
-      f === 'todas' || f === 'PRIMA'
-        ? contarCon((page) => liquidacionesApi.listar({ tipo: 'PRIMA', per_page: 1, page }))
-        : 0,
-      f === 'todas' || f === 'vacaciones'
-        ? contarCon((page) => vacacionesApi.listar({ per_page: 1, page }))
-        : 0,
-      f === 'todas' || f === 'finales'
-        ? contarCon((page) => liquidacionFinalApi.listar({ per_page: 1, page }))
-        : 0,
+      pide('final') ? contarFinales(r) : 0,
     ]);
     return totales.reduce((a: number, b: number) => a + b, 0);
   },
-  hojas: async (f) => {
+  hojas: async (f, rango) => {
+    const pide = (tipo: string) => f === 'todas' || f === tipo;
+    const r = rango ?? null;
     const pedidas: Promise<Hoja>[] = [];
-    if (f === 'todas' || f === 'CESANTIAS') pedidas.push(hojaDePeriodos('CESANTIAS', 'Cesantías'));
-    if (f === 'todas' || f === 'INTERESES_CESANTIAS')
-      pedidas.push(hojaDePeriodos('INTERESES_CESANTIAS', 'Intereses de cesantías'));
-    if (f === 'todas' || f === 'PRIMA') pedidas.push(hojaDePeriodos('PRIMA', 'Prima de servicios'));
-    if (f === 'todas' || f === 'vacaciones') pedidas.push(hojaDeVacaciones());
-    if (f === 'todas' || f === 'finales') pedidas.push(hojaDeFinales());
+    if (pide('cesantias')) pedidas.push(hojaDePeriodos('CESANTIAS', 'Cesantías', r));
+    if (pide('intereses'))
+      pedidas.push(hojaDePeriodos('INTERESES_CESANTIAS', 'Intereses de cesantías', r));
+    if (pide('prima')) pedidas.push(hojaDePeriodos('PRIMA', 'Prima de servicios', r));
+    if (pide('vacaciones')) pedidas.push(hojaDeVacaciones(r));
+    if (pide('final')) pedidas.push(hojaDeFinales(r));
     return Promise.all(pedidas);
   },
 };
@@ -518,11 +603,13 @@ const novedades: Reporte = {
   unidad: ['novedad', 'novedades'],
   permiso: 'operaciones.ver',
   filtro: filtroPeriodo,
-  contar: (f) =>
-    contarCon((page) => novedadesApi.listar({ per_page: 1, page, ...(rangoDePeriodo(f) ?? {}) })),
-  hojas: async (f) => {
+  contar: (f, rango) =>
+    contarCon((page) =>
+      novedadesApi.listar({ per_page: 1, page, ...(rangoDePeriodo(f, rango) ?? {}) }),
+    ),
+  hojas: async (f, rango) => {
     const filas = await traerTodo((page) =>
-      novedadesApi.listar({ per_page: POR_PAGINA, page, ...(rangoDePeriodo(f) ?? {}) }),
+      novedadesApi.listar({ per_page: POR_PAGINA, page, ...(rangoDePeriodo(f, rango) ?? {}) }),
     );
     return [
       {
@@ -562,6 +649,15 @@ const novedades: Reporte = {
 
 // ─── Operaciones (planillas diarias) ─────────────────────────────────────────
 
+/**
+ * El segundo filtro de la tarjeta cuando la sirve el backend (API_REPORTES
+ * §7). `todas` no está en el mapa: sin estado el listado las trae todas.
+ */
+const ESTADO_PLANILLA: Record<string, 'BORRADOR' | 'APROBADA'> = {
+  aprobadas: 'APROBADA',
+  borrador: 'BORRADOR',
+};
+
 const operaciones: Reporte = {
   id: 'operaciones',
   nombre: 'Operaciones',
@@ -570,25 +666,27 @@ const operaciones: Reporte = {
   unidad: ['planilla', 'planillas'],
   permiso: 'operaciones.ver',
   filtro: filtroPeriodo,
-  contar: (f) => {
-    const r = rangoDePeriodo(f);
+  contar: (f, rango, params) => {
+    const r = rangoDePeriodo(f, rango);
     return contarCon((page) =>
       operacionesApi.listar({
         per_page: 1,
         page,
         fecha_desde: r?.desde,
         fecha_hasta: r?.hasta,
+        estado: ESTADO_PLANILLA[params?.estado ?? ''],
       }),
     );
   },
-  hojas: async (f) => {
-    const r = rangoDePeriodo(f);
+  hojas: async (f, rango, params) => {
+    const r = rangoDePeriodo(f, rango);
     const filas = await traerTodo((page) =>
       operacionesApi.listar({
         per_page: POR_PAGINA,
         page,
         fecha_desde: r?.desde,
         fecha_hasta: r?.hasta,
+        estado: ESTADO_PLANILLA[params?.estado ?? ''],
       }),
     );
     return [
@@ -637,14 +735,14 @@ const viajes: Reporte = {
   unidad: ['viaje', 'viajes'],
   permiso: 'viajes.ver',
   filtro: filtroPeriodo,
-  contar: (f) => {
-    const r = rangoDePeriodo(f);
+  contar: (f, rango) => {
+    const r = rangoDePeriodo(f, rango);
     return contarCon((page) =>
       viajesApi.listar({ per_page: 1, page, fecha_desde: r?.desde, fecha_hasta: r?.hasta }),
     );
   },
-  hojas: async (f) => {
-    const r = rangoDePeriodo(f);
+  hojas: async (f, rango) => {
+    const r = rangoDePeriodo(f, rango);
     const filas = await traerTodo((page) =>
       viajesApi.listar({ per_page: POR_PAGINA, page, fecha_desde: r?.desde, fecha_hasta: r?.hasta }),
     );
@@ -797,13 +895,13 @@ const tienda: Reporte = {
   icono: ShoppingCart,
   unidad: ['pedido', 'pedidos'],
   filtro: filtroPeriodo,
-  contar: async (f) => {
+  contar: async (f, rango) => {
     const pedidos = await traerTodo((page) => marketApi.pedidos({ page }));
-    return pedidos.filter((p) => enPeriodo(p.fecha_pedido, f)).length;
+    return pedidos.filter((p) => enPeriodo(p.fecha_pedido, f, rango)).length;
   },
-  hojas: async (f) => {
+  hojas: async (f, rango) => {
     const todos = await traerTodo((page) => marketApi.pedidos({ page }));
-    const pedidos = todos.filter((p) => enPeriodo(p.fecha_pedido, f));
+    const pedidos = todos.filter((p) => enPeriodo(p.fecha_pedido, f, rango));
     return [
       {
         nombre: 'Pedidos',

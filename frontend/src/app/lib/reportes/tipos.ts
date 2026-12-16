@@ -30,6 +30,12 @@ export interface OpcionFiltro {
   etiqueta: string;
 }
 
+/** Un rango de fechas `AAAA-MM-DD`, ambos extremos incluidos. */
+export interface RangoFechas {
+  desde: string;
+  hasta: string;
+}
+
 /**
  * Un reporte es una tarjeta de la pantalla: dice qué descarga, con qué filtro
  * y de dónde salen las filas.
@@ -53,8 +59,22 @@ export interface Reporte {
    */
   permiso?: string;
   filtro?: { etiqueta: string; opciones: OpcionFiltro[] };
-  /** Cuántos registros trae hoy el filtro elegido. */
-  contar: (filtro: string) => Promise<number>;
+  /**
+   * Cuántos registros trae hoy el filtro elegido.
+   *
+   * `rango` solo llega en los reportes de período cuando el usuario eligió
+   * fechas personalizadas. `params` son todos los filtros del backend tal
+   * como van en la descarga, para las tarjetas con más de un selector.
+   */
+  contar: (
+    filtro: string,
+    rango?: RangoFechas | null,
+    params?: Record<string, string>,
+  ) => Promise<number>;
   /** Las hojas del archivo. Solo se llama al descargar. */
-  hojas: (filtro: string) => Promise<Hoja[]>;
+  hojas: (
+    filtro: string,
+    rango?: RangoFechas | null,
+    params?: Record<string, string>,
+  ) => Promise<Hoja[]>;
 }

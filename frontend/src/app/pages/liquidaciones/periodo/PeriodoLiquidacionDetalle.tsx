@@ -83,7 +83,7 @@ function conceptosPreview(fila: PreviewFilaLiquidacion, tipo: TipoPeriodoDetalle
   return [
     { label: 'Salario básico', valor: fmtCOP(fila.base.salario_basico) },
     { label: 'Auxilio de transporte', valor: fmtCOP(fila.base.auxilio_transporte) },
-    { label: 'Promedio variables', valor: fmtCOP(fila.base.promedio_variables) },
+    { label: 'Promedio variables (horas extra, recargos y dominicales)', valor: fmtCOP(fila.base.promedio_variables) },
     {
       label: 'Base prestacional',
       valor: fmtCOP(fila.base.base_prestacional),

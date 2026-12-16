@@ -290,6 +290,33 @@ export const apiClient = {
     return response.blob();
   },
 
+  /**
+   * Igual que `getBlob`, pero devuelve además el nombre del archivo que el
+   * backend puso en `Content-Disposition`.
+   *
+   * Lo usan los reportes y los comprobantes: el backend ya nombra el archivo
+   * ("Reporte-Colaboradores-2026-12-16.xlsx") y rehacer ese nombre en el
+   * front es duplicar una regla que puede cambiar de un lado solo.
+   */
+  getArchivo: async (
+    path: string,
+    requiresTenant = false,
+  ): Promise<{ blob: Blob; filename?: string }> => {
+    const response = await rawRequest(path, { method: 'GET', requiresTenant });
+    const cd = response.headers.get('content-disposition') ?? '';
+    const m = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
+    let filename: string | undefined;
+    if (m) {
+      try {
+        filename = decodeURIComponent(m[1]);
+      } catch {
+        // Nombre con un % suelto: se usa tal cual antes que perder el nombre.
+        filename = m[1];
+      }
+    }
+    return { blob: await response.blob(), filename };
+  },
+
   /** Igual que getBlob pero con cuerpo JSON: PDFs que se piden con POST
    *  porque el cálculo viaja en el body (ej: la simulación de liquidación
    *  final, que no persiste nada y por eso no tiene id que consultar). */
