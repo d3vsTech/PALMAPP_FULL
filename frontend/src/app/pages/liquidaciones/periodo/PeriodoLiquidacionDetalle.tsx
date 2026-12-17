@@ -312,7 +312,18 @@ export default function PeriodoLiquidacionDetalle({ tipo }: { tipo: TipoPeriodoD
       await cargarDisponibles();
     } catch (err) {
       const e = err as ApiError;
-      if (e.code === LiquidacionesErrorCodes.LIQUIDACION_PERIODO_REFERENCIADO) {
+      if (e.code === LiquidacionesErrorCodes.LIQUIDACION_FILA_NO_ENCONTRADA) {
+        // Doble clic: la primera petición ya la quitó. Es el resultado que se
+        // buscaba, así que basta con dejar la pantalla al día.
+        await cargarPeriodo();
+        await cargarDisponibles();
+      } else if (e.code === LiquidacionesErrorCodes.LIQUIDACION_PERIODO_NO_ENCONTRADO) {
+        toast.error('El período ya no existe: otra persona lo eliminó');
+        navigate(txt.rutaTab);
+      } else if (e.code === LiquidacionesErrorCodes.LIQUIDACION_PERIODO_CERRADO) {
+        toast.error('El período se confirmó mientras tanto: ya no admite cambios');
+        await recargar();
+      } else if (e.code === LiquidacionesErrorCodes.LIQUIDACION_PERIODO_REFERENCIADO) {
         toast.error('Un período de intereses usa esta fila como base: quita primero al colaborador de ese período');
       } else {
         toast.error(e.message ?? 'No se pudo quitar el colaborador');
@@ -347,7 +358,20 @@ export default function PeriodoLiquidacionDetalle({ tipo }: { tipo: TipoPeriodoD
       if (ok) setPaso(3);
     } catch (err) {
       const e = err as ApiError;
-      toast.error(e.message ?? 'No se pudieron agregar los colaboradores');
+      toast.error(e.message ?? 'No se pudieron agregar los colaboradores', { duration: 8000 });
+      if (e.code === LiquidacionesErrorCodes.LIQUIDACION_PERIODO_NO_ENCONTRADO) {
+        navigate(txt.rutaTab);
+        return;
+      }
+      // 409 `LIQUIDACION_PERIODO_MODIFICADO` (2026-12-17): las fechas del
+      // período cambiaron mientras se agregaba y no entró nadie. También el
+      // cierre en paralelo. Se recarga y el paso 2 queda abierto con el rango
+      // nuevo: la selección puede ya no tener sentido sobre esas fechas.
+      if (e.code === LiquidacionesErrorCodes.LIQUIDACION_PERIODO_MODIFICADO
+        || e.code === LiquidacionesErrorCodes.LIQUIDACION_PERIODO_CERRADO) {
+        await recargar();
+        await cargarDisponibles();
+      }
     } finally {
       setAvanzando(false);
     }

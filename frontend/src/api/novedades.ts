@@ -709,6 +709,12 @@ export const NovedadesErrorCodes = {
   AUSENCIA_ESTADO_INVALIDO: 'AUSENCIA_ESTADO_INVALIDO',
   AUSENCIA_LIQUIDADA: 'AUSENCIA_LIQUIDADA',
   NOVEDAD_CAMPO_NO_EDITABLE: 'NOVEDAD_CAMPO_NO_EDITABLE',
+  /**
+   * 409 (2026-12-17) — La novedad cambió mientras se editaba: otra persona la
+   * aprobó, la rechazó o la editó, o se cerró la nómina. No se guardó nada.
+   * Trae `campo` y `estado_actual`.
+   */
+  NOVEDAD_DESACTUALIZADA: 'NOVEDAD_DESACTUALIZADA',
   NOVEDAD_EN_NOMINA_CERRADA: 'NOVEDAD_EN_NOMINA_CERRADA',
   MIME_NOT_PREVIEWABLE: 'MIME_NOT_PREVIEWABLE',
   /** El colaborador ya tiene otra novedad de día completo que cruza el rango. */

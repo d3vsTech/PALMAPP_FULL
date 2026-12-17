@@ -3608,6 +3608,17 @@ export const NominaErrorCodes = {
   NOVEDADES_DESACTUALIZADAS_EN_NOMINA: 'NOVEDADES_DESACTUALIZADAS_EN_NOMINA',
   /** Intento de quitar un empleado ya liquidado. */
   EMPLEADO_LIQUIDADO: 'EMPLEADO_LIQUIDADO',
+  /**
+   * 404 (2026-12-17, §3.3) — La fila ya no existe: otra operación la quitó
+   * en ese instante, casi siempre el doble clic del mismo usuario. Antes la
+   * segunda petición respondía 200. El resultado es el que se buscaba.
+   */
+  NOMINA_EMPLEADO_NO_ENCONTRADO: 'NOMINA_EMPLEADO_NO_ENCONTRADO',
+  /**
+   * 404 (2026-12-17, §0) — La nómina se eliminó mientras se agregaba o se
+   * quitaba a alguien. No hay nada que reintentar: hay que volver al listado.
+   */
+  NOMINA_NO_ENCONTRADA: 'NOMINA_NO_ENCONTRADA',
   /** Intento de pedir desprendible a un empleado aún PENDIENTE. */
   EMPLEADO_NO_LIQUIDADO: 'EMPLEADO_NO_LIQUIDADO',
   /** Intento de pedir resumen-trabajo a un empleado FIJO. */

@@ -195,8 +195,15 @@ export default function TabPeriodosLiquidacion({ tipo }: { tipo: TipoTab }) {
       cargar();
     } catch (err) {
       const e = err as ApiError;
-      if (e.code === LiquidacionesErrorCodes.LIQUIDACION_PERIODO_CERRADO) {
-        toast.error('No se puede eliminar un período cerrado');
+      if (e.code === LiquidacionesErrorCodes.LIQUIDACION_PERIODO_NO_ENCONTRADO) {
+        // Doble clic, o alguien más lo eliminó: el resultado es el mismo.
+        toast.info('El período ya estaba eliminado');
+        setAEliminar(null);
+        cargar();
+      } else if (e.code === LiquidacionesErrorCodes.LIQUIDACION_PERIODO_CERRADO) {
+        toast.error('El período se confirmó mientras tanto: ya no se puede eliminar');
+        setAEliminar(null);
+        cargar();
       } else if (e.code === LiquidacionesErrorCodes.LIQUIDACION_PERIODO_REFERENCIADO) {
         toast.error('Un período de intereses usa este período como base');
       } else {

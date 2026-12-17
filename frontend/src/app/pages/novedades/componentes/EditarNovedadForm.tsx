@@ -39,6 +39,14 @@ interface Props {
   onCancelar: () => void;
   /** Recibe el detalle actualizado para refrescar el diálogo y el listado. */
   onGuardado: (d: AusenciaDetalle) => void;
+  /**
+   * La novedad cambió mientras se editaba (409 `NOVEDAD_DESACTUALIZADA`) y se
+   * volvió a cargar: el formulario sigue abierto con los datos nuevos, así que
+   * el padre refresca el detalle sin cerrarlo.
+   */
+  onRecargado: (d: AusenciaDetalle) => void;
+  /** Otra operación la eliminó (404): no hay nada que editar. */
+  onDesaparecida: () => void;
 }
 
 /** Forma local del formulario. Todo string: es lo que devuelven los inputs. */
@@ -73,6 +81,10 @@ const CATEGORIAS_AUSENCIA = ['PERMISOS_LICENCIAS', 'INCAPACIDADES', 'AUSENCIAS_S
 
 function mensajeError(e: ApiError): string {
   switch (e.code) {
+    case NovedadesErrorCodes.NOVEDAD_DESACTUALIZADA:
+      return e.message ?? 'La novedad cambió mientras la editabas. Revisa los datos nuevos.';
+    case NovedadesErrorCodes.NOVEDAD_NO_ENCONTRADA:
+      return 'La novedad ya no existe: otra persona la eliminó.';
     case NovedadesErrorCodes.NOVEDAD_CAMPO_NO_EDITABLE:
       return e.message ?? 'Ese campo ya no se puede cambiar en este estado.';
     case NovedadesErrorCodes.NOVEDAD_EN_NOMINA_CERRADA:
@@ -93,7 +105,7 @@ function mensajeError(e: ApiError): string {
 }
 
 export function EditarNovedadForm({
-  detalle, categorias, soporte, onCancelar, onGuardado,
+  detalle, categorias, soporte, onCancelar, onGuardado, onRecargado, onDesaparecida,
 }: Props) {
   const inicial = useMemo(() => formDesdeDetalle(detalle), [detalle]);
   const [form, setForm] = useState<Form>(inicial);
@@ -112,6 +124,29 @@ export function EditarNovedadForm({
   );
 
   const cambiar = (parcial: Partial<Form>) => setForm((prev) => ({ ...prev, ...parcial }));
+
+  /**
+   * La novedad cambió debajo (409 `NOVEDAD_DESACTUALIZADA`): otra persona la
+   * aprobó, la rechazó o la editó, o se cerró la nómina. Se vuelve a pedir y
+   * el formulario queda abierto con lo que hay ahora, sin reintentar solo: lo
+   * que el usuario quería guardar puede no tener sentido sobre el estado
+   * nuevo, y los campos editables pueden ser otros.
+   */
+  const recargar = async () => {
+    try {
+      const res = await novedadesApi.ausencias.ver(detalle.id);
+      setForm(formDesdeDetalle(res.data));
+      setDocumento(null);
+      onRecargado(res.data);
+    } catch (err) {
+      const e = err as ApiError;
+      if (e.code === NovedadesErrorCodes.NOVEDAD_NO_ENCONTRADA) {
+        onDesaparecida();
+        return;
+      }
+      toast.error(e.message ?? 'No se pudo volver a cargar la novedad.');
+    }
+  };
 
   const guardar = async () => {
     // Solo lo que cambió, y solo si el backend lo permite. Mandar un campo
@@ -168,7 +203,10 @@ export function EditarNovedadForm({
       }
       onGuardado(res.data);
     } catch (err) {
-      toast.error(mensajeError(err as ApiError), { duration: 8000 });
+      const e = err as ApiError;
+      toast.error(mensajeError(e), { duration: 8000 });
+      if (e.code === NovedadesErrorCodes.NOVEDAD_DESACTUALIZADA) await recargar();
+      if (e.code === NovedadesErrorCodes.NOVEDAD_NO_ENCONTRADA) onDesaparecida();
     } finally {
       setGuardando(false);
     }

@@ -27,6 +27,7 @@ import {
 import { toast } from 'sonner';
 import {
   novedadesApi,
+  NovedadesErrorCodes,
   type AusenciaDetalle, type InitNovedades, type NovedadFila, type PermisosNovedades,
   type TerminacionData,
 } from '../../../../api/novedades';
@@ -91,6 +92,17 @@ function Dato({ label, valor, icono }: { label: string; valor: string; icono?: b
       <dd className="text-sm font-medium">{valor}</dd>
     </div>
   );
+}
+
+/**
+ * La acción ya no aplica: otra operación eliminó la novedad (404) o la aprobó
+ * o la rechazó mientras el diálogo estaba abierto (409). No hay nada que
+ * reintentar desde aquí, así que se refresca el listado y se cierra.
+ */
+function yaNoAplica(e: ApiError): boolean {
+  return e.code === NovedadesErrorCodes.NOVEDAD_NO_ENCONTRADA
+    || e.code === NovedadesErrorCodes.AUSENCIA_ESTADO_INVALIDO
+    || e.code === NovedadesErrorCodes.VACACION_SOLICITUD_NO_PENDIENTE;
 }
 
 /** Los bytes del backend, en algo que se lea de un vistazo. */
@@ -222,7 +234,9 @@ export function DetalleNovedadDialog({ fila, permisos, init, onCerrar, onCambio 
       onCambio();
       onCerrar();
     } catch (err) {
-      toast.error((err as ApiError).message ?? 'No se pudo aprobar');
+      const e = err as ApiError;
+      toast.error(e.message ?? 'No se pudo aprobar');
+      if (yaNoAplica(e)) { onCambio(); onCerrar(); }
     } finally {
       setCargando(false);
     }
@@ -249,7 +263,9 @@ export function DetalleNovedadDialog({ fila, permisos, init, onCerrar, onCambio 
       setDetalle(res.data);
       onCambio();
     } catch (err) {
-      toast.error((err as ApiError).message ?? 'No se pudo adjuntar el soporte');
+      const e = err as ApiError;
+      toast.error(e.message ?? 'No se pudo adjuntar el soporte');
+      if (e.code === NovedadesErrorCodes.NOVEDAD_NO_ENCONTRADA) { onCambio(); onCerrar(); }
     } finally {
       setCargando(false);
     }
@@ -270,7 +286,9 @@ export function DetalleNovedadDialog({ fila, permisos, init, onCerrar, onCambio 
       onCambio();
       onCerrar();
     } catch (err) {
-      toast.error((err as ApiError).message ?? 'No se pudo rechazar');
+      const e = err as ApiError;
+      toast.error(e.message ?? 'No se pudo rechazar');
+      if (yaNoAplica(e)) { onCambio(); onCerrar(); }
     } finally {
       setCargando(false);
     }
@@ -290,9 +308,14 @@ export function DetalleNovedadDialog({ fila, permisos, init, onCerrar, onCambio 
       onCerrar();
     } catch (err) {
       const e = err as ApiError;
-      if (e.code === 'AUSENCIA_LIQUIDADA') {
+      if (e.code === NovedadesErrorCodes.NOVEDAD_NO_ENCONTRADA) {
+        // Doble clic: la primera petición ya la eliminó. Es lo que se quería.
+        toast.info('La novedad ya estaba eliminada');
+        onCambio();
+        onCerrar();
+      } else if (e.code === NovedadesErrorCodes.AUSENCIA_LIQUIDADA) {
         toast.error('Ya se liquidó en una nómina: no se puede eliminar');
-      } else if (e.code === 'NOVEDAD_EN_NOMINA_CERRADA') {
+      } else if (e.code === NovedadesErrorCodes.NOVEDAD_EN_NOMINA_CERRADA) {
         toast.error('Sus días caen en una nómina cerrada: no se puede eliminar');
       } else {
         toast.error(e.message ?? 'No se pudo eliminar');
@@ -619,6 +642,16 @@ export function DetalleNovedadDialog({ fila, permisos, init, onCerrar, onCambio 
                   setDetalle(d);
                   setAccion(null);
                   onCambio();
+                }}
+                onRecargado={(d) => {
+                  // Sigue en modo edición a propósito: el usuario tiene que
+                  // ver con qué datos quedó antes de volver a guardar.
+                  setDetalle(d);
+                  onCambio();
+                }}
+                onDesaparecida={() => {
+                  onCambio();
+                  onCerrar();
                 }}
               />
             ) : accion === 'eliminar' ? (

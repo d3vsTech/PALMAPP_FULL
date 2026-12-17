@@ -1184,6 +1184,9 @@ export default function NuevaNominaWizard() {
     } catch (err) {
       const e = err as ApiError;
       toast.error(e.message ?? 'No se pudieron agregar los colaboradores');
+      // 404 (2026-12-17): la nómina se eliminó mientras se agregaba. No hay
+      // nada que reintentar en este wizard.
+      if (e.code === NominaErrorCodes.NOMINA_NO_ENCONTRADA) navigate('/nomina');
       return false;
     } finally {
       setProcesando(false);

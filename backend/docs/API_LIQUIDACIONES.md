@@ -60,7 +60,7 @@ Instalaciones existentes: `php artisan db:seed --class=AddLiquidacionesPermissio
 | `LIQUIDACION_PERIODO_DUPLICADO` | 409 | Ya existe período del mismo `tipo`, `anio` **y `semestre`** (0 en cesantías/intereses; 1|2 en prima: la S1 y la S2 del mismo año conviven) y no viene `permitir_multiple: true`. | `periodos_existentes[]` (descriptor §0.2, con `semestre`) |
 | `LIQUIDACION_SEMESTRE_REQUERIDO` | 422 | `tipo = PRIMA` sin `semestre` ∈ {1, 2} en `GET fecha-limite` (en `POST periodos` lo intercepta antes la validación de entrada, `errors.semestre`). | — |
 | `LIQUIDACION_RANGO_FUERA_DE_SEMESTRE` | 422 | `fecha_inicio` / `fecha_fin` de una prima fuera de `[01-01, 06-30]` (S1) o `[07-01, 12-31]` (S2), al crear o al editar. | `semestre`, `rango_semestre{inicio, fin}` |
-| `LIQUIDACION_PERIODO_CERRADO` | 409 | Editar / eliminar / listar disponibles / agregar / quitar / preview / confirmar sobre una `CERRADA`. | — |
+| `LIQUIDACION_PERIODO_CERRADO` | 409 | Editar / eliminar / listar disponibles / agregar / quitar / preview / confirmar sobre una `CERRADA`. 🆕 **(2026-12-17)** Editar, eliminar, agregar y quitar lo comprueban con el período bloqueado: si se confirma a la vez, esperan y responden este 409. | — |
 | `LIQUIDACION_PERIODO_NO_CERRADO` | 409 | Reabrir, registrar pagos o pedir el PDF del período sobre un `BORRADOR`. | — |
 | `LIQUIDACION_PAGO_YA_REGISTRADO` | 200 ⚠ | La fila ya está consignada/pagada. Viaja en `omitidas[]` del pago masivo (nunca 409). | — |
 | `SIN_FONDO_CESANTIAS` | 200 ⚠ | Cesantías: la fila no tiene fondo elegido y no vino `fondo_consignacion`. Viaja en `omitidas[]`. | — |
@@ -74,8 +74,9 @@ Instalaciones existentes: `php artisan db:seed --class=AddLiquidacionesPermissio
 | `PERIODO_HISTORICO` | 409 | `PUT`, colaboradores disponibles, agregar, preview, confirmar, reabrir, pagos o anular pago sobre un período `origen = HISTORICO` (§12): un histórico solo se ve, se imprime, se elimina o se le quitan filas; para corregirlo se vuelve a cargar el archivo. | — |
 | `PERIODO_CESANTIAS_REQUERIDO` | 422 | Crear intereses sin período de cesantías `CERRADA` del año; `periodo_base_id` enviado que no es cesantías `CERRADA` del año y del tenant; varios cerrados sin indicar cuál (adjunta `periodos_cesantias[]`); disponibles/agregar de un período de intereses cuyo padre fue reabierto. | `periodos_cesantias[]?` |
 | `COLABORADOR_EN_LIQUIDACION_SOLAPADA` | 201 ⚠ / 409 | El colaborador ya tiene otra fila de la misma prestación con días cruzados (EXCLUDE de la BD). Al agregar viaja en `omitidos[]`; al mover las fechas de un período con `PUT` es un 409 que bloquea. | `liquidacion?` |
-| `LIQUIDACION_FILA_NO_ENCONTRADA` | 404 | `{fila}` no pertenece al período (quitar) o no es del tenant del header (pago / desprendible). | — |
-| `LIQUIDACION_PERIODO_NO_ENCONTRADO` | 404 | El período no es del tenant del header. | — |
+| `LIQUIDACION_FILA_NO_ENCONTRADA` | 404 | `{fila}` no pertenece al período (quitar) o no es del tenant del header (pago / desprendible). 🆕 **(2026-12-17)** También al quitar una fila que otra operación ya quitó en ese instante (doble clic). | — |
+| `LIQUIDACION_PERIODO_NO_ENCONTRADO` | 404 | El período no es del tenant del header. 🆕 **(2026-12-17)** También al editar, eliminar, agregar o quitar sobre un período que otra operación eliminó en ese instante. | — |
+| `LIQUIDACION_PERIODO_MODIFICADO` | 409 | 🆕 **(2026-12-17)** `POST …/colaboradores`: las fechas del período cambiaron mientras se agregaban colaboradores. No agrega ninguno: recargar el período y reintentar. | — |
 | `LIQUIDACION_SIN_COLABORADORES` | 422 | Preview / confirmar sin filas; PDF del período sin filas liquidadas. | — |
 | `LIQUIDACION_TIPO_NO_SOPORTADO` | 422 | Tipo sin calculador registrado (ninguno de los tres del enum desde PR-L7; reservado para fases futuras). | — |
 | `CONFIG_LEGAL_INCOMPLETA` | 422 | Tenant sin `tenant_config`; cesantías o prima con `salario_minimo_vigente = 0` y ninguna nómina cerrada del rango con snapshot del SMLV; intereses con `tasa_interes_cesantias` nula. | — |

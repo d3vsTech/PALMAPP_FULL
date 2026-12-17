@@ -747,8 +747,21 @@ export default function NominaDetalle() {
       cargar();
     } catch (err) {
       const e = err as ApiError;
-      if (e.code === 'EMPLEADO_LIQUIDADO') {
+      if (e.code === NominaErrorCodes.NOMINA_EMPLEADO_NO_ENCONTRADO) {
+        // Doble clic: la primera petición ya lo quitó. Es lo que se buscaba.
+        setEmpleadoAQuitar(null);
+        cargar();
+      } else if (e.code === NominaErrorCodes.NOMINA_NO_ENCONTRADA) {
+        toast.error('La nómina ya no existe: otra persona la eliminó');
+        navigate('/nomina');
+      } else if (e.code === NominaErrorCodes.EMPLEADO_LIQUIDADO) {
         toast.error('No se puede quitar un empleado ya liquidado');
+        setEmpleadoAQuitar(null);
+        cargar();
+      } else if (e.code === NominaErrorCodes.NOMINA_CERRADA) {
+        toast.error('La nómina se cerró mientras tanto: ya no admite cambios');
+        setEmpleadoAQuitar(null);
+        cargar();
       } else {
         toast.error(e.message ?? 'Error al quitar empleado');
       }
@@ -964,6 +977,9 @@ export default function NominaDetalle() {
         toast.error('Ya existe otra nómina para ese período');
       } else if (e.code === NominaErrorCodes.NOMINA_CERRADA) {
         toast.error('No se puede editar una nómina cerrada');
+      } else if (e.code === NominaErrorCodes.NOMINA_NO_ENCONTRADA) {
+        toast.error('La nómina ya no existe: otra persona la eliminó');
+        navigate('/nomina');
       } else {
         toast.error(e.message ?? 'Error al editar nómina');
       }
@@ -1087,6 +1103,9 @@ export default function NominaDetalle() {
         toast.error('No se puede eliminar: hay colaboradores liquidados');
       } else if (e.code === NominaErrorCodes.NOMINA_CERRADA) {
         toast.error('No se puede eliminar una nómina cerrada');
+      } else if (e.code === NominaErrorCodes.NOMINA_NO_ENCONTRADA) {
+        toast.info('La nómina ya estaba eliminada');
+        navigate('/nomina');
       } else {
         toast.error(e.message ?? 'Error al eliminar nómina');
       }

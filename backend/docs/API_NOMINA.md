@@ -82,6 +82,8 @@ Códigos especiales del módulo:
 | `NOVEDADES_DESACTUALIZADAS_EN_NOMINA` | 409 | 🆕 **(2026-12-16):** intento de cerrar con filas que se liquidaron con horas extra o ausencias distintas de las que hay hoy (aprobadas, rechazadas, borradas o editadas después de liquidar la fila). Trae `nomina_empleado_ids[]` y `colaboradores[]`. **No es forzable**: se resuelve re-liquidando esas filas. Ver [§6.1](#61-cerrar-nómina) paso 3-sexies. |
 | `MOTIVO_FORZADO_REQUERIDO` | 422 | `forzar: true` sin `motivo_forzado` al cerrar, cuando lo que se fuerza lo exige (`NOMINA_CON_VACACION_TRABAJADA`, `NOMINA_CON_PLANILLAS_EN_BORRADOR`). Trae `errors.motivo_forzado`, la misma forma de un error de validación. |
 | `EMPLEADO_LIQUIDADO` | 409 | Intento de quitar de la nómina un empleado ya liquidado. |
+| `NOMINA_EMPLEADO_NO_ENCONTRADO` | 404 | 🆕 **(2026-12-17):** `DELETE /nomina-empleado/{id}` sobre una fila que otra operación ya quitó en ese instante (doble clic). |
+| `NOMINA_NO_ENCONTRADA` | 404 | 🆕 **(2026-12-17):** agregar o quitar a un colaborador o a un contratista en una nómina que otra operación eliminó en ese instante. |
 | `EMPLEADO_NO_LIQUIDADO` | 409 | Intento de pedir el desprendible de un empleado aún PENDIENTE. |
 | `EMPLEADO_NO_VARIABLE` | 422 | Intento de pedir resumen-trabajo a un empleado FIJO. |
 | `CALC_ERROR` | 422 | Falta `tenant_config.salario_minimo_vigente` o el empleado FIJO no tiene `salario_base`. |
@@ -710,7 +712,7 @@ Si la constraint de Postgres llega a dispararse (carrera entre dos peticiones si
 
 ### 3.3 Quitar un colaborador
 
-`DELETE /nomina-empleado/{id}` — solo si está PENDIENTE y la nómina no está CERRADA. Quitar la última fila PENDIENTE no dispara el cierre automático (§6.1). Aplica igual para filas de empleado y de operario. Errores: 409 `NOMINA_CERRADA` / `EMPLEADO_LIQUIDADO`.
+`DELETE /nomina-empleado/{id}` — solo si está PENDIENTE y la nómina no está CERRADA. Quitar la última fila PENDIENTE no dispara el cierre automático (§6.1). Aplica igual para filas de empleado y de operario. Errores: 409 `NOMINA_CERRADA` / `EMPLEADO_LIQUIDADO`. 🆕 **(2026-12-17)** Los dos se comprueban con la nómina y la fila bloqueadas: si la fila se liquida o la nómina se cierra a la vez, el borrado espera y responde el 409 que corresponda. 404 `NOMINA_EMPLEADO_NO_ENCONTRADO` si otra operación ya quitó la fila.
 
 Cuando la fila eliminada es de un operario, el backend también borra su línea en `nomina_tercero_operario` y, si el acta queda sin operarios, elimina también la fila de `nomina_tercero`. Esta limpieza es atómica dentro de una transacción y no requiere llamadas adicionales del frontend.
 
@@ -768,6 +770,8 @@ Borra en una única transacción: todas las filas `nomina_empleado` con `nomina_
 - `409 NOMINA_CERRADA` — nómina en CERRADA.
 - `409 OPERARIO_LIQUIDADO_EN_TERCERO` — al menos un operario del contratista ya fue liquidado.
 - `404 TERCERO_SIN_OPERARIOS_EN_NOMINA` — no hay filas de ese tercero en esa nómina.
+
+🆕 **(2026-12-17)** Los tres se comprueban dentro de la transacción, con la nómina y las filas del contratista bloqueadas: si su acta se liquida o la nómina se cierra a la vez, el borrado espera y responde el 409 que corresponda.
 
 **Response 200:**
 ```jsonc
