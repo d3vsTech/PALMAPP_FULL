@@ -101,6 +101,16 @@ export const reportesApi = {
    * `Accept: application/json`, así que el error viene en JSON y no como un
    * blob que haya que leer aparte.
    */
+  /**
+   * El ZIP con un Excel por sección que el usuario pueda ver, cada uno con el
+   * historial completo: no admite filtros y los ignora si se mandan.
+   *
+   * Los arma todos en la misma petición, así que tarda bastante más que una
+   * descarga suelta. Responde 403 si al usuario le falta el permiso de todas
+   * las secciones, caso en el que el resumen tampoco trae ninguna disponible.
+   */
+  descargarTodo: () => apiClient.getArchivo(`${BASE}/todo`, T),
+
   descargar: (ruta: string, parametros: Record<string, string> = {}) => {
     const path = rutaDelTenant(ruta);
     if (!path) return Promise.reject(new Error(`Ruta de reporte no válida: ${ruta}`));

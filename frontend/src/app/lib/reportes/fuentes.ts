@@ -5,7 +5,7 @@ import {
   FileText,
   HandCoins,
   Palmtree,
-  ShoppingCart,
+  // ShoppingCart, // Tienda de insumos, fuera de la pantalla por ahora.
   Truck,
   Users,
 } from 'lucide-react';
@@ -20,7 +20,7 @@ import { novedadesApi } from '../../../api/novedades';
 import { operacionesApi } from '../../../api/operaciones';
 import { viajesApi } from '../../../api/viajes';
 import { prediosApi, lotesApi, sublotesApi } from '../../../api/plantacion';
-import { marketApi } from '../../../api/market';
+// import { marketApi } from '../../../api/market'; // Ver 'Tienda de insumos'.
 
 /**
  * Qué sale en cada Excel de Reportes.
@@ -887,7 +887,13 @@ const plantacion: Reporte = {
 };
 
 // ─── Tienda de insumos ───────────────────────────────────────────────────────
+//
+// Fuera de la pantalla: el módulo todavía no se usa y el backend tiene la
+// sección en espera (API_REPORTES.md). El reporte queda escrito para devolverlo
+// cuando se ocupe: descomentar este bloque, su entrada en REPORTES y los dos
+// imports de arriba.
 
+/*
 const tienda: Reporte = {
   id: 'tienda',
   nombre: 'Tienda de insumos',
@@ -952,6 +958,7 @@ const tienda: Reporte = {
     ];
   },
 };
+*/
 
 // ─── Registro ────────────────────────────────────────────────────────────────
 
@@ -964,7 +971,7 @@ export const REPORTES: Reporte[] = [
   operaciones,
   viajes,
   plantacion,
-  tienda,
+  // tienda, // Ver la nota de 'Tienda de insumos'.
 ];
 
 /** `Pagos` → `palmapp-pagos-2026-12-15.xlsx`. */

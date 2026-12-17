@@ -42,6 +42,9 @@ import { mensajeDeError } from '../../../api/errores';
  * sección se pasa al archivo del servidor en cuanto el resumen la nombra.
  */
 
+/** La tarjeta falsa del botón de arriba: descarga todas las secciones juntas. */
+const TODO = 'todo';
+
 const filtroInicial = (reportes: Reporte[]) =>
   Object.fromEntries(reportes.map((r) => [r.id, r.filtro?.opciones[0].valor ?? '']));
 
@@ -155,7 +158,13 @@ export default function Reportes() {
     return s?.disponible ? s : null;
   };
 
-  /** El Excel ya hecho que manda el backend (API_REPORTES §2 a §4). */
+  /**
+   * ¿Hay ZIP para "Descargar todo"? Basta con que el resumen traiga una
+   * sección disponible: el archivo lleva solo las que el usuario pueda ver.
+   */
+  const hayServidor = Object.values(servidor).some((s) => s.disponible);
+
+  /** El Excel ya hecho que manda el backend (API_REPORTES §2 a §9). */
   const descargarDelServidor = async (
     s: ReporteDisponible,
     parametros: Record<string, string>,
@@ -163,6 +172,14 @@ export default function Reportes() {
   ) => {
     const { blob, filename } = await reportesApi.descargar(s.ruta, parametros);
     const nombre = filename ?? nombreArchivo(titulo);
+    guardarArchivo(blob, nombre);
+    return nombre;
+  };
+
+  /** El ZIP con un Excel por sección permitida (API_REPORTES §10). */
+  const descargarTodoDelServidor = async () => {
+    const { blob, filename } = await reportesApi.descargarTodo();
+    const nombre = filename ?? 'Reportes.zip';
     guardarArchivo(blob, nombre);
     return nombre;
   };
@@ -181,18 +198,34 @@ export default function Reportes() {
     return nombre;
   };
 
+  /** De dónde sale el archivo: del backend si ya sirve esa sección, o del navegador. */
+  const archivoDe = (id: string, reportes: Reporte[], titulo: string) => {
+    if (id === TODO) {
+      return hayServidor ? descargarTodoDelServidor() : descargarLocal(reportes, titulo);
+    }
+    const s = enElServidor(id);
+    return s ? descargarDelServidor(s, params[id] ?? {}, titulo) : descargarLocal(reportes, titulo);
+  };
+
   const descargar = async (id: string, reportes: Reporte[], titulo: string) => {
     setDescargando(id);
+    // El ZIP se arma entero en la misma petición, así que en una finca con
+    // años de historia tarda varios segundos: mejor decirlo mientras pasa.
+    const zip = id === TODO && hayServidor;
+    const aviso = zip
+      ? toast.loading('Preparando la descarga', {
+          description: 'El servidor arma un Excel por cada sección.',
+        })
+      : undefined;
     try {
-      // "Descargar todo" no está en el resumen todavía, así que siempre cae
-      // en la generación local hasta que llegue su endpoint (etapa 9).
-      const deServidor = enElServidor(id);
-      const nombre = deServidor
-        ? await descargarDelServidor(deServidor, params[id] ?? {}, titulo)
-        : await descargarLocal(reportes, titulo);
-      toast.success('Excel descargado', { description: nombre });
+      const nombre = await archivoDe(id, reportes, titulo);
+      toast.success(zip ? 'Reportes descargados' : 'Excel descargado', {
+        id: aviso,
+        description: nombre,
+      });
     } catch (e: unknown) {
-      toast.error('No se pudo crear el Excel', {
+      toast.error(zip ? 'No se pudo preparar la descarga' : 'No se pudo crear el Excel', {
+        id: aviso,
         description: mensajeDeError(e, 'Inténtelo de nuevo en un momento.'),
       });
     } finally {
@@ -209,10 +242,10 @@ export default function Reportes() {
         actions={
           disponibles.length > 0 && (
             <Button
-              onClick={() => descargar('todo', disponibles, 'Todos los reportes')}
+              onClick={() => descargar(TODO, disponibles, 'Todos los reportes')}
               disabled={descargando !== null}
             >
-              {descargando === 'todo' ? (
+              {descargando === TODO ? (
                 <Loader2 className="animate-spin" strokeWidth={2} />
               ) : (
                 <FileSpreadsheet strokeWidth={2} />

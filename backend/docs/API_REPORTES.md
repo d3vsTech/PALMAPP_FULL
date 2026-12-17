@@ -3,6 +3,10 @@
 Descarga en Excel de la información de la finca, una tarjeta por sección. El módulo se construye por etapas ([PLAN_REPORTES.md](./PLAN_REPORTES.md)); este documento describe **solo lo que ya está disponible**.
 
 > 🆕 **2026-12-16 — Etapa 1:** resumen de tarjetas (§1) y reporte de **Colaboradores** (§2).
+> 🆕 **2026-12-17 — Etapa 9:** **Descargar todo** (§10): `GET reportes/todo` devuelve un ZIP con el Excel de cada sección que el usuario puede ver, con el historial completo.
+> 🆕 **2026-12-17 — Etapa 8:** reporte de **Mi plantación** (§9): hojas "Predios", "Lotes" y "Sublotes", sin filtros.
+> 🆕 **2026-12-17 — Etapa 7:** reporte de **Viajes** (§8): hojas "Viajes" y "Cosechas", con el filtro de período y **fechas personalizadas** sobre la fecha del viaje.
+> 🆕 **2026-12-17 — Operaciones:** el Excel trae una segunda hoja, **"Cosecha"** (§7.1): una fila por colaborador y cosecha, con lote, sublote, gajos y kilos. Mismo endpoint y mismos filtros: el front no cambia nada.
 > 🆕 **2026-12-16 — Etapa 6:** reporte de **Operaciones** (§7), con rango de fechas y filtro por estado de la planilla.
 > 🆕 **2026-12-16 — Etapa 5:** reporte de **Novedades** (§6), con el filtro de período y fechas personalizadas.
 > 🆕 **2026-12-16 — Etapa 4:** reporte de **Liquidaciones** (§5): una hoja por tipo, con filtro por tipo **y** rango de fechas; cada tipo aplica el rango sobre su propia fecha.
@@ -20,9 +24,9 @@ Descarga en Excel de la información de la finca, una tarjeta por sección. El m
 | Liquidaciones | ✅ Disponible | `GET reportes/liquidaciones` | `liquidaciones.ver` |
 | Novedades | ✅ Disponible | `GET reportes/novedades` | `novedades.ver` |
 | Operaciones | ✅ Disponible | `GET reportes/operaciones` | `operaciones.ver` |
-| Viajes | ⏳ Etapa 7 | `GET reportes/viajes` | `viajes.ver` |
-| Mi plantación | ⏳ Etapa 8 | `GET reportes/plantacion` | `lotes.ver` |
-| Descargar todo | ⏳ Etapa 9 | `GET reportes/todo` | — |
+| Viajes | ✅ Disponible | `GET reportes/viajes` | `viajes.ver` |
+| Mi plantación | ✅ Disponible | `GET reportes/plantacion` | `lotes.ver` |
+| Descargar todo | ✅ Disponible | `GET reportes/todo` | el de alguna sección |
 | Tienda de insumos | ⏸ En espera | — | — |
 
 No hay un permiso `reportes.*`: cada descarga exige el permiso `.ver` del módulo del que sale la información.
@@ -38,7 +42,7 @@ Las descargas responden un archivo, no JSON: enviar `Accept: application/json` p
 
 ### 0.1 Filtro de período (secciones con fechas)
 
-Lo comparten Pagos, Préstamos, Liquidaciones, Novedades, Operaciones y, cuando se implemente, Viajes. Cada sección dice sobre qué fecha se aplica.
+Lo comparten Pagos, Préstamos, Liquidaciones, Novedades, Operaciones y Viajes. Cada sección dice sobre qué fecha se aplica.
 
 | Parámetro | Valores | Por defecto |
 |---|---|---|
@@ -362,7 +366,12 @@ Content-Disposition: attachment; filename="Reporte-Novedades-2026-12-16.xlsx"
 
 **Permiso:** `operaciones.ver`
 
-Descarga `Reporte-Operaciones-{AAAA-MM-DD}.xlsx` con una hoja **"Planillas"**: una fila por planilla diaria, de la más reciente a la más antigua (y por predio cuando hay varias el mismo día).
+Descarga `Reporte-Operaciones-{AAAA-MM-DD}.xlsx` con dos hojas:
+
+- **"Planillas"**: una fila por planilla diaria, de la más reciente a la más antigua (y por predio cuando hay varias el mismo día).
+- **"Cosecha"** (§7.1): el registro de cosecha de esas mismas planillas, una fila por colaborador y cosecha.
+
+Los filtros se aplican a la planilla y valen para las dos hojas: "Cosecha" trae la cosecha de las planillas que salen en "Planillas".
 
 **Query:** los dos filtros se pueden combinar.
 
@@ -373,7 +382,7 @@ Descarga `Reporte-Operaciones-{AAAA-MM-DD}.xlsx` con una hoja **"Planillas"**: u
 
 > ⚠️ **Para el front:** la tarjeta hoy solo tiene el selector de fechas. El filtro de estado es nuevo (`filtros[1]` del resumen); si no se envía, salen todas las planillas con su columna Estado.
 
-**Columnas, en orden:**
+**Columnas de "Planillas", en orden:**
 
 Fecha · Predio · Estado (Aprobada / Borrador) · Colaboradores · Jornales · Cosechas · Novedades · Valor de jornales · Valor de cosechas · Valor total · Hubo lluvia (Sí / No) · Lluvia (mm) · Hora de inicio · Hora de fin · Origen (Manual / Importación) · Creada por · Aprobada por · Fecha de aprobación · Observaciones
 
@@ -390,9 +399,179 @@ El total de la tarjeta ("4 planillas") cuenta todas las planillas, sin filtro.
 Content-Disposition: attachment; filename="Reporte-Operaciones-2026-12-16.xlsx"
 ```
 
+### 7.1 Hoja "Cosecha"
+
+Una fila por **colaborador y cosecha**: una cosecha de una cuadrilla de 3 personas ocupa 3 filas. Mismo orden que "Planillas" (fecha de la más reciente a la más antigua, predio) y, dentro de la planilla, en el orden en que se registraron las cosechas.
+
+**Columnas, en orden:**
+
+Fecha · Predio · Estado de la planilla (Aprobada / Borrador) · Lote · Sublote · Labor · Colaborador · Documento · Vinculación (Propio / Contratista) · Contratista · Personas en la cuadrilla · Gajos reportados · Gajos recontados · Gajos del colaborador · Kilos del colaborador · Promedio kg/gajo · Valor del colaborador · Origen (Manual / Importación) · Referencia · Observación
+
+- Solo cosechas **activas** y solo integrantes activos de la cuadrilla (los eliminados no salen ni cuentan en "Personas en la cuadrilla").
+- **Colaborador / Documento**: el colaborador propio o, en una cuadrilla de contratista, el operario; **Contratista** es la empresa o persona a la que pertenece el operario.
+- **Gajos reportados / Gajos recontados / Personas en la cuadrilla** son de la **cosecha completa** y se repiten en cada fila de su cuadrilla: no sumarlos por columna. Para totalizar usar **Gajos del colaborador**.
+- **Gajos del colaborador**: los gajos que liquida la nómina (el reconteo del camión si existe; si no, los reportados) repartidos en partes iguales entre la cuadrilla, sin truncar: 315 gajos entre 2 son 157,5.
+- **Kilos del colaborador**: su parte del peso ya pasado por báscula (viajes finalizados) o del pesaje confirmado a mano. Vacío mientras la cosecha no se haya pesado.
+- **Promedio kg/gajo**: el guardado en la cosecha — el del lote al registrarla o, después, el del viaje de un solo lote que la pesó. Es informativo: la nómina paga con el promedio del lote en el período.
+- **Valor del colaborador**: su parte del valor guardado en la cosecha (el "Valor de cosechas" de la hoja "Planillas", repartido entre la cuadrilla). Vacío cuando la cosecha no tiene valor guardado — lo normal en el flujo por gajos, donde el pago se calcula al liquidar la nómina (gajos × promedio del lote × precio) y se ve en el reporte de **Pagos**.
+- **Predio**: el de la planilla; en una planilla histórica sin predio, el del lote cosechado.
+- **Referencia**: tiquete o remisión que trajo la importación de cosechas.
+- Una cosecha **sin cuadrilla** sale en una sola fila, sin colaborador y con "Personas en la cuadrilla" en 0, para que sus gajos no se pierdan.
+
 ---
 
-## 8. Descarga desde el front
+## 8. Reporte de Viajes
+
+`GET reportes/viajes`
+
+**Permiso:** `viajes.ver`
+
+Descarga `Reporte-Viajes-{AAAA-MM-DD}.xlsx` con dos hojas:
+
+- **"Viajes"**: una fila por viaje, del más reciente al más antiguo (mismo orden que el listado de Viajes).
+- **"Cosechas"** (§8.1): una fila por cosecha cargada a cada viaje, con su lote, sublote y cuadrilla.
+
+Salen los viajes en **cualquier estado** (Creado, En validación, Finalizado) con su columna Estado. Los viajes eliminados no salen.
+
+**Query:** el filtro de período de §0.1, sobre la **fecha del viaje**. Vale para las dos hojas.
+
+| Parámetro | Valores | Por defecto |
+|---|---|---|
+| `periodo` | `todo`, `este_anio`, `ultimos_3_meses`, `personalizado` | `todo` |
+| `fecha_desde`, `fecha_hasta` | `AAAA-MM-DD`, obligatorias con `periodo=personalizado` (ambos extremos incluidos) | — |
+
+**Columnas de "Viajes", en orden:**
+
+Remisión · Fecha del viaje · Hora de salida · Estado (Creado / En validación / Finalizado) · Placa · Conductor · Empresa transportadora · Extractora · Lotes · Cosechas · Gajos · Peso (kg) · Promedio kg/gajo · Un solo lote (Sí / No) · Remisión de la extractora · Fecha de llegada · Hora de llegada · Fruto verde (%) · Sobre maduro (%) · Podrido (%) · Pedúnculo largo (%) · Mal formado (%) · Origen (Manual / Importación) · Creado por · Fecha de finalización · Observaciones · Observaciones de la extractora
+
+- **Lotes**: los lotes de las cosechas que cargó el camión, separados por coma. El detalle por cosecha está en la hoja "Cosechas".
+- **Cosechas**: número de cosechas cargadas al viaje (las que se quitaron no cuentan).
+- **Gajos / Peso (kg)**: los del viaje, como en el listado y en los indicadores de Viajes. El peso es el de báscula; vacío mientras no se registre.
+- **Promedio kg/gajo**: peso ÷ gajos del viaje. Vacío si falta alguno de los dos.
+- **Un solo lote**: "Sí" cuando todas las cosechas del camión son del mismo lote (ese viaje mide el promedio del lote); "No" si mezcla lotes. Vacío en un viaje sin cosechas.
+- **Remisión de la extractora, llegada y porcentajes de calidad**: lo que se registra al validar el viaje con el tiquete de la extractora; vacíos antes de eso.
+- **Placa / Conductor**: los guardados en el viaje al crearlo, aunque después cambie el transportador.
+
+El total de la tarjeta ("12 viajes") cuenta todos los viajes no eliminados, sin filtro.
+
+```
+Content-Disposition: attachment; filename="Reporte-Viajes-2026-12-17.xlsx"
+```
+
+### 8.1 Hoja "Cosechas"
+
+Una fila por **cosecha cargada a un viaje**, en el mismo orden de la hoja "Viajes" y, dentro del viaje, en el orden en que se cargaron. Una cosecha repartida en dos camiones sale una vez por cada viaje, con los gajos que llevó cada uno.
+
+**Columnas, en orden:**
+
+Remisión · Fecha del viaje · Estado del viaje · Fecha de la cosecha · Predio · Lote · Sublote · Cuadrilla · Gajos reportados · Gajos en el viaje · Promedio aplicado (kg/gajo) · Kilos · Reconteo aprobado (Sí / No)
+
+- **Fecha de la cosecha**: la de la planilla donde se registró (puede ser de días anteriores al viaje).
+- **Cuadrilla**: nombres de quienes cosecharon (colaboradores propios u operarios de contratista), separados por coma.
+- **Gajos reportados**: los que la planilla reportó para la cosecha completa.
+- **Gajos en el viaje**: los que viajaron en ese camión según el reconteo. Si la cosecha se cargó completa sin reconteo propio, los recontados de la cosecha o, en su defecto, los reportados.
+- **Promedio aplicado / Kilos**: el kg/gajo que quedó fijado al finalizar el viaje y los kilos que le corresponden a esa cosecha (gajos × promedio). Vacíos mientras el viaje no esté finalizado, y en un viaje de varios lotes cuando el lote todavía no tenía promedio.
+- Un viaje sin cosechas sale en "Viajes" pero no tiene filas aquí.
+
+---
+
+## 9. Reporte de Mi plantación
+
+`GET reportes/plantacion`
+
+**Permiso:** `lotes.ver`
+
+Descarga `Reporte-Plantacion-{AAAA-MM-DD}.xlsx` con tres hojas, una por nivel de la finca:
+
+- **"Predios"**: una fila por predio, con lo que suman sus lotes.
+- **"Lotes"**: una fila por lote.
+- **"Sublotes"**: una fila por sublote.
+
+**Sin filtros:** es la foto de la plantación al momento de la descarga (`filtros: []` y `filtro: null` en el resumen; la tarjeta no lleva selector). Cualquier parámetro de query se ignora.
+
+Salen también los predios, lotes y sublotes **inactivos**, con su columna Estado, y cuentan en los totales, igual que en la pantalla de Plantación. Las tres hojas van ordenadas por nombre: predio, luego lote, luego sublote.
+
+**Columnas de "Predios", en orden:**
+
+Predio · Ubicación · Hectáreas totales · Lotes · Sublotes · Hectáreas sembradas · Palmas · Latitud · Longitud · Estado (Activo / Inactivo)
+
+- **Hectáreas totales**: el área del predio que se registró al crearlo.
+- **Hectáreas sembradas**: suma de las hectáreas sembradas de sus lotes. Vacío si ningún lote la tiene.
+- **Palmas**: suma de las palmas de todos sus sublotes.
+
+**Columnas de "Lotes", en orden:**
+
+Predio · Lote · Variedad · Fecha de siembra · Año de siembra · Hectáreas sembradas · Sublotes · Palmas · Palmas por hectárea · Estado (Activo / Inactivo)
+
+- **Variedad**: las semillas del lote, separadas por coma.
+- **Palmas**: suma de las palmas de sus sublotes — el mismo número de la tabla de Plantación.
+- **Palmas por hectárea**: palmas ÷ hectáreas sembradas. Vacío si el lote no tiene hectáreas o no tiene palmas.
+
+**Columnas de "Sublotes", en orden:**
+
+Predio · Lote · Sublote · Palmas · Líneas · Estado (Activo / Inactivo)
+
+- **Palmas**: la cantidad registrada en el sublote. El sublote no tiene hectáreas.
+- **Líneas**: número de líneas registradas en el sublote (0 si no se han cargado).
+
+No se listan las palmas una por una ni los precios o promedios por lote.
+
+El total de la tarjeta ("8 lotes") cuenta todos los lotes, activos e inactivos.
+
+```
+Content-Disposition: attachment; filename="Reporte-Plantacion-2026-12-17.xlsx"
+```
+
+---
+
+## 10. Descargar todo
+
+`GET reportes/todo`
+
+**Permiso:** no tiene uno propio. Basta con tener el permiso de **al menos una** sección; el ZIP trae solo las secciones que el usuario puede ver.
+
+Descarga `Reportes-{AAAA-MM-DD}.zip` con un Excel por sección permitida, en el orden de la pantalla:
+
+| Archivo dentro del ZIP | Sección | Permiso |
+|---|---|---|
+| `Reporte-Colaboradores-{fecha}.xlsx` | Colaboradores (§2) | `colaboradores.ver` |
+| `Reporte-Pagos-{fecha}.xlsx` | Pagos (§3) | `nomina.ver` |
+| `Reporte-Prestamos-{fecha}.xlsx` | Préstamos (§4) | `nomina.ver` |
+| `Reporte-Liquidaciones-{fecha}.xlsx` | Liquidaciones (§5) | `liquidaciones.ver` |
+| `Reporte-Novedades-{fecha}.xlsx` | Novedades (§6) | `novedades.ver` |
+| `Reporte-Operaciones-{fecha}.xlsx` | Operaciones (§7) | `operaciones.ver` |
+| `Reporte-Viajes-{fecha}.xlsx` | Viajes (§8) | `viajes.ver` |
+| `Reporte-Plantacion-{fecha}.xlsx` | Mi plantación (§9) | `lotes.ver` |
+
+- **Sin filtros:** cada Excel trae el **historial completo**, igual que su tarjeta con todos los filtros en su valor por defecto (todo el historial, todos los estados, todos los tipos). Los filtros que el usuario tenga elegidos en las tarjetas **no** se aplican aquí; cualquier parámetro de query se ignora.
+- Cada archivo es idéntico al de su descarga individual (mismas hojas y columnas).
+- Una sección sin registros va igual, con sus hojas y solo los encabezados.
+- Tienda de insumos no entra (sección en espera).
+
+**Cuándo habilitar el botón:** si alguna tarjeta de `reportes/resumen` llega con `disponible: true`. Si ninguna lo está, este endpoint responde 403.
+
+**Respuesta 200:**
+
+```
+Content-Type: application/zip
+Content-Disposition: attachment; filename=Reportes-2026-12-17.zip
+```
+
+**Error 403** — el usuario no tiene el permiso de ninguna sección. `required` trae los permisos que sirven (cualquiera de ellos):
+
+```json
+{
+  "message": "No tiene permisos para realizar esta acción",
+  "code": "PERMISSION_DENIED",
+  "required": ["colaboradores.ver", "nomina.ver", "liquidaciones.ver", "novedades.ver", "operaciones.ver", "viajes.ver", "lotes.ver"]
+}
+```
+
+> ⚠️ **Para el front:** genera todos los reportes en la misma petición, así que tarda más que una descarga individual (en una finca con varios años de historia, varios segundos). Mostrar un estado de "preparando descarga", no reintentar y usar un `timeout` amplio. La descarga es igual a la de §11, con `responseType: 'blob'`; el nombre sale del `Content-Disposition`.
+
+---
+
+## 11. Descarga desde el front
 
 ```js
 const { data, headers } = await api.get('reportes/colaboradores', {
@@ -409,7 +588,9 @@ URL.revokeObjectURL(url);
 
 Con `responseType: 'blob'`, un error 403/422 también llega como blob: leerlo con `await error.response.data.text()` antes de mostrar el mensaje.
 
-## 9. CURL de ejemplo
+"Descargar todo" se pide igual (`api.get('reportes/todo', { responseType: 'blob' })`); el archivo es un `.zip` y el nombre de respaldo debería ser `Reportes.zip`.
+
+## 12. CURL de ejemplo
 
 ```bash
 # Tarjetas
@@ -435,4 +616,13 @@ curl -H "Authorization: Bearer $TOKEN" -H "X-Tenant-Id: 5" -H "Accept: applicati
 
 # Excel de planillas aprobadas de un rango de fechas
 curl -H "Authorization: Bearer $TOKEN" -H "X-Tenant-Id: 5" -H "Accept: application/json"   -o Reporte-Operaciones.xlsx   "$BASE/api/v1/tenant/reportes/operaciones?estado=aprobadas&periodo=personalizado&fecha_desde=2026-11-01&fecha_hasta=2026-11-30"
+
+# Excel de viajes de un rango de fechas
+curl -H "Authorization: Bearer $TOKEN" -H "X-Tenant-Id: 5" -H "Accept: application/json"   -o Reporte-Viajes.xlsx   "$BASE/api/v1/tenant/reportes/viajes?periodo=personalizado&fecha_desde=2026-09-01&fecha_hasta=2026-09-30"
+
+# Excel de la plantación (sin filtros)
+curl -H "Authorization: Bearer $TOKEN" -H "X-Tenant-Id: 5" -H "Accept: application/json"   -o Reporte-Plantacion.xlsx   "$BASE/api/v1/tenant/reportes/plantacion"
+
+# ZIP con todos los reportes que el usuario puede ver
+curl -H "Authorization: Bearer $TOKEN" -H "X-Tenant-Id: 5" -H "Accept: application/json"   -o Reportes.zip   "$BASE/api/v1/tenant/reportes/todo"
 ```
