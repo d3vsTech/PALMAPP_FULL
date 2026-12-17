@@ -201,6 +201,26 @@ export default function NuevaPlanillaWizard({ modoLectura = false }: NuevaPlanil
    */
   const isBackendId = (id: string): boolean => /^\d+$/.test(id);
 
+  /**
+   * El texto de un error al guardar una novedad.
+   *
+   * Desde el 2026-12-17 el backend distingue cuándo la novedad cambió debajo
+   * (otra persona la aprobó, la rechazó o la editó, o se cerró la nómina) y
+   * cuándo ya no existe. Ese cambio no se guardó y el snapshot local queda
+   * mintiendo, así que el aviso pide recargar la planilla en vez de dejar al
+   * usuario creyendo que lo suyo quedó.
+   */
+  const textoConflictoNovedad = (e: any): string => {
+    const code: string = e?.code ?? '';
+    if (code === OperacionesErrorCodes.NOVEDAD_DESACTUALIZADA) {
+      return `${e?.message ?? 'La novedad cambió mientras se guardaba.'} Recarga la planilla.`;
+    }
+    if (code === OperacionesErrorCodes.NOVEDAD_NO_ENCONTRADA) {
+      return 'La novedad ya no existe: otra persona la eliminó. Recarga la planilla.';
+    }
+    return e?.message ?? 'no se pudo actualizar';
+  };
+
   /*
    * Borrar un registro ya guardado llama a la API al instante y no se puede
    * deshacer: un toque en el ícono de 16 px borraba trabajo que se paga. Se
@@ -1696,7 +1716,7 @@ export default function NuevaPlanillaWizard({ modoLectura = false }: NuevaPlanil
           if (!itemCambio('ausencia', a)) continue;
           updates.push(
             ausenciasApi.editar(parseInt(a.id), payload).catch((err: any) => {
-              erroresGuardado.push(`Ausencias: ${err?.message ?? 'no se pudo actualizar'}`);
+              erroresGuardado.push(`Ausencias: ${textoConflictoNovedad(err)}`);
             }),
           );
         } else {
@@ -1716,7 +1736,7 @@ export default function NuevaPlanillaWizard({ modoLectura = false }: NuevaPlanil
        */
       const parseErrorAusencia = (e: any): string => {
         if (e?.code !== OperacionesErrorCodes.NOVEDAD_SOLAPADA) {
-          return e?.message ?? 'error en bulk';
+          return textoConflictoNovedad(e);
         }
         const n = e?.data?.novedad ?? e?.novedad;
         if (!n) return e?.message ?? 'El colaborador ya tiene una novedad en esas fechas.';

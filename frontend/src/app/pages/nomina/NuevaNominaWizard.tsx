@@ -1010,8 +1010,20 @@ export default function NuevaNominaWizard() {
       setOperarios([]);
     } catch (err) {
       const e = err as ApiError;
-      if (e.code === NominaErrorCodes.EMPLEADO_LIQUIDADO) {
+      if (e.code === NominaErrorCodes.NOMINA_EMPLEADO_NO_ENCONTRADO) {
+        // Doble clic: la primera petición ya lo quitó. Es lo que se buscaba.
+        await recargarAgregados();
+        setEmpleados([]);
+        setOperarios([]);
+      } else if (e.code === NominaErrorCodes.NOMINA_NO_ENCONTRADA) {
+        toast.error('La nómina ya no existe: otra persona la eliminó');
+        navigate('/nomina');
+      } else if (e.code === NominaErrorCodes.EMPLEADO_LIQUIDADO) {
         toast.error('No se puede quitar: el colaborador ya está liquidado');
+        await recargarAgregados();
+      } else if (e.code === NominaErrorCodes.NOMINA_CERRADA) {
+        toast.error('La nómina se cerró mientras tanto: ya no admite cambios');
+        await recargarAgregados();
       } else {
         toast.error(e.message ?? 'No se pudo quitar el colaborador');
       }

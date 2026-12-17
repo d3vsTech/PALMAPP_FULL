@@ -1833,6 +1833,14 @@ export const OperacionesErrorCodes = {
   AUSENCIA_LIQUIDADA: 'AUSENCIA_LIQUIDADA',
   /** Aprobar/rechazar una ausencia que no está en PENDIENTE. */
   AUSENCIA_ESTADO_INVALIDO: 'AUSENCIA_ESTADO_INVALIDO',
+  /**
+   * 409 (2026-12-17) — La novedad cambió mientras se guardaba la planilla:
+   * otra persona la aprobó, la rechazó o la editó, o se cerró la nómina. Ese
+   * cambio no se guardó, así que hay que recargar la planilla.
+   */
+  NOVEDAD_DESACTUALIZADA: 'NOVEDAD_DESACTUALIZADA',
+  /** 404 (2026-12-17) — Otra operación eliminó la novedad en ese instante. */
+  NOVEDAD_NO_ENCONTRADA: 'NOVEDAD_NO_ENCONTRADA',
   /** Eliminar un motivo de ausencia con ausencias asociadas. */
   MOTIVO_CON_AUSENCIAS: 'MOTIVO_CON_AUSENCIAS',
   /**
