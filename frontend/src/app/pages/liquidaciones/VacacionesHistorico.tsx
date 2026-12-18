@@ -67,6 +67,24 @@ const puedeAnularPago = (v: VacacionItem) =>
 
 const puedeAnularLiquidacion = (v: VacacionItem) => !(porNomina(v) && yaPagado(v) > 0);
 
+/**
+ * El comprobante mas alto arriba.
+ *
+ * El backend ordena el historico por `fecha_liquidacion` descendente
+ * (API_LIQUIDACIONES.md 10.7), y el numero de comprobante es `VAC-{id}`, con
+ * el `id` que la base asigna al guardar. Las dos cosas no coinciden: una
+ * vacacion del 2025 cargada del historico se guarda hoy y se lleva un `id`
+ * alto. Se reordena por `id` descendente, que es el orden en que se crearon.
+ *
+ * Alcance: la pagina que llego, de 25 filas. El orden entre paginas lo decide
+ * el backend, asi que la pagina 2 todavia puede traer un comprobante mas alto
+ * que el ultimo de la pagina 1. Se pidio el cambio para que el orden venga
+ * bien de origen.
+ */
+function porConsecutivo(items: VacacionItem[]): VacacionItem[] {
+  return [...items].sort((a, b) => b.id - a.id);
+}
+
 export default function VacacionesHistorico() {
   const navigate = useNavigate();
 
@@ -111,7 +129,7 @@ export default function VacacionesHistorico() {
       })
       .then((res) => {
         if (reqId !== reqIdRef.current) return;
-        setFilas(res.data);
+        setFilas(porConsecutivo(res.data));
         setMeta(res.meta);
       })
       .catch((err) => {

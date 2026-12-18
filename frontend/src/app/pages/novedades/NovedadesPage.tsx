@@ -105,6 +105,26 @@ export default function NovedadesPage() {
     if (buscada) setVerNovedad(buscada);
   };
 
+  /**
+   * El diálogo trabaja con la fila que recibió, así que después de editar
+   * seguiría mostrando las fechas y el estado viejos: el detalle que recarga
+   * por su cuenta no alimenta el encabezado. Al recargar el listado se vuelve
+   * a apuntar a la fila del mismo id para que el diálogo se refresque solo.
+   *
+   * Si el filtro la dejó fuera (cambió de estado y hay filtro de estado) se
+   * conserva la que está: es preferible a cerrar el diálogo encima de quien lo
+   * abrió. Y si no cambió nada se conserva la misma referencia, para no hacer
+   * que el diálogo vuelva a pedir el detalle de balde.
+   */
+  const sincronizarAbierta = (frescas: NovedadFila[]) => {
+    setVerNovedad((abierta) => {
+      if (!abierta) return abierta;
+      const fresca = frescas.find((f) => f.fuente === abierta.fuente && f.id === abierta.id);
+      if (!fresca || JSON.stringify(fresca) === JSON.stringify(abierta)) return abierta;
+      return fresca;
+    });
+  };
+
   const [busqueda, setBusqueda] = useState('');
   const [categoria, setCategoria] = useState<string>(TODOS);
   const [estado, setEstado] = useState<string>(TODOS);
@@ -158,6 +178,7 @@ export default function NovedadesPage() {
         if (id !== reqId.current) return;
         setFilas(res.data ?? []);
         setMeta(res.meta);
+        sincronizarAbierta(res.data ?? []);
         abrirLaDeLaUrl(res.data ?? []);
       })
       .catch((err) => {

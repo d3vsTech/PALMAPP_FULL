@@ -13,6 +13,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
+import { useAuth } from '../../../contexts/AuthContext';
 import { Button } from '../../../components/ui/button';
 import { Badge } from '../../../components/ui/badge';
 import { Label } from '../../../components/ui/label';
@@ -36,6 +37,7 @@ import { liquidacionFinalApi } from '../../../../api/liquidacionFinal';
 import type { ApiError } from '../../../../api/client';
 import Avatar from '../../../components/common/Avatar';
 import { EditarNovedadForm } from './EditarNovedadForm';
+import { EditarSolicitudVacacionesForm } from './EditarSolicitudVacacionesForm';
 import { enFrase } from '../../../lib/texto';
 import {
   ESTADO_BADGE, ESTADO_LABEL, ORIGEN_LABEL, etiquetaDias, listaDeCampos,
@@ -114,6 +116,7 @@ function tamanoLegible(bytes: number | null | undefined): string {
 
 export function DetalleNovedadDialog({ fila, permisos, init, onCerrar, onCambio }: Props) {
   const navigate = useNavigate();
+  const { hasPermiso } = useAuth();
   const [detalle, setDetalle] = useState<AusenciaDetalle | null>(null);
   const [terminacion, setTerminacion] = useState<TerminacionData | null>(null);
   const [cargando, setCargando] = useState(false);
@@ -152,6 +155,13 @@ export function DetalleNovedadDialog({ fila, permisos, init, onCerrar, onCambio 
   const esSolicitudVacacion = fila?.fuente === 'VACACION' && fila.estado === 'PENDIENTE';
   /** §4.2 — Lo decide el backend: una LIQUIDADA o con días en nómina cerrada no. */
   const puedeEliminar = esAusencia && (detalle?.editable.puede_eliminar ?? false);
+  /*
+   * §5.2 — La solicitud se edita con `PUT novedades/vacaciones/{id}` mientras
+   * siga PENDIENTE. Aquí no hay `editable.campos` que consultar: una vacación
+   * no trae detalle de ausencia, así que el permiso se mira en la sesión y el
+   * estado en la fila. Fuera de PENDIENTE el backend responde 409.
+   */
+  const puedeEditarSolicitud = esSolicitudVacacion && hasPermiso('novedades.editar');
 
   useEffect(() => {
     setDetalle(null);
@@ -632,7 +642,23 @@ export function DetalleNovedadDialog({ fila, permisos, init, onCerrar, onCambio 
               </div>
             )}
 
-            {accion === 'editar' && detalle && init ? (
+            {accion === 'editar' && esSolicitudVacacion && fila ? (
+              <EditarSolicitudVacacionesForm
+                fila={fila}
+                onCancelar={() => setAccion(null)}
+                onGuardado={() => {
+                  // El diálogo se queda abierto con los datos nuevos: el fin
+                  // y los días los recalcula el backend, y la fila llega
+                  // fresca cuando el listado termina de recargar.
+                  setAccion(null);
+                  onCambio();
+                }}
+                onDesaparecida={() => {
+                  onCambio();
+                  onCerrar();
+                }}
+              />
+            ) : accion === 'editar' && detalle && init ? (
               <EditarNovedadForm
                 detalle={detalle}
                 categorias={init.categorias}
@@ -757,6 +783,17 @@ export function DetalleNovedadDialog({ fila, permisos, init, onCerrar, onCambio 
                       onClick={() => setAccion('editar')}
                       disabled={cargando}
                       
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                      Editar
+                    </Button>
+                  )}
+                  {puedeEditarSolicitud && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setAccion('editar')}
+                      disabled={cargando}
                     >
                       <Pencil className="h-3.5 w-3.5" />
                       Editar
