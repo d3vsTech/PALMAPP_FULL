@@ -51,6 +51,29 @@ import { formatFecha } from '../../utils/fecha';
 
 const PER_PAGE = 50;
 
+/**
+ * La más nueva arriba dentro de cada día.
+ *
+ * El backend ordena por fecha descendente y, dentro del día, por `predio_id`
+ * y luego `id` ascendentes (API_OPERACIONES.md §2.3), así que la planilla
+ * recién creada quedaba debajo de la que ya existía. Se reordena la página
+ * recibida: `id` descendente dentro de la misma fecha, que es el orden en que
+ * se crearon.
+ *
+ * Solo alcanza a la página que llegó. Si un día quedara partido entre dos
+ * páginas, sus filas no se juntan; se pidió el cambio al backend para que el
+ * orden venga bien de origen.
+ */
+function masNuevaPrimero(planillas: Planilla[]): Planilla[] {
+  // Comparador completo y no uno que devuelva 0 entre fechas distintas: con
+  // `sort` eso solo funciona si las filas del mismo día ya están pegadas, y
+  // dejarlo atado a ese supuesto es pedir un bug. Las fechas son `YYYY-MM-DD`,
+  // así que comparar los textos ordena igual que comparar los días.
+  return [...planillas].sort((a, b) =>
+    a.fecha === b.fecha ? b.id - a.id : b.fecha.localeCompare(a.fecha),
+  );
+}
+
 /** Lo que el usuario escogió en los controles de al lado del selector. */
 interface OpcionesPeriodo {
   /** Mes elegido para mensual y quincenal, en formato `YYYY-MM`. */
@@ -336,7 +359,7 @@ export default function Operaciones() {
         predio_id: predioLista && predioLista !== 'sin' ? Number(predioLista) : undefined,
         sin_predio: predioLista === 'sin',
       });
-      setPlanillas(res.data);
+      setPlanillas(masNuevaPrimero(res.data));
       setMetaLista(res.meta);
     } catch (e: any) {
       setErrorLista(e?.message ?? 'Error al cargar planillas');
