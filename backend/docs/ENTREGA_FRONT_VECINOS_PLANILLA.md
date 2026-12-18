@@ -26,47 +26,58 @@
 - `siguiente_id`: `integer | null`, la inmediatamente más reciente.
 - Las dos claves vienen siempre. `null` = no hay: flecha deshabilitada.
 
-Se implementó todo lo pedido, incluido el filtro opcional del §4.
+## 2. Un cambio frente al pedido: el predio es opcional
 
-## 2. Reglas
+El pedido (§4) fijaba el alcance al mismo predio de la planilla. Se decidió al revés: **por defecto las flechas recorren todas las planillas del tenant**, de cualquier predio, y el predio pasa a ser un filtro que el front manda si lo quiere.
+
+Para obtener el comportamiento del pedido original, mandar el predio de la planilla abierta:
+
+```
+GET /operaciones/12?predio_id=3      // planilla con predio
+GET /operaciones/12?sin_predio=1     // histórica con predio_id: null
+```
+
+## 3. Reglas
 
 | Tema | Cómo quedó |
 |---|---|
 | Orden | Por `(fecha, id)` ascendente. No depende del orden del listado |
-| Alcance | Mismo tenant y mismo predio de la planilla consultada |
-| Histórica sin predio | Sus vecinas son solo otras con `predio_id: null` |
+| Varias planillas el mismo día | Se recorren por `id` ascendente antes de pasar al día siguiente |
+| Alcance por defecto | Todo el tenant: cualquier predio, históricas sin predio incluidas |
 | Estados | `BORRADOR` y `APROBADA` se mezclan (salvo que se mande `estado`) |
 | Eliminadas | No cuentan: el borrado es físico |
 | Permiso | `operaciones.ver`, el del endpoint |
 | Listado y `wizard-init` | No traen los campos |
 
-## 3. Filtros opcionales
+## 4. Filtros opcionales
 
-Los mismos nombres del listado, como query params del detalle:
-
-```
-GET /operaciones/12?estado=APROBADA&fecha_desde=2026-03-01&fecha_hasta=2026-03-31
-```
+Los mismos nombres y valores del listado (`GET /operaciones`), como query params del detalle:
 
 | Parámetro | Valores |
 |---|---|
+| `predio_id` | id del predio |
+| `sin_predio` | `1` = solo históricas sin predio |
 | `estado` | `BORRADOR` \| `APROBADA` |
 | `fecha_desde` | `YYYY-MM-DD` (inclusive) |
 | `fecha_hasta` | `YYYY-MM-DD` (inclusive) |
 
+```
+GET /operaciones/12?predio_id=3&estado=APROBADA&fecha_desde=2026-03-01&fecha_hasta=2026-03-31
+```
+
 - Solo acotan dónde se buscan las vecinas. La planilla pedida se devuelve siempre, cumpla o no el filtro.
-- Ausentes o vacíos (`?estado=`) no filtran.
-- Mal formados: **422** con `errors.estado`, `errors.fecha_desde` o `errors.fecha_hasta`. Sin parámetros el endpoint no responde 422 nunca, así que la llamada actual sigue igual.
-- `predio_id` y `sin_predio` no se aceptan: el alcance por predio es fijo.
+- Ausentes o vacíos (`?estado=`, `sin_predio=0`) no filtran.
+- Mal formados: **422** con `errors.<parámetro>`. Sin parámetros el endpoint no responde 422 nunca, así que la llamada actual sigue igual.
 
-Para usarlos, la pantalla de lectura tiene que recibir el filtro del listado (por ejemplo en el query string de la ruta) y reenviarlo en cada salto de flecha. Si no se reenvía, las flechas recorren todas las planillas del predio.
+Como son los mismos parámetros del listado, la forma más simple de usarlos es que la pantalla de lectura reciba el filtro activo del listado (por ejemplo en el query string de la ruta) y lo reenvíe tal cual en cada salto de flecha. Así las flechas recorren exactamente las filas que el usuario tenía a la vista.
 
-## 4. Dos aclaraciones sobre el pedido
+## 5. Orden del listado
 
-1. **"Dos planillas la misma fecha, mismo predio"** (criterio de aceptación): hoy no puede ocurrir. La base tiene un índice único por `(tenant, fecha, predio)` y otro por `(tenant, fecha)` para las que no tienen predio. El desempate por `id` está implementado igual, pero no hay caso real que lo ejercite.
-2. **Orden del listado** (`GET /operaciones`), que estaba sin documentar: `fecha` descendente; dentro del mismo día, `predio_id` y luego `id` ascendentes. Quedó escrito en API_OPERACIONES.md §2.3. No cambió.
+El orden de `GET /operaciones` estaba sin documentar: `fecha` descendente; dentro del mismo día, `predio_id` y luego `id` ascendentes. Quedó escrito en API_OPERACIONES.md §2.3. No cambió.
 
-## 5. Qué hace el front
+Ojo con la diferencia dentro de un mismo día: el listado ordena por `predio_id` y las flechas por `id`. Solo se nota si en una fecha la planilla del predio de id mayor se creó antes que la del predio de id menor.
+
+## 6. Qué hace el front
 
 Lo descrito en el pedido: dos flechas a los lados del título, deshabilitadas con `null`, que navegan a `/operaciones/planilla/{anterior_id | siguiente_id}`. `anterior_id` es la flecha hacia el pasado y `siguiente_id` hacia el presente.
 
@@ -79,6 +90,6 @@ siguiente_id?: number | null;
 
 Opcionales para que el front siga funcionando contra un backend sin desplegar: si la clave no llega, no se pinta la flecha.
 
-## 6. Despliegue
+## 7. Despliegue
 
-Sin migraciones, sin permisos nuevos y sin seeders. No hace falta índice nuevo: las dos consultas usan los que creó la planilla por predio (2026-12-01).
+Sin migraciones, sin permisos nuevos y sin seeders. No hace falta índice nuevo: las consultas usan los que ya tiene la tabla de planillas.

@@ -80,9 +80,15 @@ export interface Planilla {
 export interface PlanillaDetalle extends Planilla {
   /**
    * §2.4.1 (2026-12-18) — Vecinas de la planilla, para las flechas de la
-   * pantalla de lectura. El recorrido es por `(fecha, id)` ascendente dentro
-   * del mismo predio: `anterior_id` va hacia el pasado y `siguiente_id` hacia
-   * el presente. `null` en los extremos.
+   * pantalla de lectura. El recorrido es por `(fecha, id)` ascendente sobre
+   * todas las planillas de la finca, de cualquier predio y en cualquier
+   * estado: `anterior_id` va hacia el pasado y `siguiente_id` hacia el
+   * presente. `null` en los extremos.
+   *
+   * El detalle acepta `predio_id`, `sin_predio`, `estado`, `fecha_desde` y
+   * `fecha_hasta` para acotar el recorrido. No se mandan a propósito: una
+   * flecha que se detiene en el predio deja muertas las dos en un predio con
+   * una sola planilla.
    *
    * Opcionales a propósito: contra un backend sin desplegar la clave no llega
    * y la flecha no se pinta.

@@ -553,25 +553,35 @@ Para las flechas de la pantalla de lectura (`/operaciones/planilla/{id}`). Dos c
 
 Las dos claves vienen **siempre**; `null` en los extremos (la primera no tiene anterior, la última no tiene siguiente, la única no tiene ninguna). Solo se entregan los ids: el front navega a `/operaciones/planilla/{id}` y vuelve a pedir el detalle.
 
-**Orden.** El recorrido es por `(fecha, id)` ascendente y no depende de la dirección del listado (§2.3): `anterior_id` es la posición previa en esa secuencia y `siguiente_id` la posterior. Como hay una sola planilla por fecha y predio —lo garantiza el índice único—, en la práctica es "el día anterior con planilla" y "el siguiente"; el `id` solo desempataría si esa regla cambiara.
+**Orden.** El recorrido es por `(fecha, id)` ascendente y no depende de la dirección del listado (§2.3): `anterior_id` es la posición previa en esa secuencia y `siguiente_id` la posterior. Cuando varias planillas comparten fecha (una por predio, más la histórica sin predio si la hay), dentro de ese día se recorren por `id` ascendente antes de pasar al día siguiente.
 
-**Alcance: el mismo predio.** Las vecinas salen del tenant y del mismo predio de la planilla consultada. Dos planillas del mismo día en predios distintos no se ven entre sí. Una histórica sin predio (`predio_id: null`) solo tiene por vecinas a otras históricas sin predio. `BORRADOR` y `APROBADA` se mezclan. Una planilla eliminada deja de ser vecina (el borrado es físico).
+**Alcance por defecto: todas las planillas del tenant.** De cualquier predio, históricas sin predio incluidas, y en cualquier estado: `BORRADOR` y `APROBADA` se mezclan. Una planilla eliminada deja de ser vecina (el borrado es físico).
 
-**Filtros opcionales.** El detalle acepta los mismos query params del listado para que las flechas respeten el filtro con el que el usuario venía mirando:
+**Filtros opcionales.** El detalle acepta los mismos query params del listado (§2.3) para que las flechas respeten el filtro con el que el usuario venía mirando:
 
 | Parámetro | Tipo | Descripción |
 |---|---|---|
+| `predio_id` | int | Solo vecinas de ese predio |
+| `sin_predio` | bool | `1` = solo vecinas históricas sin predio |
 | `estado` | string | `BORRADOR` o `APROBADA`: solo vecinas en ese estado |
 | `fecha_desde` | date `YYYY-MM-DD` | Solo vecinas con `fecha >= fecha_desde` |
 | `fecha_hasta` | date `YYYY-MM-DD` | Solo vecinas con `fecha <= fecha_hasta` |
 
 ```bash
-GET /operaciones/12?estado=APROBADA&fecha_desde=2026-03-01&fecha_hasta=2026-03-31
+# Todas las planillas del tenant (default)
+GET /operaciones/12
+
+# Solo las del predio 3
+GET /operaciones/12?predio_id=3
+
+# Solo aprobadas de marzo del predio 3
+GET /operaciones/12?predio_id=3&estado=APROBADA&fecha_desde=2026-03-01&fecha_hasta=2026-03-31
 ```
 
 - Acotan **solo** dónde se buscan las vecinas. La planilla consultada se devuelve igual aunque no cumpla el filtro (p. ej. un borrador abierto con `estado=APROBADA` trae como vecinas las aprobadas de antes y de después).
-- Ausentes o vacíos (`?estado=`) no filtran. `predio_id` y `sin_predio` no se aceptan porque el alcance por predio ya es fijo.
-- Mal formados responden **422** con `errors.estado`, `errors.fecha_desde` o `errors.fecha_hasta`. Sin parámetros el endpoint nunca responde 422.
+- Para que las flechas no salgan del predio de la planilla abierta, el front manda `predio_id` con el `predio_id` de esa planilla (o `sin_predio=1` si es `null`).
+- Ausentes o vacíos (`?estado=`, `sin_predio=0`) no filtran. Un `predio_id` que no existe o es de otro tenant no falla: simplemente no hay vecinas.
+- Mal formados responden **422** con `errors.<parámetro>`. Sin parámetros el endpoint nunca responde 422.
 
 **Dónde no vienen.** Ni en el listado (`GET /operaciones`) ni en `planilla` del bundle `wizard-init` (§1.1), que por lo demás es el mismo payload.
 
