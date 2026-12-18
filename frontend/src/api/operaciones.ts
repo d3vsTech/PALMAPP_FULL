@@ -79,6 +79,17 @@ export interface Planilla {
  */
 export interface PlanillaDetalle extends Planilla {
   /**
+   * §2.4.1 (2026-12-18) — Vecinas de la planilla, para las flechas de la
+   * pantalla de lectura. El recorrido es por `(fecha, id)` ascendente dentro
+   * del mismo predio: `anterior_id` va hacia el pasado y `siguiente_id` hacia
+   * el presente. `null` en los extremos.
+   *
+   * Opcionales a propósito: contra un backend sin desplegar la clave no llega
+   * y la flecha no se pinta.
+   */
+  anterior_id?: number | null;
+  siguiente_id?: number | null;
+  /**
    * PR-N3 — Novedades que cubren la fecha **exacta** de la planilla, de
    * cualquier origen. `ausencias[]` sigue siendo solo lo reportado aquí.
    */

@@ -17,9 +17,10 @@ import { Badge } from '../../components/ui/badge';
 import PageHeader from '../../components/common/PageHeader';
 import EmptyState from '../../components/common/EmptyState';
 import { num } from '../../lib/formato';
+import { fechaLarga } from '../../lib/fechas';
 import {
-  CheckCircle, ClipboardList, Clock, CloudRain, Download,
-  Leaf, Loader2, Timer, User, Users, Wrench, type LucideIcon,
+  CheckCircle, ChevronLeft, ChevronRight, ClipboardList, Clock, CloudRain,
+  Download, Leaf, Loader2, Timer, User, Users, Wrench, type LucideIcon,
 } from 'lucide-react';
 import { operacionesApi, type PlanillaDetalle, type Resumen } from '../../../api/operaciones';
 import {
@@ -288,6 +289,48 @@ function Encabezado({ resumen }: { resumen: ResumenPlanilla }) {
   );
 }
 
+/**
+ * Pasar a la planilla de al lado sin volver al listado.
+ *
+ * Los dos ids llegan en el detalle (API_OPERACIONES.md §2.4.1) y recorren las
+ * planillas del mismo predio: `anterior` va hacia atrás en el tiempo. Con el
+ * campo en `null` no hay a dónde ir y el botón queda deshabilitado; si el
+ * backend todavía no manda las claves, no se pinta nada.
+ */
+function SaltoDePlanilla({
+  anteriorId, siguienteId, onIr,
+}: {
+  anteriorId?: number | null;
+  siguienteId?: number | null;
+  onIr: (id: number) => void;
+}) {
+  if (anteriorId === undefined && siguienteId === undefined) return null;
+  return (
+    <div className="flex items-center gap-1">
+      <Button
+        variant="outline"
+        size="icon"
+        aria-label="Planilla anterior"
+        title="Planilla anterior"
+        disabled={!anteriorId}
+        onClick={() => anteriorId && onIr(anteriorId)}
+      >
+        <ChevronLeft className="h-4 w-4" strokeWidth={2} />
+      </Button>
+      <Button
+        variant="outline"
+        size="icon"
+        aria-label="Planilla siguiente"
+        title="Planilla siguiente"
+        disabled={!siguienteId}
+        onClick={() => siguienteId && onIr(siguienteId)}
+      >
+        <ChevronRight className="h-4 w-4" strokeWidth={2} />
+      </Button>
+    </div>
+  );
+}
+
 export default function Verplanilla() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -386,11 +429,27 @@ export default function Verplanilla() {
             )}
           </span>
         }
+        description={
+          // El día que se está mirando, que es lo primero que se pregunta
+          // quien abre la pantalla. Con el predio al lado, porque desde el
+          // 2026-12-01 hay una planilla por predio y la fecha sola ya no
+          // dice cuál es.
+          planilla.predio?.nombre
+            ? `${fechaLarga(planilla.fecha)} · ${planilla.predio.nombre}`
+            : fechaLarga(planilla.fecha)
+        }
         actions={
-          <Button variant="outline" disabled={descargando} onClick={() => void descargar()}>
-            <Download className="h-4 w-4" strokeWidth={2} />
-            {descargando ? 'Generando...' : 'Descargar PDF'}
-          </Button>
+          <div className="flex items-center gap-2">
+            <SaltoDePlanilla
+              anteriorId={planilla.anterior_id}
+              siguienteId={planilla.siguiente_id}
+              onIr={(otra) => navigate(`/operaciones/planilla/${otra}`)}
+            />
+            <Button variant="outline" disabled={descargando} onClick={() => void descargar()}>
+              <Download className="h-4 w-4" strokeWidth={2} />
+              {descargando ? 'Generando...' : 'Descargar PDF'}
+            </Button>
+          </div>
         }
       />
 

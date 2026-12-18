@@ -19,6 +19,7 @@ import type { PlanillaDetalle } from '../../../../api/operaciones';
 import type { ResumenPlanilla } from './resumenPlanilla';
 
 import { enFrase } from '../../../lib/texto';
+import { fechaLarga } from '../../../lib/fechas';
 const MARGEN = 14;
 
 const NOTA_LEGAL =
@@ -31,15 +32,6 @@ type Celda = string | { content: string; colSpan?: number; rowSpan?: number; sty
 /** La Y donde quedó la última tabla que pintó autoTable. */
 function finDeTabla(doc: jsPDF): number {
   return (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY;
-}
-
-function fechaLarga(fecha: string): string {
-  const d = new Date(`${String(fecha).slice(0, 10)}T12:00:00`);
-  if (Number.isNaN(d.getTime())) return String(fecha);
-  const texto = d.toLocaleDateString('es-CO', {
-    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
-  });
-  return texto.charAt(0).toUpperCase() + texto.slice(1);
 }
 
 /** Debajo de esta Y ya no cabe nada: empieza el pie con su nota legal. */

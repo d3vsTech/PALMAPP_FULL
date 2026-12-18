@@ -21,3 +21,19 @@ export function fechaISO(fecha: Date): string {
   const dia = String(fecha.getDate()).padStart(2, '0');
   return `${fecha.getFullYear()}-${mes}-${dia}`;
 }
+
+/**
+ * El día escrito como lo lee una persona: "Martes 8 de marzo de 2026".
+ *
+ * Toma el día del calendario de la finca, así que sirve igual con `2026-03-08`
+ * o con una marca de tiempo completa. Si el valor no es una fecha, lo devuelve
+ * tal cual en vez de pintar "Invalid Date".
+ */
+export function fechaLarga(valor: string): string {
+  const dia = fechaLocal(String(valor).slice(0, 10));
+  if (Number.isNaN(dia.getTime())) return String(valor);
+  const texto = dia.toLocaleDateString('es-CO', {
+    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
+  });
+  return texto.charAt(0).toUpperCase() + texto.slice(1);
+}

@@ -5,9 +5,9 @@
  * título aparece solo al desplazarse, cuando el título grande ya salió de
  * vista. En una pantalla de detalle manda la flecha.
  *
- * La flecha va aquí y no en el encabezado de la página porque esta barra está
- * pegada arriba: se vuelve sin tener que subir el scroll. El título grande
- * solo se ve en celular, que en escritorio la barra ya trae la ruta.
+ * La flecha de aquí es solo de celular: en escritorio vuelve a mandar la del
+ * encabezado de la página, con su recuadro, y esta se esconde. El título
+ * grande también es de celular, que en escritorio la barra ya trae la ruta.
  */
 import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
@@ -85,14 +85,14 @@ export default function InicioBarraMovil({ titulo, nivelRaiz = 1 }: InicioBarraM
           type="button"
           onClick={volver}
           aria-label="Volver"
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-foreground transition-colors active:bg-muted md:h-9 md:w-9 md:hover:bg-muted"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-foreground transition-colors active:bg-muted md:hidden"
         >
           <ArrowLeft className="h-5 w-5" strokeWidth={2} />
         </button>
       )}
       <PalmappLogo
         variant="isotipo"
-        className={cn('h-7 w-auto lg:hidden', puedeVolver ? 'hidden' : 'ml-2 mr-1.5 md:m-0')}
+        className={cn('h-7 w-auto lg:hidden', puedeVolver ? 'hidden md:block' : 'ml-2 mr-1.5 md:m-0')}
         alt=""
       />
       {titulo && (

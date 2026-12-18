@@ -123,8 +123,8 @@ export default function CrearEditarLote() {
       <div className="flex items-center gap-6">
         <Button variant="ghost" size="icon" onClick={() => navigate('/plantacion')}
           aria-label="Volver"
-          className="h-12 w-12 rounded-xl border border-border hover:bg-muted group-data-[barra-volver]/shell:hidden">
-          <ArrowLeft className="h-5 w-5" strokeWidth={2} />
+          className="border border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground group-data-[barra-volver]/shell:max-md:hidden">
+          <ArrowLeft className="h-4 w-4" strokeWidth={2} />
         </Button>
         <div className="flex items-center gap-4">
           <div className="flex h-16 w-16 items-center justify-center rounded-xl border border-success/30 bg-success-soft shadow-sm">

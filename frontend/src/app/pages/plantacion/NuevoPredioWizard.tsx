@@ -1414,9 +1414,9 @@ export default function NuevoPredioWizard() {
               size="icon"
               aria-label="Volver"
               onClick={() => navigate('/plantacion')}
-              className="rounded-xl group-data-[barra-volver]/shell:hidden"
+              className="border border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground group-data-[barra-volver]/shell:max-md:hidden"
             >
-              <ArrowLeft className="h-5 w-5" />
+              <ArrowLeft className="h-4 w-4" strokeWidth={2} />
             </Button>
             <h1>{editId ? 'Editar Plantación' : 'Crear Nueva Plantación'}</h1>
           </div>
