@@ -436,6 +436,17 @@ export const operariosApi = {
       T,
     ),
 
+  /**
+   * §5 GET /terceros/{t}/operarios/{op} — detalle de un operario. Mismos
+   * campos que una fila del listado, así que solo hace falta cuando se entra
+   * directo al formulario de edición sin la lista cargada.
+   */
+  ver: (terceroId: number, operarioId: number) =>
+    apiClient.get<{ data: Operario }>(
+      `${BASE}/terceros/${terceroId}/operarios/${operarioId}`,
+      T,
+    ),
+
   selectPorTercero: (terceroId: number) =>
     apiClient.get<{ data: OperarioSelectItem[] }>(
       `${BASE}/terceros/${terceroId}/operarios/select`,

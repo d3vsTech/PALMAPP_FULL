@@ -38,10 +38,32 @@ export function useAvisoSalida(sucio: boolean) {
 
   const permitirSalida = useCallback(() => { omitir.current = true; }, []);
 
+  /**
+   * Continuar con la salida.
+   *
+   * `omitir` se marca ANTES de `proceed()` a propósito. Al cerrarse el
+   * diálogo, Radix dispara `onOpenChange` en el mismo tick con el estado
+   * anterior y el bloqueo se reiniciaba; en una vuelta atrás del navegador
+   * (`navigate(-1)`) react-router reencola el POP y vuelve a consultar la
+   * condición, que sin esta marca frenaba otra vez y dejaba el botón sin
+   * efecto aparente.
+   */
+  const salirSinGuardar = () => {
+    if (blocker.state !== 'blocked') return;
+    omitir.current = true;
+    blocker.proceed();
+  };
+
+  const seguirEditando = () => {
+    if (blocker.state === 'blocked') blocker.reset();
+  };
+
   const dialogo = (
     <AlertDialog
       open={blocker.state === 'blocked'}
-      onOpenChange={(abierto) => { if (!abierto && blocker.state === 'blocked') blocker.reset(); }}
+      onOpenChange={(abierto) => {
+        if (!abierto && !omitir.current && blocker.state === 'blocked') blocker.reset();
+      }}
     >
       <AlertDialogContent>
         <AlertDialogHeader>
@@ -51,11 +73,11 @@ export function useAvisoSalida(sucio: boolean) {
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel onClick={() => blocker.state === 'blocked' && blocker.reset()}>
+          <AlertDialogCancel onClick={seguirEditando}>
             Seguir editando
           </AlertDialogCancel>
           <AlertDialogAction
-            onClick={() => blocker.state === 'blocked' && blocker.proceed()}
+            onClick={salirSinGuardar}
             className="bg-destructive text-white hover:bg-destructive/90"
           >
             Salir sin guardar

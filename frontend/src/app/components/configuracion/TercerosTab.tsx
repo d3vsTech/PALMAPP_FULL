@@ -32,7 +32,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '../ui/select';
 import {
-  Plus, Building2, User, UserPlus, ChevronDown,
+  Plus, Check, Building2, User, UserPlus, ChevronDown,
 } from 'lucide-react';
 import {
   Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
@@ -77,26 +77,55 @@ function displayDocumento(t: Tercero): string {
     : (t.nit ?? '');
 }
 
-// ─── Formulario inline agregar operario ──────────────────────────────────────
+// ─── Formulario inline de operario (agregar y editar) ────────────────────────
+
+/** Lo que el formulario recoge. Todo texto: el backend recibe strings. */
+type CamposOperario = {
+  nombres?: string; apellidos?: string; cedula?: string;
+  cargo?: string; eps?: string; arl?: string;
+};
+
+/** Pasa los campos del formulario al payload del API: vacío va como ausente. */
+function payloadOperario(form: CamposOperario) {
+  return {
+    nombres: (form.nombres ?? '').trim(),
+    apellidos: (form.apellidos ?? '').trim(),
+    cedula: form.cedula?.trim() || undefined,
+    cargo: form.cargo?.trim() || undefined,
+    eps: form.eps?.trim() || undefined,
+    arl: form.arl?.trim() || undefined,
+  };
+}
 
 interface FormOperarioProps {
   terceroId: number;
+  /**
+   * Con valor, el formulario corrige ese operario (`PUT`, API_TERCEROS.md §5);
+   * sin él, crea uno nuevo.
+   */
+  operario?: Operario;
   /** Catálogos del backend. `null` = aún cargando, `[]` = no disponibles. */
   epsOptions: string[] | null;
   arlOptions: string[] | null;
   onGuardado: (op: Operario) => void;
+  /** El operario ya no existe: otra persona lo eliminó mientras tanto. */
+  onDesaparecido: () => void;
   onCancelar: () => void;
 }
 
 function FormOperario({
-  terceroId, epsOptions, arlOptions, onGuardado, onCancelar,
+  terceroId, operario, epsOptions, arlOptions, onGuardado, onDesaparecido, onCancelar,
 }: FormOperarioProps) {
-  const [form, setForm] = useState<{
-    nombres?: string; apellidos?: string; cedula?: string;
-    cargo?: string; eps?: string; arl?: string;
-  }>({});
+  const [form, setForm] = useState<CamposOperario>(() => ({
+    nombres: operario?.nombres ?? '',
+    apellidos: operario?.apellidos ?? '',
+    cedula: operario?.cedula ?? '',
+    cargo: operario?.cargo ?? '',
+    eps: operario?.eps ?? '',
+    arl: operario?.arl ?? '',
+  }));
   const [guardando, setGuardando] = useState(false);
-  const set = (k: keyof typeof form, v: string) => setForm(p => ({ ...p, [k]: v }));
+  const set = (k: keyof CamposOperario, v: string) => setForm(p => ({ ...p, [k]: v }));
 
   const epsCargando = epsOptions === null;
   const arlCargando = arlOptions === null;
@@ -108,19 +137,22 @@ function FormOperario({
     }
     setGuardando(true);
     try {
-      const res = await operariosApi.crear(terceroId, {
-        nombres: form.nombres.trim(),
-        apellidos: form.apellidos.trim(),
-        cedula: form.cedula?.trim() || undefined,
-        cargo: form.cargo?.trim() || undefined,
-        eps: form.eps?.trim() || undefined,
-        arl: form.arl?.trim() || undefined,
-      });
-      toast.success('Operario agregado');
+      const payload = payloadOperario(form);
+      const res = operario
+        ? await operariosApi.editar(terceroId, operario.id, payload)
+        : await operariosApi.crear(terceroId, payload);
+      toast.success(operario ? 'Operario actualizado' : 'Operario agregado');
       onGuardado(res.data);
     } catch (e) {
-      console.error('[TercerosTab] Crear operario:', e);
-      toast.error(asApiError(e).message ?? 'No se pudo agregar el operario');
+      console.error('[TercerosTab] Guardar operario:', e);
+      const err = asApiError(e);
+      // 404 al editar: el operario se eliminó mientras el modal estaba abierto.
+      if (operario && err.status === 404) {
+        toast.error('El operario ya no existe: otra persona lo eliminó');
+        onDesaparecido();
+        return;
+      }
+      toast.error(err.message ?? 'No se pudo guardar el operario');
     } finally {
       setGuardando(false);
     }
@@ -174,7 +206,8 @@ function FormOperario({
           disabled={!form.nombres || !form.apellidos || guardando}
           onClick={guardar}
         >
-          <Plus strokeWidth={2} /> {guardando ? 'Guardando…' : 'Agregar operario'}
+          {operario ? <Check strokeWidth={2} /> : <Plus strokeWidth={2} />}
+          {guardando ? 'Guardando…' : (operario ? 'Guardar cambios' : 'Agregar operario')}
         </Button>
       </div>
     </div>
@@ -193,7 +226,10 @@ export function TercerosTab() {
   const [operariosPorTercero, setOperariosPorTercero] = useState<Record<number, Operario[]>>({});
   const [cargandoOperarios, setCargandoOperarios] = useState<Record<number, boolean>>({});
   const [expandidoId, setExpandidoId] = useState<number | null>(null);
-  const [modalOperario, setModalOperario] = useState<{ open: boolean; terceroId: number | null }>({ open: false, terceroId: null });
+  /** `operario` presente = el modal está corrigiendo esa fila, no creando. */
+  const [modalOperario, setModalOperario] = useState<{
+    open: boolean; terceroId: number | null; operario?: Operario;
+  }>({ open: false, terceroId: null });
   /** Bundle wizard-init para alimentar los selects del modal de operario. */
   const [bundle, setBundle] = useState<TerceroWizardInit | null>(null);
 
@@ -255,12 +291,33 @@ export function TercerosTab() {
     setModalOperario({ open: true, terceroId });
   };
 
+  const abrirEditarOperario = (terceroId: number, operario: Operario) => {
+    cargarBundleSiHaceFalta();
+    setModalOperario({ open: true, terceroId, operario });
+  };
+
+  const cerrarModalOperario = () => setModalOperario({ open: false, terceroId: null });
+
+  /** Reemplaza la fila si ya estaba, la agrega si es nueva. */
   const onOperarioGuardado = (terceroId: number, op: Operario) => {
+    setOperariosPorTercero((p) => {
+      const actuales = p[terceroId] ?? [];
+      const yaEstaba = actuales.some((x) => x.id === op.id);
+      return {
+        ...p,
+        [terceroId]: yaEstaba ? actuales.map((x) => (x.id === op.id ? op : x)) : [...actuales, op],
+      };
+    });
+    cerrarModalOperario();
+  };
+
+  /** Lo eliminaron mientras el modal estaba abierto: se quita de la lista. */
+  const onOperarioDesaparecido = (terceroId: number, operarioId: number) => {
     setOperariosPorTercero((p) => ({
       ...p,
-      [terceroId]: [...(p[terceroId] ?? []), op],
+      [terceroId]: (p[terceroId] ?? []).filter((x) => x.id !== operarioId),
     }));
-    setModalOperario({ open: false, terceroId: null });
+    cerrarModalOperario();
   };
 
   const eliminarTercero = (t: Tercero) => {
@@ -497,6 +554,7 @@ export function TercerosTab() {
                                   <TableCell className="pr-2 text-right">
                                     <ConfigRowActions
                                       label={`${op.nombres} ${op.apellidos}`}
+                                      onEdit={() => abrirEditarOperario(t.id, op)}
                                       onDelete={() => eliminarOperario(t.id, op)}
                                     />
                                   </TableCell>
@@ -519,22 +577,32 @@ export function TercerosTab() {
         )}
       </ConfigSection>
 
-      {/* Modal agregar operario */}
-      <Dialog open={modalOperario.open} onOpenChange={open => !open && setModalOperario({ open: false, terceroId: null })}>
+      {/* Modal de operario: nuevo o corrección de uno existente */}
+      <Dialog open={modalOperario.open} onOpenChange={open => !open && cerrarModalOperario()}>
         <DialogContent className="sm:max-w-xl">
           <DialogHeader>
-            <DialogTitle>Nuevo operario</DialogTitle>
+            <DialogTitle>
+              {modalOperario.operario ? 'Editar operario' : 'Nuevo operario'}
+            </DialogTitle>
             <DialogDescription>
               Operario vinculado a {terceroDelModal ? displayNombre(terceroDelModal) : 'este tercero'}.
             </DialogDescription>
           </DialogHeader>
           {modalOperario.terceroId !== null && (
             <FormOperario
+              // Remonta el formulario al cambiar de fila: su estado arranca del
+              // operario y no se repone solo al cambiar la prop.
+              key={modalOperario.operario?.id ?? 'nuevo'}
               terceroId={modalOperario.terceroId}
+              operario={modalOperario.operario}
               epsOptions={epsOptions}
               arlOptions={arlOptions}
               onGuardado={(op) => onOperarioGuardado(modalOperario.terceroId!, op)}
-              onCancelar={() => setModalOperario({ open: false, terceroId: null })}
+              onDesaparecido={() => onOperarioDesaparecido(
+                modalOperario.terceroId!,
+                modalOperario.operario!.id,
+              )}
+              onCancelar={cerrarModalOperario}
             />
           )}
         </DialogContent>

@@ -574,6 +574,12 @@ tbody tr { transition: background-color 150ms ease; }
 .driver-popover.palmapp-tour .driver-popover-arrow-side-top.driver-popover-arrow { border-top-color: var(--popover); }
 .driver-popover.palmapp-tour .driver-popover-arrow-side-bottom.driver-popover-arrow { border-bottom-color: var(--popover); }
 
+/* El alto completo del documento. Vivia en un <style> dentro de index.html y
+   se trajo aqui porque ese bloque hacia fallar `vite build` de forma
+   intermitente: el plugin html-inline-proxy no encontraba su propio modulo. */
+html, body { height: 100%; margin: 0; }
+#root { height: 100%; }
+
 /* ---------- Vista de app: pantallas de menos de 768 px ---------- */
 html, body { overscroll-behavior-y: none; }
 

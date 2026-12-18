@@ -28,7 +28,7 @@ import {
   Accordion, AccordionContent, AccordionItem, AccordionTrigger,
 } from '../../components/ui/accordion';
 import {
-  ArrowLeft, ArrowRight, Building2, User, Check, Plus, Trash2,
+  ArrowLeft, ArrowRight, Building2, User, Check, Plus, Pencil, Trash2,
   HardHat, ShieldCheck, DollarSign, Users, UserPlus, Save,
 } from 'lucide-react';
 // ─── Tipos del formulario del wizard ─────────────────────────────────────────
@@ -551,6 +551,157 @@ export function Paso2({ precios, onChange }: { precios: PreciosLabores; onChange
 
 // ─── Paso 3: Operarios ────────────────────────────────────────────────────────
 
+/** Campos de texto libre del operario. */
+type CampoTextoOperario = 'nombres' | 'apellidos' | 'documento' | 'cargo';
+
+/** Orden alfabetico insensible a tildes y mayusculas. */
+const ordenarEs = (xs: string[]) =>
+  [...xs].sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }));
+
+/**
+ * `<Select>` sobre un catalogo paramétrico. `null` en `opciones` significa que
+ * todavía está cargando, y el placeholder lo refleja.
+ */
+function SelectCatalogo({
+  etiqueta, icono, opciones, valor, onChange,
+}: {
+  etiqueta: string;
+  icono: React.ReactNode;
+  opciones: string[] | null;
+  valor?: string;
+  onChange: (v: string) => void;
+}) {
+  const lista = opciones ?? [];
+  const cargando = opciones === null;
+  const marcador = cargando
+    ? 'Cargando…'
+    : (lista.length ? `Seleccionar ${etiqueta}` : 'Sin catálogo');
+  return (
+    <div className="space-y-2">
+      <Label className="flex items-center gap-1">{icono} {etiqueta}</Label>
+      <Select value={valor ?? ''} onValueChange={onChange} disabled={cargando || lista.length === 0}>
+        <SelectTrigger>
+          <SelectValue placeholder={marcador} />
+        </SelectTrigger>
+        <SelectContent>
+          {ordenarEs(lista).map(e => <SelectItem key={e} value={e}>{e}</SelectItem>)}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
+
+/**
+ * Formulario de un operario. El mismo sirve para agregar uno nuevo y para
+ * corregir uno de la lista: el padre decide con `inicial` y con `textoAccion`.
+ * El estado es local y arranca de `inicial`, así que al cambiar de fila hay
+ * que remontarlo con `key`.
+ */
+function FormularioOperario({
+  titulo, inicial, idPrefijo, textoAccion, epsOptions, arlOptions, onGuardar, onCancelar,
+}: {
+  titulo: string;
+  inicial: Partial<ColaboradorTercero>;
+  /** Prefijo de los `id` de los inputs, para no repetirlos entre instancias. */
+  idPrefijo: string;
+  textoAccion: string;
+  epsOptions: string[] | null;
+  arlOptions: string[] | null;
+  onGuardar: (datos: Partial<ColaboradorTercero>) => void;
+  onCancelar: () => void;
+}) {
+  const [form, setForm] = useState<Partial<ColaboradorTercero>>(inicial);
+
+  const texto = (campo: CampoTextoOperario) =>
+    (e: React.ChangeEvent<HTMLInputElement>) =>
+      setForm(p => ({ ...p, [campo]: e.target.value }));
+
+  const completo = Boolean(form.nombres?.trim() && form.apellidos?.trim());
+
+  return (
+    <div className="rounded-xl border border-primary/30 bg-primary/5 p-5 space-y-4">
+      <p className="text-sm font-semibold text-primary">{titulo}</p>
+      <div className="grid gap-4 md:grid-cols-2">
+        {/* Apellidos antes que nombres, el mismo orden del formulario
+            de colaborador nuevo: quien llena los dos seguidos no tiene
+            que cambiar de habito al pasar de una pantalla a la otra. */}
+        <div className="space-y-2">
+          <Label htmlFor={`${idPrefijo}-apellidos`}>Apellidos <span className="text-destructive">*</span></Label>
+          <Input id={`${idPrefijo}-apellidos`} value={form.apellidos ?? ''} onChange={texto('apellidos')} placeholder="Ej: Rodriguez Garcia" />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor={`${idPrefijo}-nombres`}>Nombres <span className="text-destructive">*</span></Label>
+          <Input id={`${idPrefijo}-nombres`} value={form.nombres ?? ''} onChange={texto('nombres')} placeholder="Ej: Juan Carlos" />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor={`${idPrefijo}-cedula`}>Cédula</Label>
+          <Input id={`${idPrefijo}-cedula`} value={form.documento ?? ''} onChange={texto('documento')} placeholder="Número de cédula" />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor={`${idPrefijo}-cargo`}>Cargo</Label>
+          <Input id={`${idPrefijo}-cargo`} value={form.cargo ?? ''} onChange={texto('cargo')} placeholder="Cosechero, Podador..." />
+        </div>
+        <SelectCatalogo
+          etiqueta="EPS"
+          icono={<ShieldCheck className="h-3.5 w-3.5 text-primary" />}
+          opciones={epsOptions}
+          valor={form.eps}
+          onChange={(v) => setForm(p => ({ ...p, eps: v }))}
+        />
+        <SelectCatalogo
+          etiqueta="ARL"
+          icono={<HardHat className="h-3.5 w-3.5 text-warning" />}
+          opciones={arlOptions}
+          valor={form.arl}
+          onChange={(v) => setForm(p => ({ ...p, arl: v }))}
+        />
+      </div>
+      <div className="flex justify-end gap-2 pt-1">
+        <Button variant="outline" onClick={onCancelar}>Cancelar</Button>
+        <Button disabled={!completo} onClick={() => onGuardar(form)}>
+          <Check className="h-4 w-4" /> {textoAccion}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** Una fila de la lista, en modo lectura. */
+function FilaOperario({
+  operario, primera, onEditar, onEliminar,
+}: {
+  operario: Partial<ColaboradorTercero>;
+  primera: boolean;
+  onEditar: () => void;
+  onEliminar: () => void;
+}) {
+  const op = operario;
+  return (
+    <div className={`flex items-center gap-3 p-3.5 ${primera ? '' : 'border-t border-border/50'}`}>
+      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-sm font-bold text-primary">
+        {op.nombres?.[0]}{op.apellidos?.[0]}
+      </div>
+      <div className="flex-1 min-w-0">
+        <p className="text-sm font-semibold">{op.nombres} {op.apellidos}</p>
+        <p className="text-xs text-muted-foreground">
+          {op.cargo || 'Sin cargo'}{op.documento ? ` · CC ${op.documento}` : ''}
+          {op.eps ? ` · EPS: ${op.eps}` : ''}{op.arl ? ` · ARL: ${op.arl}` : ''}
+        </p>
+      </div>
+      <Button variant="ghost" size="sm" title="Editar operario"
+        className="h-8 w-8 p-0 text-muted-foreground hover:text-primary"
+        onClick={onEditar}>
+        <Pencil className="h-4 w-4" />
+      </Button>
+      <Button variant="ghost" size="sm" title="Quitar operario"
+        className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
+        onClick={onEliminar}>
+        <Trash2 className="h-4 w-4" />
+      </Button>
+    </div>
+  );
+}
+
 export function Paso3({
   operarios, onChange, epsOptions, arlOptions,
 }: {
@@ -560,19 +711,30 @@ export function Paso3({
   epsOptions: string[] | null;
   arlOptions: string[] | null;
 }) {
-  const epsLista = epsOptions ?? [];
-  const arlLista = arlOptions ?? [];
-  const epsCargando = epsOptions === null;
-  const arlCargando = arlOptions === null;
-  const [nuevo, setNuevo] = useState<Partial<ColaboradorTercero>>({ estado: 'Activo' });
   const [agregando, setAgregando] = useState(false);
+  const [editando, setEditando] = useState<number | null>(null);
 
-  const agregar = () => {
-    if (!nuevo.nombres || !nuevo.apellidos) return;
-    onChange([...operarios, { ...nuevo, id: `new-${Date.now()}` }]);
-    setNuevo({ estado: 'Activo' });
+  const agregar = (datos: Partial<ColaboradorTercero>) => {
+    onChange([...operarios, { ...datos, estado: 'Activo', id: `new-${Date.now()}` }]);
     setAgregando(false);
   };
+
+  /**
+   * Guarda la corrección de una fila. Conserva el `id` y el resto de campos
+   * del operario: el wizard de edición lo usa para distinguir un PUT de un
+   * POST cuando se guarda el tercero.
+   */
+  const guardarEdicion = (idx: number, datos: Partial<ColaboradorTercero>) => {
+    onChange(operarios.map((op, i) => (i === idx ? { ...op, ...datos } : op)));
+    setEditando(null);
+  };
+
+  const eliminar = (idx: number) => {
+    onChange(operarios.filter((_, i) => i !== idx));
+    setEditando(null);
+  };
+
+  const ocupado = agregando || editando !== null;
 
   return (
     <Card>
@@ -587,7 +749,7 @@ export function Paso3({
               <p className="text-sm text-muted-foreground mt-0.5">Personal vinculado a este tercero (opcional)</p>
             </div>
           </div>
-          {!agregando && (
+          {!ocupado && (
             <Button variant="outline"  onClick={() => setAgregando(true)}>
               <UserPlus className="h-4 w-4" /> Agregar Operario
             </Button>
@@ -598,22 +760,28 @@ export function Paso3({
         {operarios.length > 0 && (
           <div className="rounded-xl border border-border overflow-hidden">
             {operarios.map((op, idx) => (
-              <div key={idx} className={`flex items-center gap-3 p-3.5 ${idx > 0 ? 'border-t border-border/50' : ''}`}>
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-sm font-bold text-primary">
-                  {op.nombres?.[0]}{op.apellidos?.[0]}
+              editando === idx ? (
+                <div key={`edit-${idx}`} className={idx > 0 ? 'border-t border-border/50 p-3' : 'p-3'}>
+                  <FormularioOperario
+                    titulo="Editar operario"
+                    inicial={op}
+                    idPrefijo={`operario-edit-${idx}`}
+                    textoAccion="Guardar cambios"
+                    epsOptions={epsOptions}
+                    arlOptions={arlOptions}
+                    onGuardar={(datos) => guardarEdicion(idx, datos)}
+                    onCancelar={() => setEditando(null)}
+                  />
                 </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold">{op.nombres} {op.apellidos}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {op.cargo || 'Sin cargo'}{op.documento ? ` · CC ${op.documento}` : ''}
-                    {op.eps ? ` · EPS: ${op.eps}` : ''}{op.arl ? ` · ARL: ${op.arl}` : ''}
-                  </p>
-                </div>
-                <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
-                  onClick={() => onChange(operarios.filter((_, i) => i !== idx))}>
-                  <Trash2 className="h-4 w-4" />
-                </Button>
-              </div>
+              ) : (
+                <FilaOperario
+                  key={idx}
+                  operario={op}
+                  primera={idx === 0}
+                  onEditar={() => { setAgregando(false); setEditando(idx); }}
+                  onEliminar={() => eliminar(idx)}
+                />
+              )
             ))}
           </div>
         )}
@@ -626,62 +794,16 @@ export function Paso3({
         )}
 
         {agregando && (
-          <div className="rounded-xl border border-primary/30 bg-primary/5 p-5 space-y-4">
-            <p className="text-sm font-semibold text-primary">Datos del operario</p>
-            <div className="grid gap-4 md:grid-cols-2">
-              {/* Apellidos antes que nombres, el mismo orden del formulario
-                  de colaborador nuevo: quien llena los dos seguidos no tiene
-                  que cambiar de habito al pasar de una pantalla a la otra. */}
-              <div className="space-y-2">
-                <Label>Apellidos <span className="text-destructive">*</span></Label>
-                <Input value={nuevo.apellidos ?? ''} onChange={e => setNuevo(p => ({ ...p, apellidos: e.target.value }))} placeholder="Ej: Rodriguez Garcia" />
-              </div>
-              <div className="space-y-2">
-                <Label>Nombres <span className="text-destructive">*</span></Label>
-                <Input value={nuevo.nombres ?? ''} onChange={e => setNuevo(p => ({ ...p, nombres: e.target.value }))} placeholder="Ej: Juan Carlos" />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="nuevoterce-cedula">Cédula</Label>
-                <Input id="nuevoterce-cedula" value={nuevo.documento ?? ''} onChange={e => setNuevo(p => ({ ...p, documento: e.target.value }))} placeholder="Número de cédula" />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="nuevoterce-cargo">Cargo</Label>
-                <Input id="nuevoterce-cargo" value={nuevo.cargo ?? ''} onChange={e => setNuevo(p => ({ ...p, cargo: e.target.value }))} placeholder="Cosechero, Podador..." />
-              </div>
-              <div className="space-y-2">
-                <Label className="flex items-center gap-1"><ShieldCheck className="h-3.5 w-3.5 text-primary" /> EPS</Label>
-                <Select
-                  value={nuevo.eps ?? ''}
-                  onValueChange={(v: string) => setNuevo((p: Partial<ColaboradorTercero>) => ({ ...p, eps: v }))}
-                  disabled={epsCargando || epsLista.length === 0}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder={epsCargando ? 'Cargando…' : (epsLista.length ? 'Seleccionar EPS' : 'Sin catálogo')} />
-                  </SelectTrigger>
-                  <SelectContent>{[...epsLista].sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' })).map(e => <SelectItem key={e} value={e}>{e}</SelectItem>)}</SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-2">
-                <Label className="flex items-center gap-1"><HardHat className="h-3.5 w-3.5 text-warning" /> ARL</Label>
-                <Select
-                  value={nuevo.arl ?? ''}
-                  onValueChange={(v: string) => setNuevo((p: Partial<ColaboradorTercero>) => ({ ...p, arl: v }))}
-                  disabled={arlCargando || arlLista.length === 0}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder={arlCargando ? 'Cargando…' : (arlLista.length ? 'Seleccionar ARL' : 'Sin catálogo')} />
-                  </SelectTrigger>
-                  <SelectContent>{[...arlLista].sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' })).map(e => <SelectItem key={e} value={e}>{e}</SelectItem>)}</SelectContent>
-                </Select>
-              </div>
-            </div>
-            <div className="flex justify-end gap-2 pt-1">
-              <Button variant="outline" onClick={() => setAgregando(false)}>Cancelar</Button>
-              <Button disabled={!nuevo.nombres || !nuevo.apellidos} onClick={agregar}>
-                <Plus className="h-4 w-4" /> Agregar
-              </Button>
-            </div>
-          </div>
+          <FormularioOperario
+            titulo="Datos del operario"
+            inicial={{ estado: 'Activo' }}
+            idPrefijo="operario-nuevo"
+            textoAccion="Agregar"
+            epsOptions={epsOptions}
+            arlOptions={arlOptions}
+            onGuardar={agregar}
+            onCancelar={() => setAgregando(false)}
+          />
         )}
       </CardContent>
     </Card>
