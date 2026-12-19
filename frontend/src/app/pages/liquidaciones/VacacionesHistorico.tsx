@@ -68,22 +68,34 @@ const puedeAnularPago = (v: VacacionItem) =>
 const puedeAnularLiquidacion = (v: VacacionItem) => !(porNomina(v) && yaPagado(v) > 0);
 
 /**
- * El comprobante mas alto arriba.
+ * El disfrute mas reciente arriba.
  *
  * El backend ordena el historico por `fecha_liquidacion` descendente
- * (API_LIQUIDACIONES.md 10.7), y el numero de comprobante es `VAC-{n}`, un
- * consecutivo por empresa que la base asigna al crear la fila, en el mismo
- * orden que el `id`. Las dos cosas no coinciden: una
- * vacacion del 2025 cargada del historico se guarda hoy y se lleva un `id`
- * alto. Se reordena por `id` descendente, que es el orden en que se crearon.
+ * (API_LIQUIDACIONES.md 10.7), que es cuando se registro, no cuando el
+ * colaborador salio: una vacacion de 2024 cargada del historico se guarda hoy
+ * y sube al tope. La tabla se lee por la fecha del disfrute, asi que se ordena
+ * por ahi.
  *
- * Alcance: la pagina que llego, de 25 filas. El orden entre paginas lo decide
- * el backend, asi que la pagina 2 todavia puede traer un comprobante mas alto
- * que el ultimo de la pagina 1. Se pidio el cambio para que el orden venga
- * bien de origen.
+ * Sin rango (una compensacion solo en dinero) manda `fecha_liquidacion`, el
+ * mismo COALESCE con el que el backend resuelve los filtros `desde` y `hasta`.
+ * Empate: el comprobante mas alto primero.
+ *
+ * Alcance: la pagina que llego, de 25 filas. Cual fila cae en cual pagina lo
+ * decide el backend, asi que la pagina 2 todavia puede traer un disfrute mas
+ * reciente que el ultimo de la pagina 1. Se pidio el cambio para que el orden
+ * venga bien de origen.
  */
-function porConsecutivo(items: VacacionItem[]): VacacionItem[] {
-  return [...items].sort((a, b) => b.id - a.id);
+function fechaDeOrden(v: VacacionItem): string {
+  return v.fecha_inicio ?? v.fecha_liquidacion;
+}
+
+function porInicioDesc(items: VacacionItem[]): VacacionItem[] {
+  return [...items].sort((a, b) => {
+    const fa = fechaDeOrden(a);
+    const fb = fechaDeOrden(b);
+    if (fa !== fb) return fa < fb ? 1 : -1;
+    return b.id - a.id;
+  });
 }
 
 export default function VacacionesHistorico() {
@@ -130,7 +142,7 @@ export default function VacacionesHistorico() {
       })
       .then((res) => {
         if (reqId !== reqIdRef.current) return;
-        setFilas(porConsecutivo(res.data));
+        setFilas(porInicioDesc(res.data));
         setMeta(res.meta);
       })
       .catch((err) => {
