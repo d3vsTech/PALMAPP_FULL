@@ -135,7 +135,11 @@ export default function PrestamoDetalle() {
       const a = document.createElement('a');
       a.href = url;
       const doc = prestamo?.empleado.documento ?? prestamoId;
-      a.download = `comprobante_prestamo_${doc}_PRE-${prestamoId}.pdf`;
+      // El número sale de la API: desde el 2026-12-19 es el consecutivo de la
+      // empresa, así que armarlo con el `id` dejaría el nombre del archivo
+      // diciendo algo distinto de lo que el PDF trae impreso por dentro.
+      const numero = prestamo?.numero_comprobante ?? `PRE-${prestamoId}`;
+      a.download = `comprobante_prestamo_${doc}_${numero}.pdf`;
       document.body.appendChild(a);
       a.click();
       a.remove();

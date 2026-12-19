@@ -226,6 +226,20 @@ export interface InitNovedades {
     liq_vacaciones_sabado_habil: boolean;
     dias_vacaciones_anuales: number;
     soporte: { mimes: string[]; max_kb: number };
+    /**
+     * v1.10 — Ventana del registro tardío de la solicitud (§5.1): hasta
+     * cuántos días atrás puede empezar el disfrute y desde qué fecha, calculada
+     * con el reloj del servidor. Se usa tal cual en vez de restarle días a la
+     * fecha del navegador, que puede estar corrida.
+     *
+     * Opcional: falta en un backend anterior al despliegue, y entonces el
+     * front sigue exigiendo que el inicio sea hoy o posterior.
+     */
+    vacaciones?: {
+      dias_retroactivos_max: number;
+      /** `AAAA-MM-DD`: hoy menos `dias_retroactivos_max`, según el servidor. */
+      fecha_inicio_minima: string;
+    };
   };
   permisos: PermisosNovedades;
   /**

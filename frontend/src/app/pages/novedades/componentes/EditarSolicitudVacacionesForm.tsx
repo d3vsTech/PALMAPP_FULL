@@ -28,9 +28,13 @@ import {
   type NovedadFila,
 } from '../../../../api/novedades';
 import type { ApiError } from '../../../../api/client';
+import { fechaMinimaVacaciones, type VentanaVacaciones } from '../borrador';
+import { formatFecha } from '../tipos';
 
 interface Props {
   fila: NovedadFila;
+  /** `init.parametros.vacaciones`: la ventana del registro tardío (§5.1). */
+  ventanaVacaciones?: VentanaVacaciones | null;
   onCancelar: () => void;
   /** Se guardó: el padre refresca el listado y cierra. */
   onGuardado: () => void;
@@ -57,8 +61,21 @@ function mensajeError(e: ApiError): string {
 }
 
 export function EditarSolicitudVacacionesForm({
-  fila, onCancelar, onGuardado, onDesaparecida,
+  fila, ventanaVacaciones, onCancelar, onGuardado, onDesaparecida,
 }: Props) {
+  /*
+   * §5.2 — La ventana de 30 días solo se exige si el `PUT` mueve el inicio,
+   * así que el que la solicitud ya tiene sigue siendo válido por viejo que sea:
+   * el tope del selector es el menor de los dos, o nada más se podrían editar
+   * los días y la observación sin que el campo saliera fuera de rango.
+   */
+  const minimaCambio = fechaMinimaVacaciones(ventanaVacaciones);
+  const minimaCampo = fila.fecha_inicio && fila.fecha_inicio < minimaCambio
+    ? fila.fecha_inicio
+    : minimaCambio;
+  const ayudaInicio = ventanaVacaciones
+    ? `Día hábil. Si se cambia, puede ser de hasta ${ventanaVacaciones.dias_retroactivos_max} días atrás, desde el ${formatFecha(minimaCambio)}.`
+    : 'Tiene que ser un día hábil, hoy o después.';
   /**
    * La observación no llega en la fila del listado, así que el campo arranca
    * vacío y solo se manda si se escribe algo. Vacío significa "no la toques",
@@ -134,9 +151,10 @@ export function EditarSolicitudVacacionesForm({
             id="editvac-fecha-inicio"
             type="date"
             value={form.fechaInicio}
+            min={minimaCampo}
             onChange={(e) => cambiar({ fechaInicio: e.target.value })}
           />
-          <p className="text-xs text-muted-foreground">Tiene que ser un día hábil, hoy o después.</p>
+          <p className="text-xs text-muted-foreground">{ayudaInicio}</p>
         </div>
 
         <div className="space-y-1.5">

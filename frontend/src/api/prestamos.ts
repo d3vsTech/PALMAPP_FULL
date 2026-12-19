@@ -203,6 +203,12 @@ export interface Prestamo {
   };
   concepto: string;
   /**
+   * `PRE-{n}`: el consecutivo de la **empresa**, no el `id` de la fila (que es
+   * global entre empresas). Viene en toda respuesta que devuelve un préstamo
+   * desde el 2026-12-19. Para navegar se sigue usando `id`.
+   */
+  numero_comprobante: string;
+  /**
    * Columna propia del préstamo desde el 2026-12-07 (§4): puede no coincidir
    * con `tipo_pago_nomina` del tenant.
    */
@@ -535,7 +541,7 @@ export interface PeriodoComprobantePrestamo {
 
 export interface ComprobantePrestamo {
   id: number;
-  /** `PRE-{id}`. */
+  /** `PRE-{n}`: consecutivo de la empresa desde el 2026-12-19, no el `id`. */
   numero_comprobante: string;
   titulo: string;
   estado: EstadoPrestamo;

@@ -238,7 +238,7 @@ Estados (los de [API_PRESTAMOS.md](./API_PRESTAMOS.md) §2):
 
 **Hoja "Préstamos"** — una fila por préstamo:
 
-Préstamo (`PRE-{id}`, el código del comprobante) · Documento · Colaborador · Cargo · Concepto · Fecha de registro · Frecuencia (Quincenal / Mensual) · Valor del préstamo · Número de cuotas · Valor de la cuota · Primera cuota · Última cuota · Cuotas pagadas · Total abonado · Saldo pendiente · Estado (Vigente / Pagado / Cancelado) · Observaciones
+Préstamo (`PRE-{n}`, el código del comprobante; consecutivo por empresa desde el 2026-12-19) · Documento · Colaborador · Cargo · Concepto · Fecha de registro · Frecuencia (Quincenal / Mensual) · Valor del préstamo · Número de cuotas · Valor de la cuota · Primera cuota · Última cuota · Cuotas pagadas · Total abonado · Saldo pendiente · Estado (Vigente / Pagado / Cancelado) · Observaciones
 
 **Hoja "Cuotas"** — una fila por cuota de esos préstamos:
 
@@ -309,13 +309,13 @@ Período · Año · *Semestre (solo prima)* · Desde · Hasta · Estado del per�
 
 **Vacaciones** — una fila por liquidación de vacaciones, de la más reciente a la más antigua:
 
-Comprobante (`VAC-{id}`) · Documento · Colaborador · Cargo · Fecha de liquidación · Inicio del disfrute · Fin del disfrute · Días hábiles · Días calendario · Días en dinero · Base mensual · Valor del disfrute · Valor en dinero · Valor total · Deducciones · Neto · Estado (Por pagar / Pagada / Anulada) · Modo de pago (Directo / Nómina) · Origen (Sistema / Histórico / Liquidación final) · Total pagado · Fecha de pago · Método de pago · Referencia
+Comprobante (`VAC-{n}`, consecutivo por empresa desde el 2026-12-19) · Documento · Colaborador · Cargo · Fecha de liquidación · Inicio del disfrute · Fin del disfrute · Días hábiles · Días calendario · Días en dinero · Base mensual · Valor del disfrute · Valor en dinero · Valor total · Deducciones · Neto · Estado (Por pagar / Pagada / Anulada) · Modo de pago (Directo / Nómina) · Origen (Sistema / Histórico / Liquidación final) · Total pagado · Fecha de pago · Método de pago · Referencia
 
 - Origen **Liquidación final** es la compensación de vacaciones que crea una liquidación final al aprobarse: el mismo valor aparece en la columna Vacaciones de la hoja "Liquidación final". No sumar las dos.
 
 **Liquidación final** — una fila por liquidación, del retiro más reciente al más antiguo:
 
-Comprobante (`LIQ-{id}`) · Documento · Colaborador · Cargo · Fecha de ingreso · Fecha de retiro · Motivo de retiro · Días trabajados · Salario base · Salario pendiente · Cesantías · Intereses de cesantías · Prima · Vacaciones · Indemnización · Bonificaciones · Total devengado · Salud · Pensión · Préstamos · Otras deducciones · Total deducciones · Neto · Estado (Borrador / Aprobada / Pagada / Anulada) · Origen · Total pagado · Fecha de pago · Método de pago · Referencia
+Comprobante (`LIQ-{n}`, consecutivo por empresa desde el 2026-12-19) · Documento · Colaborador · Cargo · Fecha de ingreso · Fecha de retiro · Motivo de retiro · Días trabajados · Salario base · Salario pendiente · Cesantías · Intereses de cesantías · Prima · Vacaciones · Indemnización · Bonificaciones · Total devengado · Salud · Pensión · Préstamos · Otras deducciones · Total deducciones · Neto · Estado (Borrador / Aprobada / Pagada / Anulada) · Origen · Total pagado · Fecha de pago · Método de pago · Referencia
 
 El total de la tarjeta ("18 registros") suma las filas de las cinco hojas sin filtro.
 

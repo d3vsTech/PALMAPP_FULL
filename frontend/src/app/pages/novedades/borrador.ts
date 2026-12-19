@@ -5,8 +5,8 @@
  * endpoints distintos (API_NOVEDADES §4, §5 y §6), así que lo que se exige
  * depende de la categoría elegida en el Paso 1.
  */
-import type { CategoriaNovedad, MotivoNovedad } from '../../../api/novedades';
-import { hoyIso } from './tipos';
+import type { CategoriaNovedad, InitNovedades, MotivoNovedad } from '../../../api/novedades';
+import { formatFecha, hoyIso } from './tipos';
 
 export interface BorradorNovedad {
   categoria: CategoriaNovedad | null;
@@ -70,11 +70,30 @@ export function esAusencia(b: BorradorNovedad): boolean {
   return b.categoria !== null && !esVacaciones(b) && !esTerminacion(b);
 }
 
+/** `init.parametros.vacaciones`: la ventana del registro tardío (§5.1). */
+export type VentanaVacaciones = NonNullable<InitNovedades['parametros']['vacaciones']>;
+
+/**
+ * Primer día que admite una solicitud de vacaciones.
+ *
+ * Sale del servidor para que el reloj del equipo no desplace el límite. Sin
+ * el parámetro (backend anterior al despliegue de v1.10) rige la regla vieja:
+ * hoy o posterior, que es lo que la API todavía responde.
+ */
+export function fechaMinimaVacaciones(ventana?: VentanaVacaciones | null): string {
+  return ventana?.fecha_inicio_minima ?? hoyIso();
+}
+
 /**
  * Valida un paso del wizard.
+ * @param ventana `init.parametros.vacaciones`, para el límite del registro tardío.
  * @returns El mensaje a mostrar, o `null` si el paso está completo.
  */
-export function validarPaso(paso: number, b: BorradorNovedad): string | null {
+export function validarPaso(
+  paso: number,
+  b: BorradorNovedad,
+  ventana?: VentanaVacaciones | null,
+): string | null {
   if (paso === 1) {
     if (!b.categoria) return 'Selecciona un tipo de novedad';
     if (esAusencia(b) && !b.motivo) return 'Selecciona un tipo de novedad';
@@ -94,9 +113,13 @@ export function validarPaso(paso: number, b: BorradorNovedad): string | null {
   if (!b.fechaInicio) return 'Ingresa la fecha de inicio';
 
   if (esVacaciones(b)) {
-    // §5.1: la solicitud no puede ser retroactiva, y va fecha fin o días, no ambos.
-    if (b.fechaInicio < hoyIso()) {
-      return 'La solicitud no puede empezar antes de hoy. Un disfrute ya ocurrido se registra desde Liquidaciones.';
+    // §5.1: el inicio admite hasta 30 días atrás desde v1.10, y va fecha fin o
+    // días hábiles, no ambos.
+    const minima = fechaMinimaVacaciones(ventana);
+    if (b.fechaInicio < minima) {
+      return ventana
+        ? `La solicitud puede empezar como máximo ${ventana.dias_retroactivos_max} días atrás, desde el ${formatFecha(minima)}. Un disfrute más antiguo se registra desde Liquidaciones.`
+        : 'La solicitud no puede empezar antes de hoy. Un disfrute ya ocurrido se registra desde Liquidaciones.';
     }
     // Los dos campos se ven llenos (uno lo calcula el calendario), así que
     // lo que se valida es el que el usuario escribió.

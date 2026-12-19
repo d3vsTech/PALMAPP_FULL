@@ -45,7 +45,10 @@ function mensajeError(e: ApiError): string {
     case NovedadesErrorCodes.COLABORADOR_SIN_CONTRATO_VIGENTE:
       return e.message ?? 'El colaborador no tenía contrato en alguno de esos días.';
     case NovedadesErrorCodes.VACACIONES_SOLICITUD_RETROACTIVA:
-      return 'La solicitud no puede empezar antes de hoy. Un disfrute ya ocurrido se registra desde Liquidaciones.';
+      // v1.10: el límite ya no es "hoy" sino hoy menos 30 días, y el cuerpo
+      // trae la fecha mínima, así que el mensaje del backend es el exacto.
+      return e.message
+        ?? 'La solicitud empieza demasiado atrás. Un disfrute más antiguo se registra desde Liquidaciones.';
     case NovedadesErrorCodes.VACACIONES_INICIO_NO_HABIL:
       return 'Las vacaciones no pueden empezar en domingo, festivo ni sábado no hábil.';
     case NovedadesErrorCodes.COLABORADOR_YA_RETIRADO:
@@ -82,7 +85,7 @@ export default function NuevaNovedadPage() {
     setBorrador((prev) => ({ ...prev, ...parcial }));
 
   const avanzar = () => {
-    const error = validarPaso(paso, borrador);
+    const error = validarPaso(paso, borrador, init?.parametros.vacaciones);
     if (error) { toast.error(error); return; }
     setPaso((p) => p + 1);
   };
@@ -208,6 +211,7 @@ export default function NuevaNovedadPage() {
           borrador={borrador}
           categorias={init.categorias}
           soporte={init.parametros.soporte}
+          ventanaVacaciones={init.parametros.vacaciones}
           onCambiar={cambiar}
         />
       )}

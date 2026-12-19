@@ -645,6 +645,7 @@ export function DetalleNovedadDialog({ fila, permisos, init, onCerrar, onCambio 
             {accion === 'editar' && esSolicitudVacacion && fila ? (
               <EditarSolicitudVacacionesForm
                 fila={fila}
+                ventanaVacaciones={init?.parametros.vacaciones}
                 onCancelar={() => setAccion(null)}
                 onGuardado={() => {
                   // El diálogo se queda abierto con los datos nuevos: el fin

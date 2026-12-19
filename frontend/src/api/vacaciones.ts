@@ -8,7 +8,7 @@
  * pasos, ni reabrir. Cada liquidación es una fila por colaborador con sus
  * días de disfrute (hábiles y calendario), sus días compensados en dinero
  * (CST 189), la base del art. 192 y el `calculo_hash` del preview que la
- * firmó. El pago sale de aquí con su propio comprobante VAC-{id}; la nómina
+ * firmó. El pago sale de aquí con su propio comprobante VAC-{n}; la nómina
  * del período solo neutraliza esos días (§10.12).
  *
  * Dos reglas legales que el frontend NO debe reimplementar:

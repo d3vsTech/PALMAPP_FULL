@@ -35,6 +35,7 @@ const COLABORADOR = {
 
 const PRESTAMO: Prestamo = {
   id: 31,
+  numero_comprobante: 'PRE-4',
   empleado: COLABORADOR,
   concepto: 'Calamidad doméstica',
   frecuencia: 'QUINCENAL',

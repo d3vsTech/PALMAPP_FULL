@@ -557,7 +557,7 @@ Devuelve un resumen financiero del préstamo y el historial unificado de abonos 
 | `tipo` | `NOMINA` si fue aplicado vía liquidación de nómina · `DIRECTO` si fue abono directo · `LIQUIDACION_FINAL` si se saldó al pagar la liquidación final de contrato (PR-L9) |
 | `registrado_por` | Nombre del usuario que registró el abono |
 
-> **Saldo al retiro (PR-L9).** Al pagar una liquidación final de contrato que descuenta el préstamo ([API_LIQUIDACIONES.md §11.10](API_LIQUIDACIONES.md)), **todas** las cuotas `PENDIENTE` pasan a `APLICADA` con `medio_pago = LIQUIDACION_FINAL`, `referencia = LIQ-{id}` y la misma `fecha` del pago; `saldo_pendiente` queda en 0, `cuotas_pagadas = num_cuotas` y el préstamo en `PAGADO`. Anular ese pago las devuelve a `PENDIENTE` y el préstamo a `VIGENTE`. Solo se descuenta el saldo completo (sin parciales en v1) y con autorización escrita del trabajador (CST arts. 149-150).
+> **Saldo al retiro (PR-L9).** Al pagar una liquidación final de contrato que descuenta el préstamo ([API_LIQUIDACIONES.md §11.10](API_LIQUIDACIONES.md)), **todas** las cuotas `PENDIENTE` pasan a `APLICADA` con `medio_pago = LIQUIDACION_FINAL`, `referencia = LIQ-{n}` (el `numero_comprobante` de la liquidación; consecutivo por empresa desde el 2026-12-19, antes `LIQ-{id}`) y la misma `fecha` del pago; `saldo_pendiente` queda en 0, `cuotas_pagadas = num_cuotas` y el préstamo en `PAGADO`. Anular ese pago las devuelve a `PENDIENTE` y el préstamo a `VIGENTE`. Solo se descuenta el saldo completo (sin parciales en v1) y con autorización escrita del trabajador (CST arts. 149-150).
 
 ### 8.2 Registrar nuevo abono
 
@@ -907,7 +907,7 @@ Documento que el colaborador firma al recibir el dinero y que autoriza el descue
 | Método | URL | Permiso | Descripción |
 |---|---|---|---|
 | `GET` | `/prestamos/{id}/comprobante` | `nomina.ver` | JSON con la misma estructura que el PDF (§12.2). |
-| `GET` | `/prestamos/{id}/comprobante/pdf` | `nomina.ver` | PDF `attachment`. Con `?inline=1` responde `inline` (botón "Imprimir"). Archivo: `comprobante_prestamo_{documento}_PRE-{id}.pdf`. |
+| `GET` | `/prestamos/{id}/comprobante/pdf` | `nomina.ver` | PDF `attachment`. Con `?inline=1` responde `inline` (botón "Imprimir"). Archivo: `comprobante_prestamo_{documento}_PRE-{n}.pdf` (el `filename` que devuelve el JSON; `n` es el consecutivo de la empresa desde el 2026-12-19). |
 | `POST` | `/prestamos/{id}/comprobante/whatsapp` | `nomina.ver` | `{ url, filename, expires_at }`: **solo la URL firmada** (7 días). El front abre `https://wa.me/?text=` + `encodeURIComponent(url)`. |
 | `GET` | `v1/public/desprendibles/prestamo/{id}.pdf` | ninguno | Destino del enlace anterior: middleware `signed` + `throttle:30,1`, sin `Authorization` ni `X-Tenant-Id`. Sirve el PDF inline. |
 
@@ -946,7 +946,7 @@ Errores: 404 `PRESTAMO_NO_ENCONTRADO` (otro tenant o cancelado) · 403 `PERMISSI
 }
 ```
 
-- `numero_comprobante` = `PRE-{id}`. `documento_label` antepone el tipo (`C.C.`, `C.E.`, `T.I.`, `Pasaporte`, `PPT`).
+- `numero_comprobante` = `PRE-{n}`: desde el 2026-12-19 `n` es el **consecutivo de la empresa** (`prestamos.consecutivo`, migración `2026_12_19_000003`), no el `id` de la fila, que es global entre empresas. El préstamo lo recibe al registrarse y lo conserva aunque se cancele; los existentes se renumeraron por empresa en orden de creación. El mismo valor viaja ahora en **todas** las respuestas que devuelven un préstamo (`GET prestamos`, `GET prestamos/{id}`, crear, editar, reprogramar, soporte) como `numero_comprobante`, para mostrarlo sin pedir el comprobante. Las rutas siguen usando `id`. En el comprobante de la liquidación final la deducción se llama "Préstamo PRE-{n} — concepto" (antes "Préstamo #{id} — concepto"). `documento_label` antepone el tipo (`C.C.`, `C.E.`, `T.I.`, `Pasaporte`, `PPT`).
 - `plan.inicio` / `plan.fin`: primer y último período de descuento del calendario (`fecha` = día 1 o 16 de la quincena / fin de mes; en MENSUAL `quincena` es `null` y la etiqueta es "enero de 2026").
 - `avance.total_abonado` = `valor_total − saldo_pendiente`. `cuotas[]` es el calendario completo, en orden; `fecha` es la del abono (nómina o directo) solo en las APLICADAS.
 - `documento` es el soporte adjunto (§11.4) o `null`; `registro` es quién registró el préstamo y cuándo.
@@ -956,7 +956,7 @@ Errores: 404 `PRESTAMO_NO_ENCONTRADO` (otro tenant o cancelado) · 403 `PERMISSI
 
 | Bloque | Qué imprime |
 |---|---|
-| Membrete | logo de la finca (o su nombre), "Comprobante de préstamo / adelanto", `PRE-{id}`, "Generado: fecha" |
+| Membrete | logo de la finca (o su nombre), "Comprobante de préstamo / adelanto", `PRE-{n}`, "Generado: fecha" |
 | Banda | `PRE-1 · VIGENTE` · "Registrado el 05 de enero de 2026" (rojo con aviso si CANCELADO) |
 | Datos del colaborador | Nombre completo, Documento de identidad, Cargo, Concepto |
 | Valor del préstamo | caja destacada `$1.500.000 COP` + "LA SUMA DE: UN MILLÓN QUINIENTOS MIL PESOS M/CTE" |

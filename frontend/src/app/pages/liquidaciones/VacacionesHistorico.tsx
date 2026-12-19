@@ -71,8 +71,9 @@ const puedeAnularLiquidacion = (v: VacacionItem) => !(porNomina(v) && yaPagado(v
  * El comprobante mas alto arriba.
  *
  * El backend ordena el historico por `fecha_liquidacion` descendente
- * (API_LIQUIDACIONES.md 10.7), y el numero de comprobante es `VAC-{id}`, con
- * el `id` que la base asigna al guardar. Las dos cosas no coinciden: una
+ * (API_LIQUIDACIONES.md 10.7), y el numero de comprobante es `VAC-{n}`, un
+ * consecutivo por empresa que la base asigna al crear la fila, en el mismo
+ * orden que el `id`. Las dos cosas no coinciden: una
  * vacacion del 2025 cargada del historico se guarda hoy y se lleva un `id`
  * alto. Se reordena por `id` descendente, que es el orden en que se crearon.
  *

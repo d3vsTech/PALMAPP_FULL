@@ -21,11 +21,13 @@ import { BuscadorColaborador } from './BuscadorColaborador';
 import { CampoAdjunto } from './CampoAdjunto';
 import { CalendarioSolicitud } from './CalendarioSolicitud';
 import {
-  esAusencia, esParcial, esTerminacion, esVacaciones, type BorradorNovedad,
+  esAusencia, esParcial, esTerminacion, esVacaciones, fechaMinimaVacaciones,
+  type BorradorNovedad, type VentanaVacaciones,
 } from '../borrador';
 import type { CategoriaInit } from '../../../../api/novedades';
 import {
-  calcularDias, entidadDeLaFicha, esIncapacidad, etiquetaDias, formatHora, formatPorcentaje,
+  calcularDias, entidadDeLaFicha, esIncapacidad, etiquetaDias, formatFecha, formatHora,
+  formatPorcentaje,
 } from '../tipos';
 
 interface Props {
@@ -33,10 +35,14 @@ interface Props {
   /** Para leer `motivos_retiro[]` de la pestaña de terminación. */
   categorias: CategoriaInit[];
   soporte: { mimes: string[]; max_kb: number };
+  /** `init.parametros.vacaciones`: la ventana del registro tardío (§5.1). */
+  ventanaVacaciones?: VentanaVacaciones | null;
   onCambiar: (parcial: Partial<BorradorNovedad>) => void;
 }
 
-export function PasoDetalles({ borrador, categorias, soporte, onCambiar }: Props) {
+export function PasoDetalles({
+  borrador, categorias, soporte, ventanaVacaciones, onCambiar,
+}: Props) {
   const ausencia = esAusencia(borrador);
   const vacaciones = esVacaciones(borrador);
   const terminacion = esTerminacion(borrador);
@@ -53,6 +59,15 @@ export function PasoDetalles({ borrador, categorias, soporte, onCambiar }: Props
 
   const motivosRetiro = categorias.find((c) => c.codigo === 'TERMINACION_CONTRATO')?.motivos_retiro ?? [];
   const dias = calcularDias(borrador.fechaInicio, borrador.fechaFin || borrador.fechaInicio);
+
+  /*
+   * §5.1 — El disfrute puede haber empezado hasta 30 días atrás, con la fecha
+   * mínima que calcula el servidor. Sin el parámetro, el límite sigue siendo hoy.
+   */
+  const minimaVacaciones = fechaMinimaVacaciones(ventanaVacaciones);
+  const ayudaInicioVacaciones = ventanaVacaciones
+    ? `Día hábil. Puede ser de hasta ${ventanaVacaciones.dias_retroactivos_max} días atrás, desde el ${formatFecha(minimaVacaciones)}.`
+    : 'Debe ser hoy o posterior, y día hábil.';
 
   const titulo = terminacion
     ? 'Detalles de la terminación'
@@ -154,9 +169,10 @@ export function PasoDetalles({ borrador, categorias, soporte, onCambiar }: Props
                 id="novedad-fecha-inicio"
                 type="date"
                 value={borrador.fechaInicio}
+                min={minimaVacaciones}
                 onChange={(e) => onCambiar({ fechaInicio: e.target.value })}
               />
-              <p className="text-xs text-muted-foreground">Debe ser hoy o posterior, y día hábil.</p>
+              <p className="text-xs text-muted-foreground">{ayudaInicioVacaciones}</p>
             </div>
             <div className="space-y-2">
               <Label htmlFor="novedad-dias-habiles">

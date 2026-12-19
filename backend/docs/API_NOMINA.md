@@ -2607,7 +2607,7 @@ Comportamiento (`LiquidarTerceroService::liquidar()`):
     "tercero": { "id": 8, "nombre": "Agroservicios SAS", "...": "..." },
     "nomina": { "id": 90, "estado": "CERRADA", "...": "..." },      // estado DESPUÉS del cierre automático
     "acta": {
-      "id": 78, "numero_comprobante": "COMP-N90-ET78",
+      "id": 78, "numero_comprobante": "COMP-12",
       "total_dias": 5, "total_jornales": 6080000.00, "total_cosecha": 0.00,
       "total_bruto": 6080000.00, "total_descuentos": 0.00, "total_a_transferir": 6080000.00,
       "calculada": true, "calculada_at": "2026-10-24 16:40",
@@ -2622,6 +2622,8 @@ Comportamiento (`LiquidarTerceroService::liquidar()`):
   "cierre_automatico": { "intentado": true, "cerrada": true, "estado": "CERRADA", "pendientes": 0, "code": null, "message": null, "vacaciones_pagadas": [], "advertencia": null }
 }
 ```
+
+**`acta.numero_comprobante` (2026-12-19).** `COMP-{n}`: `n` es el consecutivo de la empresa (`nomina_tercero.consecutivo`, migración `2026_12_19_000003`). Antes era `COMP-N{nomina_id}-ET{acta_id}`, dos ids globales entre empresas. El acta recibe el número cuando nace (al hidratarse o al liquidarse por primera vez) y lo conserva al reliquidarse; las existentes se renumeraron por empresa en orden de creación. El pie del PDF dice "Nómina {período} · Comprobante COMP-{n}" (antes "Nómina #{id}"). Para enlazar se siguen usando los ids de la ruta.
 
 `advertencias[]` cuando se reliquida un acta PAGADA y el total cambió:
 
