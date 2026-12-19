@@ -227,7 +227,12 @@ export function PagoLiquidacionDialog({ liquidacion, onCerrar, onPagada }: Props
       });
       (res.advertencias ?? []).forEach((a) => toast.warning(a.mensaje));
       (res.prestamos ?? []).forEach((p) =>
-        toast.info(`Préstamo #${p.prestamo_id} saldado: ${fmtCOP(p.valor_aplicado)}`),
+        // El número es el del comprobante que firmó el colaborador, que es contra
+        // lo que se cruza el descuento. El `id` no lo contiene: es global entre
+        // empresas y el consecutivo es de cada una.
+        toast.info(
+          `Préstamo ${p.numero_comprobante || `#${p.prestamo_id}`} saldado: ${fmtCOP(p.valor_aplicado)}`,
+        ),
       );
       toast.success('Pago registrado');
       onPagada(res.data);

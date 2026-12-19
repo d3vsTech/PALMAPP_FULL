@@ -38,6 +38,7 @@ a.download = `comprobante_prestamo_${doc}_${prestamo.numero_comprobante}.pdf`;
 
 - **Tipos.** Agregar `numero_comprobante: string` al tipo del préstamo en `src/api/prestamos.ts` y corregir el comentario `PRE-{id}` (≈ línea 538). Lo mismo con el comentario `VAC-{id}` de `src/api/vacaciones.ts` y `VacacionesHistorico.tsx`.
 - **Listado y detalle de préstamos.** Si en algún sitio se muestra "Préstamo #12" armado con el `id`, mostrar `numero_comprobante`. El `id` sigue siendo el de las rutas.
+- **Aviso al pagar una liquidación final.** `POST liquidaciones/finales/{id}/pago` y `DELETE …/pago` devuelven `prestamos[]` con `numero_comprobante` en cada entrada (pedido del front del 2026-12-19). El toast "Préstamo #3 saldado" pasa a usar ese campo; `prestamo_id` sigue ahí para navegar.
 - **Nada que parsear.** Ningún número debe leerse para sacar un id: el número ya no lo contiene. Para navegar se usan `id`, `vacacion_id`, `fila_id`, `liquidacion_id`, como hasta hoy. En la copia revisada del front no se encontró ningún sitio que lo haga.
 
 ## 4. Lo que no cambia

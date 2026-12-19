@@ -697,6 +697,12 @@ export interface PayloadPagoLiquidacion {
 
 export interface PrestamoSaldadoRef {
   prestamo_id: number;
+  /**
+   * `PRE-{n}`: el consecutivo de la empresa, el mismo que imprime la deducción
+   * del comprobante. Es lo que se le muestra al usuario; `prestamo_id` queda
+   * para navegar al préstamo.
+   */
+  numero_comprobante: string;
   valor_liquidado: number;
   valor_aplicado: number;
   cuotas: number;

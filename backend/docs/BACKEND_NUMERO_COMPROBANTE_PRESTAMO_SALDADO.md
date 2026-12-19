@@ -3,6 +3,8 @@
 **Para:** equipo de backend
 **Endpoint:** `POST /api/v1/tenant/liquidaciones/finales/{liquidacion}/pago` (API_LIQUIDACIONES.md §11.8 y §11.10)
 **Fecha:** 2026-12-19
+**Estado:** atendido el 2026-12-19. El campo viaja en `prestamos[]` del pago y
+de la anulación (ENTREGA_FRONT_NUMEROS_DE_COMPROBANTE.md §3); el front ya lo usa.
 
 ## Qué pasa hoy
 
