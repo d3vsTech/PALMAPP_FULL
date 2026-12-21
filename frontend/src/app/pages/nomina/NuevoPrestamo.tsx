@@ -23,14 +23,17 @@ import { Textarea } from '../../components/ui/textarea';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '../../components/ui/select';
-import { Save, Search, X, Loader2, AlertTriangle } from 'lucide-react';
+import { Save, Search, X, Loader2, AlertTriangle, Info } from 'lucide-react';
 import { colaboradoresApi } from '../../../api/colaboradores';
 import type { ColaboradorSelectItem } from '../../../api/colaboradores';
 import { prestamosApi, PrestamoErrorCodes } from '../../../api/prestamos';
 import { MAX_MESES_PRESTAMO, maxCuotasPrestamo } from '../../../api/prestamos';
-import type { FrecuenciaPrestamo, OpcionesPrestamo } from '../../../api/prestamos';
+import type {
+  EstadoColaPrestamos, FrecuenciaPrestamo, OpcionesPrestamo,
+} from '../../../api/prestamos';
 import type { ApiError } from '../../../api/client';
 import { formatThousands, parseCOP } from '../../components/lib/format';
+import { formatFecha } from '../../utils/fecha';
 
 import { enFrase } from '../../lib/texto';
 const MESES = [
@@ -78,6 +81,14 @@ export default function NuevoPrestamo() {
   const [mostrarSugerencias, setMostrarSugerencias] = useState(false);
   const [empleadoId, setEmpleadoId] = useState<number | null>(null);
   const [empleadoSeleccionado, setEmpleadoSeleccionado] = useState<ColaboradorSelectItem | null>(null);
+  /**
+   * Los préstamos que el colaborador ya tiene vigentes (API_PRESTAMOS §13.1).
+   *
+   * Solo para avisar: el modo de descuento no se puede cambiar desde aquí
+   * porque el préstamo nuevo todavía no existe, y con uno solo vigente el
+   * `PUT` respondería 422. Se configura después, en el detalle.
+   */
+  const [cola, setCola] = useState<EstadoColaPrestamos | null>(null);
 
   // ── Campos ─────────────────────────────────────────────────────────────
   const [concepto, setConcepto] = useState('');
@@ -114,6 +125,21 @@ export default function NuevoPrestamo() {
       .catch(() => toast.error('No se pudieron cargar las opciones de descuento'));
   }, []);
 
+  /*
+   * El aviso de préstamos simultáneos: qué le pasará a este préstamo según lo
+   * que el colaborador ya tiene. Falla en silencio: es informativo y no debe
+   * estorbar el registro.
+   */
+  useEffect(() => {
+    if (!empleadoId) { setCola(null); return; }
+    let vivo = true;
+    prestamosApi
+      .modoDescuento(empleadoId)
+      .then((res) => { if (vivo) setCola(res.data); })
+      .catch(() => { if (vivo) setCola(null); });
+    return () => { vivo = false; };
+  }, [empleadoId]);
+
   useEffect(() => {
     const fn = (e: MouseEvent) => {
       if (searchRef.current && !searchRef.current.contains(e.target as Node)) {
@@ -123,6 +149,39 @@ export default function NuevoPrestamo() {
     document.addEventListener('mousedown', fn);
     return () => document.removeEventListener('mousedown', fn);
   }, []);
+
+  /**
+   * Qué le va a pasar a este préstamo según los que el colaborador ya tiene
+   * (API_PRESTAMOS §13).
+   *
+   * En SECUENCIAL el backend lo manda al final de la cola y le reescribe las
+   * fechas, así que el inicio que se elige abajo no es el que va a quedar:
+   * decirlo antes de guardar evita que el usuario lo descubra después.
+   */
+  const avisoVigentes = useMemo((): { titulo: string; detalle: string } | null => {
+    const vigentes = cola?.prestamos ?? [];
+    if (vigentes.length === 0) return null;
+
+    const cuantos = vigentes.length === 1
+      ? 'Ya tiene un préstamo vigente'
+      : `Ya tiene ${vigentes.length} préstamos vigentes`;
+
+    if (cola?.modo === 'SECUENCIAL') {
+      const ultimo = vigentes[vigentes.length - 1];
+      const fin = ultimo?.fecha_fin
+        ? `, el ${formatFecha(ultimo.fecha_fin, { day: '2-digit', month: 'short', year: 'numeric' })}`
+        : '';
+      return {
+        titulo: `${cuantos} y se descuentan uno después del otro.`,
+        detalle: `Este entra al final de la cola: empieza cuando termine el anterior${fin}, así que las fechas de inicio que elijas abajo se van a correr.`,
+      };
+    }
+
+    return {
+      titulo: `${cuantos} y se descuentan todos al mismo tiempo.`,
+      detalle: 'Este se suma a esos descuentos desde la fecha que elijas. Para cobrarlos uno después del otro, cambia el orden en el detalle del préstamo una vez guardado.',
+    };
+  }, [cola]);
 
   /**
    * Sin tope: la lista se recorre con el scroll del desplegable.
@@ -340,6 +399,15 @@ export default function NuevoPrestamo() {
                 <p className="break-words text-xs text-muted-foreground">
                   {empleadoSeleccionado.documento} · {enFrase(empleadoSeleccionado.modalidad_pago)}
                 </p>
+              </div>
+            </div>
+          )}
+          {avisoVigentes && (
+            <div className="flex gap-2 rounded-lg bg-muted/60 px-3 py-2">
+              <Info className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" strokeWidth={2} />
+              <div className="space-y-1 text-xs text-foreground">
+                <p>{avisoVigentes.titulo}</p>
+                <p className="text-muted-foreground">{avisoVigentes.detalle}</p>
               </div>
             </div>
           )}

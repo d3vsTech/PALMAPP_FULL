@@ -36,6 +36,7 @@ import {
 import type { ApiError } from '../../../api/client';
 import { formatFecha } from '../../utils/fecha';
 import { SoportePrestamoCard } from '../../components/nomina/SoportePrestamoCard';
+import { ModoDescuentoCard } from '../../components/nomina/ModoDescuentoCard';
 import { thead, th, td } from '../../components/nomina/piezas';
 import { cop } from '../../lib/formato';
 
@@ -315,6 +316,13 @@ Descarga el PDF: ${res.data.url}`;
         documento={prestamo.documento}
         onCambio={cargar}
       />
+
+      {/* Simultáneo o uno después del otro (API_PRESTAMOS §13). Es el primer
+          sitio donde la cola se puede decidir de verdad: recién creado el
+          préstamo, ya son dos vigentes y la tabla incluye este. */}
+      {(prestamo.descuento?.simultaneos ?? 0) >= 2 && (
+        <ModoDescuentoCard empleadoId={prestamo.empleado.id} onCambio={cargar} />
+      )}
 
       {/* Calendario de cuotas */}
       <Card className="gap-0 overflow-hidden">
