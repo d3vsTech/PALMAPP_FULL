@@ -88,6 +88,19 @@ type CacheShape = {
   sublotes: SubloteOption[];
 };
 
+/**
+ * Borra el snapshot de esta pantalla. Lo llama quien cambia el `tipo_pago` de
+ * una labor desde otra pestania: sin esto el precio seguiria mostrandose con
+ * el criterio viejo hasta que venza el TTL.
+ */
+export function limpiarCachePreciosLabores(): void {
+  try {
+    sessionStorage.removeItem(CACHE_KEY);
+  } catch {
+    // sessionStorage bloqueado (modo privado): la cache nunca se escribio.
+  }
+}
+
 function readCache(): CacheShape | null {
   try {
     const raw = sessionStorage.getItem(CACHE_KEY);
@@ -788,6 +801,52 @@ export function PreciosLaboresTab() {
     );
   };
 
+  /**
+   * Acordeon de una labor de palma que se paga por jornal fijo. Cosecha y
+   * fertilizacion lo usan en lugar de su tabla propia, y cada una lo renderiza
+   * en el sitio de la seccion que reemplaza.
+   */
+  const renderPrecioJornal = (labor: Labor) => (
+    <ConfigSection
+      key={`jornal-${labor.id}`}
+      title={labor.tipo === 'COSECHA' ? 'Precio cosecha' : 'Precio fertilización'}
+      description="Precio por jornal fijo."
+    >
+      <div className="max-w-md space-y-3">
+        <Label htmlFor={`precio-jornal-${labor.id}`}>Valor por jornal</Label>
+        <div className="relative">
+          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">$</span>
+          <Input
+            id={`precio-jornal-${labor.id}`}
+            value={palmaInputs[labor.id] ?? ''}
+            onChange={(e) =>
+              setPalmaInputs((prev) => ({ ...prev, [labor.id]: formatDecimalLive(e.target.value) }))
+            }
+            placeholder="0"
+            className="pl-7 pr-16 text-right tabular-nums"
+          />
+          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">/jornal</span>
+        </div>
+      </div>
+      <BotonGuardarSeccion onGuardar={() => handleSavePalma(labor)} />
+    </ConfigSection>
+  );
+
+  /*
+   * Cosecha cobrada por jornal: el precio por kg deja de aplicar, asi que la
+   * tabla por lote y sublote se esconde y abajo queda solo el valor por
+   * jornal. Los precios por kg no se borran, siguen guardados por si el admin
+   * vuelve a dejar la labor por kg.
+   */
+  const cosechaPorJornal = preciosPalma.some(
+    (p) => p.tipo === 'COSECHA' && p.tipo_pago === 'JORNAL_FIJO',
+  );
+
+  /* Lo mismo para la fertilizacion y su escala de abonada. */
+  const fertilizacionPorJornal = preciosPalma.some(
+    (p) => p.tipo === 'FERTILIZACION' && p.tipo_pago === 'JORNAL_FIJO',
+  );
+
   return (
     <div className="space-y-6">
       {ConfirmDeleteDialog}
@@ -813,9 +872,9 @@ export function PreciosLaboresTab() {
 
         {/* Por default todos los acordeones cerrados; el usuario los abre cuando quiera. */}
         <div className="space-y-6">
-          {/* "Precios de Cosecha" siempre visible: la tabla por lote+año vive
-              independiente del tipo_pago de la labor. Si la labor está en
-              JORNAL_FIJO se SUMA un acordeón aparte (más abajo). */}
+          {/* La tabla por lote+año solo aplica cuando la cosecha se paga por
+              kg. En JORNAL_FIJO se reemplaza por el acordeón de más abajo. */}
+          {!cosechaPorJornal && (
           <ConfigSection
             title="Precios de cosecha"
             description="Precio por kg de fruto cosechado, por lote y sublote."
@@ -887,8 +946,17 @@ export function PreciosLaboresTab() {
           <BotonGuardarSeccion onGuardar={guardarCosecha} alRas />
 
           </ConfigSection>
+          )}
 
-          {/* "Escala de Abonada" siempre visible (mismo criterio que Cosecha). */}
+          {/* COSECHA en JORNAL_FIJO: ocupa el lugar de la tabla por kg, que es
+              la seccion a la que reemplaza, no la del final de la lista. */}
+          {preciosPalma
+            .filter((p) => p.tipo === 'COSECHA' && p.tipo_pago === 'JORNAL_FIJO')
+            .map(renderPrecioJornal)}
+
+          {/* La escala por gramos solo aplica cuando la fertilizacion se paga
+              por palma. En JORNAL_FIJO la reemplaza el acordeón de más abajo. */}
+          {!fertilizacionPorJornal && (
           <ConfigSection
             flush
             title="Escala de abonada"
@@ -1181,39 +1249,13 @@ export function PreciosLaboresTab() {
           <BotonGuardarSeccion onGuardar={guardarAbono} alRas />
 
           </ConfigSection>
+          )}
 
-          {/* COSECHA / FERTILIZACION en JORNAL_FIJO: acordeón EXTRA con input
-              plano de precio_palma. Se SUMA a las secciones por lote/escala
-              (no las reemplaza) cuando el admin cambió el tipo_pago desde
-              Operaciones → Trabajos / Labores. */}
+          {/* FERTILIZACION en JORNAL_FIJO: ocupa el lugar de la escala de
+              abonada, que es la seccion a la que reemplaza. */}
           {preciosPalma
-            .filter((p) => (p.tipo === 'COSECHA' || p.tipo === 'FERTILIZACION') && p.tipo_pago === 'JORNAL_FIJO')
-            .map((labor) => (
-            <ConfigSection
-              key={`jornal-${labor.id}`}
-              title={labor.tipo === 'COSECHA' ? 'Precio cosecha' : 'Precio fertilización'}
-              description="Precio por jornal fijo."
-            >
-              <div className="max-w-md space-y-3">
-                <Label htmlFor={`precio-jornal-${labor.id}`}>Valor por jornal</Label>
-                <div className="relative">
-                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">$</span>
-                  <Input
-                    id={`precio-jornal-${labor.id}`}
-                    value={palmaInputs[labor.id] ?? ''}
-                    onChange={(e) =>
-                      setPalmaInputs((prev) => ({ ...prev, [labor.id]: formatDecimalLive(e.target.value) }))
-                    }
-                    placeholder="0"
-                    className="pl-7 pr-16 text-right tabular-nums"
-                  />
-                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">/jornal</span>
-                </div>
-              </div>
-            <BotonGuardarSeccion onGuardar={() => handleSavePalma(labor)} />
-
-            </ConfigSection>
-          ))}
+            .filter((p) => p.tipo === 'FERTILIZACION' && p.tipo_pago === 'JORNAL_FIJO')
+            .map(renderPrecioJornal)}
 
           {/* Secciones: Plateo, Poda, Sanidad y Otros — labores fijas de palma
               con "Precio por palma / jornal" configurable en la UI.

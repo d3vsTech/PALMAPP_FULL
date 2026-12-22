@@ -85,6 +85,15 @@ const CATALOGO: Record<string, DefinicionAdvertencia> = {
     titulo: 'Varias labores de jornal el mismo día: se paga la de mayor valor',
     severidad: 'informativa',
   },
+  /*
+   * 2026-12-21 — Cosechas que no suman nada a la liquidacion. Los motivos
+   * SIN_PROMEDIO y SIN_PRECIO tambien salen en fincas que pagan por kilo:
+   * hasta esta entrega esas cosechas quedaban en cero sin avisar nada.
+   */
+  COSECHA_SIN_VALOR: {
+    titulo: 'Hay cosechas que no suman a esta liquidación',
+    severidad: 'informativa',
+  },
   // El complemento apagado es una decisión, no un problema: explica por qué
   // salud y pensión no bajan junto con el bruto.
   COMPLEMENTO_SMLV_NO_APLICADO: {

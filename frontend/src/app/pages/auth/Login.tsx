@@ -61,6 +61,8 @@ export default function Login() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             autoComplete="email"
+            autoCapitalize="none"
+            spellCheck={false}
             className="h-10"
             required
           />

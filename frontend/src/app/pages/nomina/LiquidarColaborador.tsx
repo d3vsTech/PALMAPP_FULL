@@ -26,6 +26,11 @@ import { AdvertenciasBanner, NotaAntesDeConfirmar } from '../../components/nomin
 import { DetalleDescansos } from '../../components/nomina/DetalleDescansos';
 import { DetalleAusencias } from '../../components/nomina/DetalleAusencias';
 import { lineasAusenciasRemuneradas, motivosRemunerados } from '../../components/nomina/ausenciasRemuneradas';
+import {
+  absorbidosDelBloque,
+  claveItemJornalUnico,
+  valorAbsorbidoDelBloque,
+} from '../../components/nomina/jornalUnico';
 import { FaltasInjustificadas } from '../../components/nomina/FaltasInjustificadas';
 import { avisarCierreAutomatico } from '../../utils/cierreAutomaticoNomina';
 import { DiasVacaciones } from '../../components/nomina/DiasVacaciones';
@@ -460,7 +465,23 @@ export default function LiquidarColaborador() {
   const jornalUnico = useMemo(() => {
     const bloque = preview?.jornal_unico_diario;
     if (!bloque || !bloque.aplica) return null;
-    return bloque.jornales_absorbidos > 0 ? bloque : null;
+    /*
+     * 2026-12-21 — Cuenta jornales Y tarjetas de cosecha por jornal. Mirar
+     * solo `jornales_absorbidos` escondia el aviso en el dia en que lo unico
+     * que no suma es una segunda cosecha.
+     */
+    return absorbidosDelBloque(bloque) > 0 ? bloque : null;
+  }, [preview]);
+
+  /**
+   * La parte de cosecha del jornal unico (2026-12-21), solo cuando hay
+   * tarjetas que no suman. En una finca que paga la cosecha por kilo el
+   * bloque llega en ceros y esto es `null`.
+   */
+  const cosechaUnificada = useMemo(() => {
+    const bloque = preview?.jornal_unico_diario?.cosecha;
+    if (!bloque || bloque.absorbidas <= 0) return null;
+    return bloque;
   }, [preview]);
 
   /**
@@ -1182,8 +1203,13 @@ export default function LiquidarColaborador() {
                             {key === 'cosecha' && promsCosecha.size > 0 && (
                               <td className="whitespace-nowrap px-4 py-2.5 text-right tabular-nums text-muted-foreground">
                                 {/* Coma decimal (es-CO): "10,6000". Con punto
-                                    parecía separador de miles. */}
-                                {promDeFila(f)?.efectivo != null
+                                    parecía separador de miles. En una cosecha
+                                    pagada por jornal los kg no entran al pago
+                                    (2026-12-21): se dice con que criterio se
+                                    liquido en vez de un promedio inservible. */}
+                                {f.es_por_jornal
+                                  ? 'Jornal'
+                                  : promDeFila(f)?.efectivo != null
                                   ? promDeFila(f)!.efectivo!.toLocaleString('es-CO', {
                                       minimumFractionDigits: 4,
                                       maximumFractionDigits: 4,
@@ -1193,7 +1219,9 @@ export default function LiquidarColaborador() {
                             )}
                             {cat.filas.some((x) => x.precio_kg != null) ? (
                               <td className="whitespace-nowrap px-4 py-2.5 text-right tabular-nums">
-                                {f.precio_kg != null
+                                {f.es_por_jornal
+                                  ? <span className="text-muted-foreground">Jornal</span>
+                                  : f.precio_kg != null
                                   ? cop(Number(f.precio_kg))
                                   : '-'}
                               </td>
@@ -1502,10 +1530,10 @@ export default function LiquidarColaborador() {
                   {jornalUnico && (
                     <details className="mt-1">
                       <summary className="cursor-pointer text-xs text-muted-foreground hover:text-foreground">
-                        Incluye {jornalUnico.jornales_absorbidos}{' '}
-                        {jornalUnico.jornales_absorbidos === 1 ? 'jornal' : 'jornales'} del mismo
+                        Incluye {absorbidosDelBloque(jornalUnico)}{' '}
+                        {absorbidosDelBloque(jornalUnico) === 1 ? 'labor' : 'labores'} del mismo
                         día que no suman (−$
-                        {Number(jornalUnico.valor_absorbido ?? 0).toLocaleString('es-CO')})
+                        {valorAbsorbidoDelBloque(jornalUnico).toLocaleString('es-CO')})
                       </summary>
                       {/* El bloque del resumen de trabajo trae la misma forma
                           SIN `detalle`; si el preview llegara así, mapear a
@@ -1519,7 +1547,7 @@ export default function LiquidarColaborador() {
                               {Number(dia.paga?.valor ?? 0).toLocaleString('es-CO')}
                             </p>
                             {(dia.absorbidos ?? []).map((ab) => (
-                              <p key={ab.jornal_id} className="text-muted-foreground">
+                              <p key={claveItemJornalUnico(ab)} className="text-muted-foreground">
                                 No suma {ab.labor} ·{' '}
                                 <span className="line-through">
                                   ${Number(ab.valor ?? 0).toLocaleString('es-CO')}
@@ -1533,10 +1561,25 @@ export default function LiquidarColaborador() {
                   )}
                 </div>
               )}
-              {preview.total_cosecha > 0 && (
-                <div className="flex items-baseline justify-between gap-4 text-sm">
-                  <span className="text-muted-foreground">Cosecha</span>
-                  <span className="font-medium tabular-nums text-foreground">${preview.total_cosecha.toLocaleString('es-CO')}</span>
+              {/* La cosecha por jornal (2026-12-21) tambien se unifica por dia,
+                  asi que la linea se muestra aunque el total quede en cero: si
+                  no, un dia con dos tarjetas y una sola pagada no tendria
+                  explicacion. */}
+              {(preview.total_cosecha > 0 || cosechaUnificada !== null) && (
+                <div className="text-sm">
+                  <div className="flex items-baseline justify-between gap-4">
+                    <span className="text-muted-foreground">Cosecha</span>
+                    <span className="font-medium tabular-nums text-foreground">${preview.total_cosecha.toLocaleString('es-CO')}</span>
+                  </div>
+                  {cosechaUnificada && (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Incluye {cosechaUnificada.absorbidas}{' '}
+                      {cosechaUnificada.absorbidas === 1 ? 'cosecha' : 'cosechas'} del mismo día
+                      que no suman (−$
+                      {Number(cosechaUnificada.valor_absorbido ?? 0).toLocaleString('es-CO')}).
+                      Se paga un jornal por día.
+                    </p>
+                  )}
                 </div>
               )}
               {(preview.total_horas_extra ?? 0) > 0 && (

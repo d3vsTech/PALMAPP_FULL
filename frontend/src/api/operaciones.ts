@@ -23,6 +23,7 @@
  *  - Códigos de error: OperacionesErrorCodes (§0)
  */
 import { requestConToken, fetchConToken } from './request';
+import type { TipoPagoLabor } from './configuracion';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // TIPOS
@@ -280,7 +281,22 @@ export interface CosechaCuadrillaItem {
   operario_id?: number | null;
   tercero_id?: number | null;
   peso_calculado_empleado: string | number | null;
+  /**
+   * Por kilo: `valor_total / N`, un valor de referencia.
+   * Por jornal (2026-12-21): **la tarifa completa de este miembro**, que es lo
+   * que le paga la nómina. `0.00` si es un colaborador de salario fijo.
+   */
   valor_calculado: string | number | null;
+  /**
+   * 2026-12-21 — Con qué modalidad quedó ESTE miembro. La resuelve el backend
+   * al crear y al editar; el front nunca la envía.
+   *
+   * `POR_PALMA` es por kilo. `null` son las cosechas registradas antes del
+   * despliegue, que se tratan como por kilo. Una cuadrilla mixta puede traer
+   * miembros con modalidad distinta: el colaborador propio sigue la labor de
+   * la finca y el operario lo pactado con su contratista.
+   */
+  tipo_pago?: TipoPagoLabor | null;
   empleado?: { id: number; primer_nombre?: string; primer_apellido?: string } | null;
   /** Subobjeto eager-loaded cuando la fila es de un operario de tercero. */
   operario?: { id: number; nombres?: string; apellidos?: string; nombre_completo?: string } | null;
@@ -309,6 +325,12 @@ export interface Cosecha {
    * período. Este campo solo alimenta la vista de la planilla.
    */
   promedio_kg_gajo?: string | number | null;
+  /**
+   * Por kilo: `peso × precio`.
+   * Por jornal (2026-12-21): la **suma de las tarifas** de la cuadrilla, no
+   * un valor que haya que repartir. En una tarjeta por jornal,
+   * `precio_cosecha` y `promedio_kg_gajo` llegan en `null`.
+   */
   valor_total: string | number | null;
   cuadrilla: CosechaCuadrillaItem[];
   /**

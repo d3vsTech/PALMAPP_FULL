@@ -29,7 +29,9 @@ import {
 } from 'lucide-react';
 import {
   Paso1, Paso2, Paso3,
+  cosechaPorJornalSinValor,
   preciosVacios,
+  requiereOverride,
   type PreciosLabores,
   type PrecioCosecha,
   type RangoAbonada,
@@ -98,15 +100,18 @@ type LaborFincaItem = { id: number; nombre: string };
  * Orden de las tarjetas de palma: alfabético, con "Otros" al final porque es
  * el cajón de sastre y cierra la lista antes de las labores de finca.
  *
- * Cosecha y Fertilización en POR_PALMA no entran: su precio sale de la tabla
- * por lote y de la escala de gramos, que ya tienen su propia sección arriba.
+ * Fertilización en POR_PALMA no entra: su precio sale de la escala de gramos,
+ * que ya tiene su propia sección arriba.
  */
 function laboresDePalmaOrdenadas(labores: LaborContextoItem[]): LaborContextoItem[] {
   return labores
     .filter((l) => l.categoria === 'PALMA')
-    .filter((l) => !(
-      (l.tipo === 'COSECHA' || l.tipo === 'FERTILIZACION') && l.tipo_pago === 'POR_PALMA'
-    ))
+    /*
+     * 2026-12-21 — La cosecha entra siempre: el contratista puede cobrarla en
+     * otra modalidad que la finca y el acta ya lo respeta. Fertilización sigue
+     * fuera con la finca por palma, que usa la escala de gramos de arriba.
+     */
+    .filter((l) => !(l.tipo === 'FERTILIZACION' && l.tipo_pago === 'POR_PALMA'))
     .sort((a, b) => {
       if (a.tipo === 'OTROS') return 1;
       if (b.tipo === 'OTROS') return -1;
@@ -156,6 +161,7 @@ function bundleToPrecios(
       return {
         laborId: l.id,
         laborNombre: l.nombre,
+        tipoLabor: l.tipo ?? null,
         tipoPagoCatalogo: l.tipo_pago,
         precioRef: l.precio_palma == null ? null : Number(l.precio_palma),
         precio: override ? Number(override.precio_palma) : 0,
@@ -333,7 +339,12 @@ export default function EditarTerceroWizard() {
     return () => { cancelado = true; };
   }, [terceroId, navigate]);
 
-  const pasoValido = paso === 1 ? !!datos.nit && !!datos.razonSocial : true;
+  const pasoValido =
+    paso === 1
+      ? !!datos.nit && !!datos.razonSocial
+      : paso === 2
+      ? !cosechaPorJornalSinValor(precios)
+      : true;
 
   const totalPreciosConfigurados = [
     precios.cosecha.some(c => c.precioPorKg > 0),
@@ -499,9 +510,15 @@ export default function EditarTerceroWizard() {
         bundle.labor_precios.map((lp) => [lp.labor_id, lp]),
       );
 
+      /*
+       * `requiereOverride` decide, en vez del `precio > 0` de antes, para que
+       * la cosecha pactada por kilo conserve su override: ahí el monto sale de
+       * la tabla por lote y el override solo fija la modalidad (§3.10 de la
+       * entrega del 2026-12-21). Borrarlo la devolvia al modo de la finca.
+       */
       for (const l of precios.palma) {
         const override = overridePorLabor.get(l.laborId);
-        if (l.precio > 0) {
+        if (requiereOverride(l)) {
           const precioViejo = override ? Number(override.precio_palma) : null;
           const tipoPagoNuevo = l.tipoPago === 'HEREDAR' ? null : l.tipoPago;
           const tipoPagoViejo = override?.tipo_pago ?? null;

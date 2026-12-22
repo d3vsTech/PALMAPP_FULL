@@ -542,7 +542,12 @@ function FilaCosecha({ r }: { r: PlanillaDiariaFilaCosecha }) {
       <td className={`${celda} text-right tabular-nums text-muted-foreground`}>
         {promedio > 0 ? fmtNumero(promedio, 2) : '—'}
       </td>
-      <td className={`${celda} text-right tabular-nums text-muted-foreground`}>{fmtMoney(precio)}</td>
+      {/* Pagada por jornal (2026-12-21): los kilos quedan como dato agronomico
+          y no hay precio por kg, asi que la columna dice el criterio en vez de
+          un $0 que se lee como "sin precio configurado". */}
+      <td className={`${celda} text-right tabular-nums text-muted-foreground`}>
+        {r.es_por_jornal ? 'Jornal' : fmtMoney(precio)}
+      </td>
       <td className={`${celda} text-right tabular-nums`}>
         {total > 0 ? fmtMoney(total) : '—'}
       </td>

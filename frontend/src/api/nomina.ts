@@ -1754,14 +1754,42 @@ export interface PreviewLiquidacion {
 /** Modalidad de pago con la que se registró un jornal. */
 export type TipoPagoJornal = 'POR_PALMA' | 'JORNAL_FIJO';
 
-/** Un jornal dentro del detalle de un día con jornal único. */
+/** De dónde sale lo que paga o lo que queda absorbido. */
+export type OrigenJornalUnico = 'JORNAL' | 'COSECHA';
+
+/**
+ * Un ítem dentro del detalle de un día con jornal único.
+ *
+ * Desde la cosecha por jornal (2026-12-21) ya no es siempre un jornal: llega
+ * `origen` y **uno** de los dos ids, con el otro en `null`. Quien arme una
+ * clave o un enlace con `jornal_id` tiene que contemplar el `null`.
+ */
 export interface JornalUnicoItem {
-  jornal_id: number;
+  origen: OrigenJornalUnico;
+  jornal_id: number | null;
+  /** Id de la fila de `cosecha_cuadrilla` cuando `origen === 'COSECHA'`. */
+  cosecha_cuadrilla_id: number | null;
   labor: string;
+  /** En una cosecha es el nombre del lote. */
   descripcion: string | null;
   categoria: 'PALMA' | 'FINCA';
   /** Siempre el valor REGISTRADO, tanto en `paga` como en `absorbidos`. */
   valor: number;
+}
+
+/**
+ * La parte de cosecha por jornal dentro del jornal único (2026-12-21).
+ * Todo en `0` en una finca que paga la cosecha por kilo.
+ */
+export interface JornalUnicoCosecha {
+  /** Tarjetas de cosecha por jornal del período. */
+  tarjetas: number;
+  /** Las que no pagan porque otra del mismo día ya pagó. */
+  absorbidas: number;
+  valor_registrado: number;
+  /** La parte por jornal de `total_cosecha`. */
+  valor_pagado: number;
+  valor_absorbido: number;
 }
 
 /** Un día con al menos un jornal absorbido. */
@@ -1792,6 +1820,20 @@ export interface JornalUnicoResumen {
   valor_pagado: number;
   /** `valor_registrado − valor_pagado`. */
   valor_absorbido: number;
+
+  // ─── Cosecha por jornal (2026-12-21) ──────────────────────────────────
+  /**
+   * 2026-12-21 — La cosecha pagada por jornal. Los cuatro campos de arriba
+   * siguen contando SOLO jornales, así que para "cuánto no se suma" hay que
+   * usar los dos totales combinados de abajo, no `valor_absorbido`.
+   *
+   * Opcional: falta en un backend anterior al despliegue.
+   */
+  cosecha?: JornalUnicoCosecha;
+  /** Jornales + tarjetas de cosecha absorbidas. */
+  total_absorbidos?: number;
+  /** Lo que no se suma, entre jornales y cosecha. */
+  valor_absorbido_total?: number;
 }
 
 /** El bloque del preview, que además trae el detalle por día. */
@@ -1850,15 +1892,27 @@ export interface FilaResumenTrabajo {
   promedio_liquidacion?: number | null;
 
   // ─── §5.2 jornal único por día (2026-11-28) ───────────────────────────
-  // Solo en las secciones de jornal: plateo, poda, fertilizacion, sanidad,
-  // otros y finca. Las filas de `cosecha` nunca los traen.
-  /** Id del jornal, para cruzar con `jornal_unico_diario.detalle`. */
+  // Desde la cosecha por jornal (2026-12-21) las filas de `cosecha` también
+  // los traen; antes eran exclusivos de plateo, poda, fertilizacion, sanidad,
+  // otros y finca.
+  /** Id del jornal. `undefined` en una fila de cosecha. */
   jornal_id?: number;
   /**
-   * Modalidad con la que se registró, del snapshot `jornales.tipo_pago`.
-   * Es el discriminador de la regla: solo los `JORNAL_FIJO` se absorben.
+   * 2026-12-21 — Id de la fila de `cosecha_cuadrilla`, para cruzar con
+   * `jornal_unico_diario.detalle`. Solo en las filas de cosecha.
+   */
+  cosecha_cuadrilla_id?: number;
+  /**
+   * Modalidad con la que se registró, del snapshot `jornales.tipo_pago` o
+   * `cosecha_cuadrilla.tipo_pago`. Es el discriminador de la regla: solo los
+   * `JORNAL_FIJO` se absorben. En una cosecha, `POR_PALMA` significa por kilo.
    */
   tipo_pago?: TipoPagoJornal;
+  /**
+   * 2026-12-21 — Atajo del backend: `tipo_pago === 'JORNAL_FIJO'`. En una fila
+   * con `true` no hay promedio ni precio por kg que pintar, va la tarifa.
+   */
+  es_por_jornal?: boolean;
   /** El valor que tiene el jornal en la planilla, se pague o no. */
   jornal_registrado?: number;
   /**
@@ -1867,8 +1921,19 @@ export interface FilaResumenTrabajo {
    * colaborador hizo ese trabajo y el desprendible tiene que mostrarlo.
    */
   absorbido?: boolean;
-  /** El jornal que sí pagó ese día. `null` cuando esta fila no se absorbió. */
-  absorbido_por?: { jornal_id: number; labor: string; valor: number } | null;
+  /**
+   * Lo que sí pagó ese día. `null` cuando esta fila no se absorbió.
+   *
+   * 2026-12-21 — Cambió de forma: antes `jornal_id` era siempre un número y
+   * ahora puede ser una cosecha la que absorbe, así que llega **uno** de los
+   * dos ids y el otro en `null`.
+   */
+  absorbido_por?: {
+    jornal_id: number | null;
+    cosecha_cuadrilla_id?: number | null;
+    labor: string;
+    valor: number;
+  } | null;
   /**
    * Sale del snapshot `tipo_pago`, no de "tiene palmas".
    *
@@ -2599,23 +2664,53 @@ export interface DetalleLaborCosecha {
   sublote_id: number | null;
   sublote: string | null;
   gajos: number;
+  /** `0` en una fila por jornal: los kilos no entran al pago. */
   promedio_kg_gajo: number;
   peso_kg: number;
   precio_unit_kg: number;
+  /**
+   * Lo PAGADO. Por kilo es `peso_kg × precio_unit_kg`; por jornal es la tarifa
+   * pactada, o `0` si otra tarjeta u otro jornal del día ya pagó.
+   */
   total: number;
+
+  // ─── Cosecha por jornal (2026-12-21) ──────────────────────────────────
+  /** `POR_PALMA` es por kilo. Opcional: backend anterior al despliegue. */
+  tipo_pago?: TipoPagoJornal;
+  /** La tarifa registrada. Igual a `total` cuando no hubo absorción. */
+  total_registrado?: number;
+  /** El día lo pagó otra tarjeta de cosecha u otro jornal. */
+  absorbido?: boolean;
 }
 
 export interface DetalleLaborJornal {
   labor_id: number;
   labor_nombre: string;
   categoria: 'PALMA' | 'FINCA';
+  /**
+   * 2026-12-21 — Ahora es el real del jornal. Antes llegaba `JORNAL_FIJO`
+   * solo en las labores de finca y `POR_PALMA` en todo lo demás.
+   */
   tipo_pago: string;
   lote: string | null;
   sublote: string | null;
+  /**
+   * 2026-12-21 — Son **jornales** (`unidad: 'jornal'`) cuando la labor se pagó
+   * por jornal, también en palma. Antes toda labor de palma contaba palmas.
+   */
   unidades: number;
   unidad: string;
   precio_unit: number;
+  /**
+   * 2026-12-21 — Pasó a ser lo PAGADO, con el jornal único por día aplicado.
+   * Con `absorbidos > 0`, `unidades × precio_unit` ya no da este número: la
+   * diferencia es `total_registrado − total`.
+   */
   total: number;
+  /** 2026-12-21 — La suma registrada del grupo, antes del jornal único. */
+  total_registrado?: number;
+  /** 2026-12-21 — Cuántos jornales del grupo quedaron en 0. */
+  absorbidos?: number;
 }
 
 export interface DetalleLaboresOperario {
@@ -2846,18 +2941,31 @@ export interface PlanillaDiariaFilaCosecha {
   lote: string;
   colaboradores: PlanillaDiariaColaborador[];
   gajos: number;
-  /** null si la cosecha no tiene peso confirmado. */
+  /** null si la cosecha no tiene peso confirmado, o si va por jornal. */
   kilos: string | null;
-  /** null si sin peso. */
+  /** null si sin peso, o si va por jornal. */
   promedio: string | null;
-  precio: string;
-  /** null si sin peso. */
+  /** null si va por jornal: no hay precio por kg que mostrar. */
+  precio: string | null;
+  /**
+   * null si sin peso. Por jornal (2026-12-21) es la suma de las tarifas
+   * REGISTRADAS, no lo pagado después del jornal único por día.
+   */
   total: string | null;
   num_colaboradores: number;
-  /** null si sin valor total. */
+  /**
+   * null si sin valor total, o si por jornal los miembros no cobran lo mismo.
+   */
   pago_por_colaborador: string | null;
   /** Suma de valores de cosecha_cuadrilla solo para colaboradores internos. */
   col_neto: string;
+  /**
+   * 2026-12-21 — Toda la cuadrilla se paga por jornal. La fila vale la suma de
+   * las tarifas y `kilos`, `promedio` y `precio` pueden llegar en `null`.
+   *
+   * Opcional: falta en un backend anterior al despliegue.
+   */
+  es_por_jornal?: boolean;
 }
 
 /**

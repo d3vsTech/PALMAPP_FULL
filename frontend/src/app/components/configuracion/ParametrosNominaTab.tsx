@@ -41,6 +41,7 @@ const FORM_VACIO = {
   /** Jornal único por día: el interruptor y su fecha de vigencia. */
   jornalUnicoActivo: false,
   jornalUnicoDesde: '',
+  jornalUnicoTercerosDesde: '',
   /** Cómo nace el interruptor del complemento de salario mínimo. */
   complementoSmlvModo: 'POR_PERIODO' as ComplementoSmlvModo,
 };
@@ -58,6 +59,7 @@ function apiToForm(data: ConfiguracionNomina): FormState {
     fechaFinMes: String(data.dia_fin_q2),
     jornalUnicoActivo: Boolean(data.jornal_unico_diario_desde),
     jornalUnicoDesde: data.jornal_unico_diario_desde ?? '',
+    jornalUnicoTercerosDesde: data.jornal_unico_diario_terceros_desde ?? '',
     complementoSmlvModo: data.complemento_smlv_modo ?? 'POR_PERIODO',
   };
 }
@@ -76,10 +78,22 @@ function formToPayload(
   f: FormState,
   cargado: string | null | undefined,
   complementoCargado: ComplementoSmlvModo | undefined,
+  tercerosCargado: string | null | undefined,
 ): ConfiguracionNominaPayload {
   const deseado = f.jornalUnicoActivo ? f.jornalUnicoDesde : null;
   const jornalUnico =
     deseado === (cargado ?? null) ? {} : { jornal_unico_diario_desde: deseado };
+  /*
+   * La vigencia de contratistas viaja sola, con el mismo criterio: solo si el
+   * usuario la movio. Apagar la regla general ya la apaga en el backend, y
+   * encenderla la iguala cuando los contratistas aun no tienen fecha propia,
+   * asi que mandarla de mas pisaria esa logica.
+   */
+  const deseadoTerceros = f.jornalUnicoActivo ? (f.jornalUnicoTercerosDesde || null) : null;
+  const jornalUnicoTerceros =
+    tercerosCargado === undefined || deseadoTerceros === (tercerosCargado ?? null)
+      ? {}
+      : { jornal_unico_diario_terceros_desde: deseadoTerceros };
   // Mismo criterio que el jornal único: con el backend sin desplegar el GET
   // no trae el campo, y mandarlo igual pisaría un default que nadie tocó.
   const complemento =
@@ -94,6 +108,7 @@ function formToPayload(
       dia_inicio_q2: Number(f.fechaInicioMes),
       dia_fin_q2: Number(f.fechaFinMes),
       ...jornalUnico,
+      ...jornalUnicoTerceros,
       ...complemento,
     };
   }
@@ -104,6 +119,7 @@ function formToPayload(
     dia_inicio_q2: Number(f.fechaInicioQuincena2),
     dia_fin_q2: Number(f.fechaFinQuincena2),
     ...jornalUnico,
+    ...jornalUnicoTerceros,
     ...complemento,
   };
 }
@@ -165,6 +181,12 @@ export function ParametrosNominaTab() {
   const [jornalUnicoCargado, setJornalUnicoCargado] = useState<string | null | undefined>(undefined);
   /** Lo que el GET trajo en `complemento_smlv_modo`. `undefined` = sin desplegar. */
   const [complementoCargado, setComplementoCargado] = useState<ComplementoSmlvModo | undefined>(undefined);
+  /**
+   * Lo que el GET trajo en `jornal_unico_diario_terceros_desde` (2026-12-21).
+   * `undefined` = backend sin desplegar, y entonces el campo ni se muestra ni
+   * se manda.
+   */
+  const [tercerosCargado, setTercerosCargado] = useState<string | null | undefined>(undefined);
 
   useEffect(() => {
     cached('config:parametros-nomina', () => configuracionApi.configuracionNomina.obtener())
@@ -172,6 +194,7 @@ export function ParametrosNominaTab() {
         setParametros(apiToForm(res.data));
         setJornalUnicoCargado(res.data.jornal_unico_diario_desde);
         setComplementoCargado(res.data.complemento_smlv_modo);
+        setTercerosCargado(res.data.jornal_unico_diario_terceros_desde);
       })
       .catch((e: any) => {
         toast.error(e?.message ?? 'No se pudieron cargar los parámetros de nómina');
@@ -189,7 +212,7 @@ export function ParametrosNominaTab() {
     }
     try {
       const res = await configuracionApi.configuracionNomina.actualizar(
-        formToPayload(parametros, jornalUnicoCargado, complementoCargado),
+        formToPayload(parametros, jornalUnicoCargado, complementoCargado, tercerosCargado),
       );
       // El PUT devuelve la configuración completa, pero si no hace eco del
       // campo nuevo, rehidratar a secas apagaría el interruptor justo después
@@ -202,6 +225,11 @@ export function ParametrosNominaTab() {
           ...desdeApi,
           ...(eco === undefined
             ? { jornalUnicoActivo: prev.jornalUnicoActivo, jornalUnicoDesde: prev.jornalUnicoDesde }
+            : {}),
+          /* Mismo criterio para la vigencia de contratistas: sin eco del
+             backend, lo que el usuario escribio se conserva en pantalla. */
+          ...(res.data.jornal_unico_diario_terceros_desde === undefined
+            ? { jornalUnicoTercerosDesde: prev.jornalUnicoTercerosDesde }
             : {}),
           ...(ecoComplemento === undefined
             ? { complementoSmlvModo: prev.complementoSmlvModo }
@@ -330,19 +358,44 @@ export function ParametrosNominaTab() {
           </div>
 
           {parametros.jornalUnicoActivo && (
-            <div className="max-w-xs space-y-2">
-              <Label htmlFor="jornal-unico-desde">Aplica desde</Label>
-              <Input
-                id="jornal-unico-desde"
-                type="date"
-                value={parametros.jornalUnicoDesde}
-                onChange={(e) =>
-                  setParametros((prev) => ({ ...prev, jornalUnicoDesde: e.target.value }))
-                }
-              />
-              <p className="text-xs text-muted-foreground">
-                Los días anteriores a esta fecha se liquidan como siempre.
-              </p>
+            <div className="flex flex-wrap gap-6">
+              <div className="max-w-xs space-y-2">
+                <Label htmlFor="jornal-unico-desde">Aplica desde</Label>
+                <Input
+                  id="jornal-unico-desde"
+                  type="date"
+                  value={parametros.jornalUnicoDesde}
+                  onChange={(e) =>
+                    setParametros((prev) => ({ ...prev, jornalUnicoDesde: e.target.value }))
+                  }
+                />
+                <p className="text-xs text-muted-foreground">
+                  Los días anteriores a esta fecha se liquidan como siempre.
+                </p>
+              </div>
+              {/* 2026-12-21 — Los operarios de contratista tienen su propia
+                  fecha para no mover el desglose de actas ya liquidadas. Si el
+                  backend todavia no expone el campo, el formulario no lo
+                  muestra ni lo manda. */}
+              {tercerosCargado !== undefined && (
+                <div className="max-w-xs space-y-2">
+                  <Label htmlFor="jornal-unico-terceros-desde">Contratistas: desde</Label>
+                  <Input
+                    id="jornal-unico-terceros-desde"
+                    type="date"
+                    value={parametros.jornalUnicoTercerosDesde}
+                    onChange={(e) =>
+                      setParametros((prev) => ({
+                        ...prev,
+                        jornalUnicoTercerosDesde: e.target.value,
+                      }))
+                    }
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Vacío: la regla no aplica a los operarios de contratista.
+                  </p>
+                </div>
+              )}
             </div>
           )}
 

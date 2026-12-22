@@ -269,11 +269,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // ─── Login ────────────────────────────────────────────────────────────────
 
   const login = async (email: string, password: string, isSuperAdmin = false): Promise<string> => {
+    /*
+     * El correo entra tal cual lo escribio el usuario, con la mayuscula que el
+     * teclado del movil pone en la primera letra y con el espacio que deja el
+     * autocompletado. Se manda normalizado para que "Juan@Finca.com " y
+     * "juan@finca.com" sean la misma cuenta. La clave no se toca.
+     */
+    const correo = email.trim().toLowerCase();
+
     if (isSuperAdmin) {
       // Login super admin → POST /api/v1/auth/login
       const res = await http<any>('/v1/auth/login', {
         method: 'POST',
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email: correo, password }),
       });
 
       saveToken(res.token);
@@ -294,7 +302,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Login de finca → POST /api/v1/tenant-auth/login
     const res = await http<any>('/v1/tenant-auth/login', {
       method: 'POST',
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ email: correo, password }),
     });
 
     saveToken(res.token);

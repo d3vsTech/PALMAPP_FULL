@@ -45,6 +45,7 @@ import {
   nominaApi,
   NominaTerceroActaDetalle,
   DetalleLaboresOperario,
+  DetalleLaborJornal,
   NominaConcepto,
   NominaErrorCodes,
 } from '../../../api/nomina';
@@ -56,6 +57,30 @@ function toNumber(v: string | number | null | undefined): number {
   if (v == null) return 0;
   if (typeof v === 'number') return v;
   return parseFloat(v) || 0;
+}
+
+/**
+ * Celda de total de un grupo de jornales del acta.
+ *
+ * Desde el jornal unico para contratistas (2026-12-21), `total` es lo PAGADO y
+ * `unidades x precio_unit` ya no siempre da esa cifra: la diferencia son los
+ * jornales del grupo que el mismo dia dejaron de sumar. Sin la nota, el acta
+ * parece mal sumada.
+ */
+function TotalJornalActa({ fila }: { fila: DetalleLaborJornal }) {
+  const absorbidos = fila.absorbidos ?? 0;
+  if (absorbidos <= 0) return <>${fila.total.toLocaleString('es-CO')}</>;
+  return (
+    <>
+      <span className="text-muted-foreground line-through">
+        ${Number(fila.total_registrado ?? fila.total).toLocaleString('es-CO')}
+      </span>{' '}
+      ${fila.total.toLocaleString('es-CO')}
+      <span className="block text-[11px] font-normal text-muted-foreground">
+        Mismo día: se paga un solo jornal
+      </span>
+    </>
+  );
 }
 
 /** El acta sin liquidar no tiene comprobante que imprimir (doc §7.8). */
@@ -776,12 +801,33 @@ export default function LiquidarTerceroDetalle() {
                                       <td className={`${td} text-right tabular-nums`}>
                                         {c.peso_kg > 0 ? c.peso_kg.toLocaleString('es-CO') : '—'}
                                       </td>
+                                      {/* Cosecha por jornal (2026-12-21): no hay
+                                          precio por kg, y la tarjeta puede no
+                                          pagar si el dia ya lo pago otra. */}
                                       <td className={`${td} text-right tabular-nums text-muted-foreground`}>
-                                        ${c.precio_unit_kg.toLocaleString('es-CO')}
-                                        <span className="ml-0.5 text-xs">/kg</span>
+                                        {c.tipo_pago === 'JORNAL_FIJO' ? (
+                                          'Jornal'
+                                        ) : (
+                                          <>
+                                            ${c.precio_unit_kg.toLocaleString('es-CO')}
+                                            <span className="ml-0.5 text-xs">/kg</span>
+                                          </>
+                                        )}
                                       </td>
                                       <td className={`${td} pr-5 text-right tabular-nums text-foreground`}>
-                                        ${c.total.toLocaleString('es-CO')}
+                                        {c.absorbido ? (
+                                          <>
+                                            <span className="text-muted-foreground line-through">
+                                              ${Number(c.total_registrado ?? 0).toLocaleString('es-CO')}
+                                            </span>{' '}
+                                            <span className="text-muted-foreground">$0</span>
+                                            <span className="block text-[11px] font-normal text-muted-foreground">
+                                              Mismo día
+                                            </span>
+                                          </>
+                                        ) : (
+                                          <>${c.total.toLocaleString('es-CO')}</>
+                                        )}
                                       </td>
                                     </tr>
                                   ))}
@@ -822,7 +868,7 @@ export default function LiquidarTerceroDetalle() {
                                           <span className="ml-0.5 text-xs">/{j.unidad}</span>
                                         </td>
                                         <td className={`${td} pr-5 text-right tabular-nums text-foreground`}>
-                                          ${j.total.toLocaleString('es-CO')}
+                                          <TotalJornalActa fila={j} />
                                         </td>
                                       </tr>
                                     ))}
@@ -856,7 +902,7 @@ export default function LiquidarTerceroDetalle() {
                                         ${j.precio_unit.toLocaleString('es-CO')}
                                       </td>
                                       <td className={`${td} pr-5 text-right tabular-nums text-foreground`}>
-                                        ${j.total.toLocaleString('es-CO')}
+                                        <TotalJornalActa fila={j} />
                                       </td>
                                     </tr>
                                   ))}

@@ -40,7 +40,8 @@ import {
   type TipoLaborPalma,
   type CategoriaLabor,
 } from '../../../api/configuracion';
-import { cached } from '../../../api/cache';
+import { cached, invalidate } from '../../../api/cache';
+import { limpiarCachePreciosLabores } from './PreciosLaboresTab';
 import { TabLoadingGate } from './TabLoadingGate';
 
 /**
@@ -65,6 +66,9 @@ type FormState = {
   /** Solo en 'crear-trabajo': la labor fija bajo la que cuelga el trabajo. */
   labor_id: number | null;
 };
+
+/** Clave del listado en la cache en memoria de `api/cache`. */
+const CACHE_KEY_LABORES = 'config:labores';
 
 const FORM_VACIO: FormState = { nombre: '', tipo_pago: 'POR_PALMA', labor_id: null };
 
@@ -106,8 +110,18 @@ export function LaboresTab() {
 
   const { confirmDelete, ConfirmDeleteDialog } = useConfirmDelete();
 
+  /**
+   * El listado se sirve de una cache de 60s, y el precio de la labor se sirve
+   * de otra. Sin tirarlas, al salir y volver a la pantalla el cambio recien
+   * guardado se ve con el valor viejo y parece que no se guardo.
+   */
+  const refrescarCaches = () => {
+    invalidate(CACHE_KEY_LABORES);
+    limpiarCachePreciosLabores();
+  };
+
   useEffect(() => {
-    cached('config:labores', () => configuracionApi.labores.listar({ per_page: 100 }))
+    cached(CACHE_KEY_LABORES, () => configuracionApi.labores.listar({ per_page: 100 }))
       .then((res) => setLabores(res.data ?? []))
       .catch((e: any) => toast.error(e?.message ?? 'No se pudieron cargar las labores'))
       .finally(() => setLoading(false));
@@ -159,6 +173,7 @@ export function LaboresTab() {
       });
       setExpandidas((prev) => new Set(prev).add(laborId));
       setVersionTrabajos((v) => v + 1);
+      refrescarCaches();
       toast.success('Trabajo creado');
       cerrarModal();
     } catch (e: any) {
@@ -200,6 +215,7 @@ export function LaboresTab() {
           : { nombre: formData.nombre.trim(), tipo_pago: formData.tipo_pago };
         const res = await configuracionApi.labores.editar(labor.id, payload);
         setLabores((prev) => prev.map((l) => (l.id === labor.id ? res.data : l)));
+        refrescarCaches();
         toast.success(res.message ?? 'Labor actualizada');
       } else {
         const categoria: CategoriaLabor = modo.kind === 'crear-palma' ? 'PALMA' : 'FINCA';
@@ -211,6 +227,7 @@ export function LaboresTab() {
         };
         const res = await configuracionApi.labores.crear(payload);
         setLabores((prev) => [...prev, res.data]);
+        refrescarCaches();
         toast.success(res.message ?? 'Labor creada');
       }
       cerrarModal();
@@ -236,6 +253,7 @@ export function LaboresTab() {
         try {
           await configuracionApi.labores.eliminar(labor.id);
           setLabores((prev) => prev.filter((l) => l.id !== labor.id));
+          refrescarCaches();
           toast.success('Labor eliminada');
         } catch (e: any) {
           if (e?.code === ConfiguracionErrorCodes.LABOR_DEL_SISTEMA) {

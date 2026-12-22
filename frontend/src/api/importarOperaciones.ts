@@ -140,6 +140,12 @@ export interface ValorPorPersona {
   /** Solo en cosechas. */
   valor_calculado?: string | null;
   peso_calculado?: string | null;
+  /**
+   * 2026-12-21 — Con qué modalidad queda esta persona en la cosecha.
+   * `POR_PALMA` es por kilo. Una fila cuya cuadrilla va toda por jornal no
+   * necesita precio ni promedio del lote para ser liquidable.
+   */
+  tipo_pago?: 'POR_PALMA' | 'JORNAL_FIJO' | null;
   sync_uuid?: string;
 }
 
@@ -193,9 +199,12 @@ export interface CalculoCosechaFila {
 }
 
 /**
- * Si la nómina podrá pagar esa cosecha. Paga por **gajos**
+ * Si la nómina podrá pagar esa cosecha. Por kilo paga por **gajos**
  * (`gajos / N × promedio kg/gajo × precio del lote del año`), nunca por kilos
  * ni por el `valor_total` del archivo.
+ *
+ * 2026-12-21 — Una cuadrilla toda por jornal cobra la tarifa de la labor, así
+ * que ya no recibe `SIN_PRECIO_ANIO` ni `SIN_PROMEDIO_ANIO`.
  */
 export interface LiquidableCosecha {
   ok: boolean;

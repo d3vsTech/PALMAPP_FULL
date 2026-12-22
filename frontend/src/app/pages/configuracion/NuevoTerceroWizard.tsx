@@ -93,9 +93,14 @@ function asApiError(e: unknown): Partial<ApiError> {
 function laboresDePalmaOrdenadas(labores: LaborContextoItem[]): LaborContextoItem[] {
   return labores
     .filter((l) => l.categoria === 'PALMA')
-    .filter((l) => !(
-      (l.tipo === 'COSECHA' || l.tipo === 'FERTILIZACION') && l.tipo_pago === 'POR_PALMA'
-    ))
+    /*
+     * 2026-12-21 — La cosecha entra siempre, con la finca por kilo o por
+     * jornal: el contratista puede ir en la otra modalidad y el acta ya lo
+     * respeta. Antes el filtro la sacaba y no había dónde elegirlo.
+     * Fertilización sigue fuera cuando la finca va por palma: su precio sale
+     * de la escala de gramos, que tiene su propia sección arriba.
+     */
+    .filter((l) => !(l.tipo === 'FERTILIZACION' && l.tipo_pago === 'POR_PALMA'))
     .sort((a, b) => {
       if (a.tipo === 'OTROS') return 1;
       if (b.tipo === 'OTROS') return -1;
@@ -149,6 +154,47 @@ export type PrecioSublabor = {
 export type TipoPagoOverride = 'HEREDAR' | 'POR_PALMA' | 'JORNAL_FIJO';
 
 /**
+ * Con qué modalidad cobra este tercero la labor.
+ *
+ * `HEREDAR` no es una modalidad: significa que no hay override y manda la del
+ * catálogo de la finca. La pantalla y el guardado tienen que resolverla antes
+ * de decidir qué control mostrar y qué mandar.
+ */
+export function modalidadEfectiva(labor: PrecioLaborPalma): 'POR_PALMA' | 'JORNAL_FIJO' {
+  return labor.tipoPago === 'HEREDAR' ? labor.tipoPagoCatalogo : labor.tipoPago;
+}
+
+/** La labor fija COSECHA, que tiene su propia sección en la pantalla. */
+export function esLaborCosecha(labor: PrecioLaborPalma): boolean {
+  return labor.tipoLabor === 'COSECHA';
+}
+
+/**
+ * Si hay que guardarle un override de labor a este tercero.
+ *
+ * La regla general es "precio en 0 = sin pacto, cobra lo de la finca". La
+ * cosecha por kilo es la excepción: su monto no vive aquí sino en la tabla por
+ * lote, así que el override existe solo para fijar la modalidad y se guarda
+ * con el precio en 0. Sin esto, pactar por kilo con una finca que va por
+ * jornal borraría el override y la dejaría otra vez por jornal.
+ */
+export function cosechaPorJornalSinValor(precios: PreciosLabores): boolean {
+  const cosecha = precios.palma.find(esLaborCosecha);
+  if (!cosecha || modalidadEfectiva(cosecha) !== 'JORNAL_FIJO') return false;
+  /*
+   * El backend toma un override en 0 como "lo pactado" y registra la cosecha
+   * en 0.00 sin advertir nada, asi que el cero se tiene que atajar aqui.
+   */
+  return cosecha.precio <= 0;
+}
+
+export function requiereOverride(labor: PrecioLaborPalma): boolean {
+  if (labor.tipoPago === 'HEREDAR') return labor.precio > 0;
+  if (esLaborCosecha(labor) && labor.tipoPago === 'POR_PALMA') return true;
+  return labor.precio > 0;
+}
+
+/**
  * Labor de PALMA del catálogo del tenant con el precio pactado para este
  * tercero. Se arma desde `labores_contexto`, no a mano: así aparecen Otros
  * y las labores propias de la finca, no solo las tres fijas.
@@ -156,6 +202,12 @@ export type TipoPagoOverride = 'HEREDAR' | 'POR_PALMA' | 'JORNAL_FIJO';
 export type PrecioLaborPalma = {
   laborId: number;
   laborNombre: string;
+  /**
+   * `tipo` de la labor fija del catálogo, `null` en una labor custom. La
+   * cosecha necesita distinguirse: su precio por kilo no vive aquí sino en la
+   * tabla por lote, así que la pantalla le arma un control propio.
+   */
+  tipoLabor?: string | null;
   /** Modo del catálogo; decide si el precio es por palma o por jornal. */
   tipoPagoCatalogo: 'POR_PALMA' | 'JORNAL_FIJO';
   /** Lo que el tenant paga a sus colaboradores. Solo referencia. */
@@ -281,6 +333,27 @@ export function Paso2({ precios, onChange }: { precios: PreciosLabores; onChange
     onChange({ ...precios, abonada: [...precios.abonada, { gramosMinimo: min, gramosMaximo: min + 500, precioPorPalma: 0 }] });
   };
 
+  /*
+   * La cosecha no se pinta como una tarjeta más: su precio vive en dos sitios
+   * distintos según la modalidad, la tabla por lote o un valor de jornal, así
+   * que la sección "Cosecha" de arriba las muestra y las demás labores de
+   * palma siguen con su tarjeta de siempre.
+   */
+  const laborCosecha = precios.palma.find(esLaborCosecha) ?? null;
+  const cosechaPorJornal =
+    laborCosecha != null && modalidadEfectiva(laborCosecha) === 'JORNAL_FIJO';
+  const laboresConTarjeta = precios.palma.filter((l) => !esLaborCosecha(l));
+
+  const cambiarCosecha = (cambio: Partial<PrecioLaborPalma>) => {
+    if (!laborCosecha) return;
+    onChange({
+      ...precios,
+      palma: precios.palma.map((l) =>
+        l.laborId === laborCosecha.laborId ? { ...l, ...cambio } : l,
+      ),
+    });
+  };
+
   return (
     <Card className="overflow-hidden">
       <CardHeader className="border-b">
@@ -302,11 +375,75 @@ export function Paso2({ precios, onChange }: { precios: PreciosLabores; onChange
                 <AccordionTrigger className="hover:no-underline py-0">
                   <div className="text-left">
                     <p className="font-semibold text-sm">Cosecha</p>
-                    <p className="text-xs text-muted-foreground mt-0.5">Precio por kg de fruto cosechado por lote</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      {cosechaPorJornal
+                        ? 'Precio por jornal fijo'
+                        : 'Precio por kg de fruto cosechado por lote'}
+                    </p>
                   </div>
                 </AccordionTrigger>
               </CardHeader>
               <AccordionContent>
+                {/* 2026-12-21 — El contratista puede cobrar la cosecha en otra
+                    modalidad que la finca, y el acta ya lo respeta. Sin este
+                    selector solo se podía pactar por jornal si la finca entera
+                    estaba por jornal. */}
+                {laborCosecha && (
+                  <div className="border-b border-border p-4">
+                    <div className="max-w-xs space-y-2">
+                      <Label htmlFor="modalidad-cosecha-tercero">Cómo cobra la cosecha</Label>
+                      <Select
+                        value={laborCosecha.tipoPago}
+                        onValueChange={(v: TipoPagoOverride) => cambiarCosecha({ tipoPago: v })}
+                      >
+                        <SelectTrigger id="modalidad-cosecha-tercero">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="HEREDAR">
+                            Igual que la finca (
+                            {laborCosecha.tipoPagoCatalogo === 'POR_PALMA' ? 'por kilo' : 'por jornal'})
+                          </SelectItem>
+                          <SelectItem value="POR_PALMA">Por kilo</SelectItem>
+                          <SelectItem value="JORNAL_FIJO">Por jornal</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+                )}
+                {cosechaPorJornal && laborCosecha ? (
+                  <CardContent className="p-4">
+                    <div className="max-w-md space-y-3">
+                      <Label htmlFor="precio-cosecha-jornal-tercero">Valor por jornal</Label>
+                      <div className="flex items-center gap-2">
+                        <span className="text-muted-foreground">$</span>
+                        <Input
+                          id="precio-cosecha-jornal-tercero"
+                          type="number"
+                          step="1"
+                          min="0"
+                          value={laborCosecha.precio || ''}
+                          onChange={(e) =>
+                            cambiarCosecha({ precio: parseFloat(e.target.value) || 0 })
+                          }
+                          className="text-lg font-semibold"
+                          placeholder="0"
+                        />
+                        <span className="text-muted-foreground">/jornal</span>
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        Cada operario del contratista cobra este valor por día cosechado,
+                        sin importar en cuántos lotes trabajó.
+                      </p>
+                      {laborCosecha.precio <= 0 && (
+                        <p className="text-xs text-destructive">
+                          Escribe el valor del jornal. En cero, las cosechas de este
+                          contratista se registran en $0 y nadie avisa.
+                        </p>
+                      )}
+                    </div>
+                  </CardContent>
+                ) : (
                 <CardContent className="overflow-x-auto p-0">
                   <table className="w-full text-sm">
                     <thead className="bg-muted/50">
@@ -338,6 +475,7 @@ export function Paso2({ precios, onChange }: { precios: PreciosLabores; onChange
                     </tbody>
                   </table>
                 </CardContent>
+                )}
               </AccordionContent>
             </Card>
           </AccordionItem>
@@ -384,8 +522,11 @@ export function Paso2({ precios, onChange }: { precios: PreciosLabores; onChange
             </Card>
           </AccordionItem>
 
-          {precios.palma.map((labor, idxLabor) => {
-            const porPalma = labor.tipoPagoCatalogo === 'POR_PALMA';
+          {laboresConTarjeta.map((labor) => {
+            const idxLabor = precios.palma.indexOf(labor);
+            /* Con el override del contratista, no con el de la finca: si lo
+               tiene pactado por jornal, el campo pide un jornal. */
+            const porPalma = modalidadEfectiva(labor) === 'POR_PALMA';
             const unidad = porPalma ? '/palma' : '/jornal';
             // Los trabajos de la labor van dentro de su propia tarjeta, igual
             // que en Configuración → Precios de Labores.
@@ -880,6 +1021,7 @@ export default function NuevoTerceroWizard() {
           .map((l) => ({
             laborId: l.id,
             laborNombre: l.nombre,
+            tipoLabor: l.tipo ?? null,
             tipoPagoCatalogo: l.tipo_pago,
             precioRef: l.precio_palma == null ? null : Number(l.precio_palma),
             precio: 0,
@@ -956,7 +1098,12 @@ export default function NuevoTerceroWizard() {
   const epsOptions: string[] | null = bundleListo ? bundle.eps.map((e) => e.nombre) : null;
   const arlOptions: string[] | null = bundleListo ? bundle.arl.map((a) => a.nombre) : null;
 
-  const pasoValido = paso === 1 ? !!datos.nit && !!datos.razonSocial : true;
+  const pasoValido =
+    paso === 1
+      ? !!datos.nit && !!datos.razonSocial
+      : paso === 2
+      ? !cosechaPorJornalSinValor(precios)
+      : true;
 
   const totalPreciosConfigurados = [
     precios.cosecha.some(c => c.precioPorKg > 0),
@@ -1026,7 +1173,7 @@ export default function NuevoTerceroWizard() {
       const laborPreciosPayload: WizardCompletePayload['labor_precios'] = [];
 
       // Labores de PALMA — el labor_id ya viene del catálogo.
-      for (const l of precios.palma.filter((l) => l.precio > 0)) {
+      for (const l of precios.palma.filter((l) => requiereOverride(l))) {
         laborPreciosPayload.push({
           labor_id: l.laborId,
           precio_palma: l.precio,
