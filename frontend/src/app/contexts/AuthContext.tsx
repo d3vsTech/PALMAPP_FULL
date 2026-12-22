@@ -84,9 +84,60 @@ const BASE_URL = API_URL;
 
 // ─── HTTP helper ──────────────────────────────────────────────────────────────
 
-async function http<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const token = localStorage.getItem(TOKEN_KEY);
-  const tenantId = localStorage.getItem(TENANT_KEY);
+/**
+ * El POST de login, con el correo tal cual y una segunda oportunidad.
+ *
+ * 2026-12-22 — Mandarlo normalizado a minúsculas dejó fuera a una cuenta
+ * registrada como "Fincalavictoria…@gmail.com": el backend compara el correo
+ * distinguiendo mayúsculas. Así que primero va lo que el usuario escribió,
+ * que es lo que el backend acepta hoy, y solo si responde 401 se reintenta en
+ * minúsculas, que es lo que arregla al que escribe "Juan@Finca.com" en una
+ * cuenta guardada en minúsculas. El espacio del autocompletado siempre se
+ * quita. La clave no se toca.
+ *
+ * El reintento se cae solo cuando el backend compare sin distinguir
+ * mayúsculas; mientras tanto cuesta un intento más del límite por ventana.
+ */
+async function autenticar(
+  ruta: string,
+  email: string,
+  password: string,
+): Promise<any> {
+  const original = email.trim();
+  const minusculas = original.toLowerCase();
+  const pedir = (correo: string) =>
+    http<any>(
+      ruta,
+      { method: 'POST', body: JSON.stringify({ email: correo, password }) },
+      true,
+    );
+
+  try {
+    return await pedir(original);
+  } catch (e) {
+    const status = (e as { status?: number }).status;
+    if (status !== 401 || original === minusculas) throw e;
+    return pedir(minusculas);
+  }
+}
+
+/**
+ * `sinSesion` manda la petición sin `Authorization` ni `X-Tenant-Id`.
+ *
+ * 2026-12-22 — Lo usa el login. Adjuntarlos ahí hacía que quien tuviera
+ * guardada otra finca no pudiera entrar con una cuenta ajena a ese tenant: el
+ * backend respondía 401 y la pantalla decía "Credenciales inválidas", con la
+ * clave buena. Se notaba en una sola cuenta, la que no pertenecía al tenant
+ * que quedó en `localStorage`, y desaparecía en una ventana de incógnito
+ * recién abierta.
+ */
+async function http<T>(
+  path: string,
+  options: RequestInit = {},
+  sinSesion = false,
+): Promise<T> {
+  const token = sinSesion ? null : localStorage.getItem(TOKEN_KEY);
+  const tenantId = sinSesion ? null : localStorage.getItem(TENANT_KEY);
 
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -269,20 +320,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // ─── Login ────────────────────────────────────────────────────────────────
 
   const login = async (email: string, password: string, isSuperAdmin = false): Promise<string> => {
-    /*
-     * El correo entra tal cual lo escribio el usuario, con la mayuscula que el
-     * teclado del movil pone en la primera letra y con el espacio que deja el
-     * autocompletado. Se manda normalizado para que "Juan@Finca.com " y
-     * "juan@finca.com" sean la misma cuenta. La clave no se toca.
-     */
-    const correo = email.trim().toLowerCase();
-
     if (isSuperAdmin) {
       // Login super admin → POST /api/v1/auth/login
-      const res = await http<any>('/v1/auth/login', {
-        method: 'POST',
-        body: JSON.stringify({ email: correo, password }),
-      });
+      const res = await autenticar('/v1/auth/login', email, password);
 
       saveToken(res.token);
       localStorage.setItem(IS_SUPER_KEY, 'true');
@@ -300,13 +340,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     // Login de finca → POST /api/v1/tenant-auth/login
-    const res = await http<any>('/v1/tenant-auth/login', {
-      method: 'POST',
-      body: JSON.stringify({ email: correo, password }),
-    });
+    const res = await autenticar('/v1/tenant-auth/login', email, password);
 
     saveToken(res.token);
     localStorage.removeItem(IS_SUPER_KEY);
+    /*
+     * La finca de la sesión anterior no manda sobre la nueva: sin esto, quien
+     * entra con otra cuenta se queda con el `X-Tenant-Id` de la anterior en
+     * cada petición hasta que elija finca.
+     */
+    localStorage.removeItem(TENANT_KEY);
 
     if (res.requires_tenant_selection) {
       // Múltiples fincas → mostrar selector
