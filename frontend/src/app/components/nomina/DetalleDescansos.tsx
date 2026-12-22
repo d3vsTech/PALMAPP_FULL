@@ -20,6 +20,8 @@ export interface DescansoItem {
   valor_recargo: number;
   porcentaje_recargo: number;
   motivo?: string | null;
+  /** Explicación del backend. En los días suspendidos cita la norma. */
+  observacion?: string | null;
   nombre_festivo?: string | null;
   // Extensiones §9.9 (opcionales)
   nombre?: string;
@@ -31,11 +33,17 @@ export interface DescansoItem {
  * Rótulos de `resultado` (§9.9). `SUSPENDIDO_VACACIONES` llega con PR-L8:
  * el día cae dentro de unas vacaciones que ya pagó Liquidaciones, así que
  * no vale, pero tampoco se perdió.
+ *
+ * 2026-12-22 — `SUSPENDIDO_INCAPACIDAD` es el código del art. 173 num. 3 y
+ * cubre todo contrato suspendido, no solo la incapacidad: un permiso no
+ * remunerado cae ahí y decía "Suspendido por incapacidad". El rótulo quedó
+ * neutro; el detalle sale de `motivo` u `observacion` cuando el backend los
+ * manda.
  */
 const RESULTADO_LABEL: Record<string, string> = {
   PAGADO: 'Pagado',
   PERDIDO_INASISTENCIA: 'Perdido por inasistencia',
-  SUSPENDIDO_INCAPACIDAD: 'Suspendido por incapacidad',
+  SUSPENDIDO_INCAPACIDAD: 'Contrato suspendido',
   SUSPENDIDO_VACACIONES: 'En vacaciones',
 };
 
@@ -86,7 +94,10 @@ export function DetalleDescansos({
                 <tr key={d.fecha}>
                   <td className={`${e.td} whitespace-nowrap tabular-nums text-muted-foreground`}>{formatFecha(d.fecha)}</td>
                   <td className={e.td}>{d.tipo === 'DOMINICAL' ? 'Dominical' : 'Festivo'}</td>
-                  <td className={`${e.td} ${esPagado ? 'text-muted-foreground' : 'text-foreground'}`}>
+                  <td
+                    className={`${e.td} ${esPagado ? 'text-muted-foreground' : 'text-foreground'}`}
+                    title={d.observacion ?? undefined}
+                  >
                     {esPagado
                       ? (d.nombre ?? d.nombre_festivo ?? 'Pagado')
                       : (d.motivo ?? RESULTADO_LABEL[d.resultado ?? ''] ?? d.resultado ?? 'No pagado')}
