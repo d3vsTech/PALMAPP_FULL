@@ -35,6 +35,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import {
   liquidacionFinalApi,
   esBloqueanteForzable,
+  LiquidacionFinalErrorCodes,
   type CodigoAjustable,
   type ColaboradorLiquidable,
   type FichaColaboradorLiquidacion,
@@ -330,6 +331,15 @@ export default function NuevaLiquidacionFinal() {
   const bloqueantesDuros = (preview?.bloqueantes ?? []).filter((b) => !esBloqueanteForzable(b));
   const puedeGuardar =
     !esSimulacion && Boolean(preview) && bloqueantesDuros.length === 0 && !guardando;
+  /**
+   * v1.16 — El preview ya no responde 422 por la autorización: calcula con el
+   * descuento aplicado y manda el bloqueante. Se pinta pegado a la casilla,
+   * que es donde se resuelve, además de la lista de bloqueantes de abajo.
+   */
+  const avisoAutorizacion =
+    bloqueantesDuros.find(
+      (b) => b.code === LiquidacionFinalErrorCodes.DEDUCCION_SIN_AUTORIZACION,
+    )?.mensaje ?? null;
   const volverDesdeFormulario = modoEdicion
     ? `/liquidaciones/liquidacion-final/${liquidacionId}`
     : volverListado;
@@ -669,6 +679,7 @@ export default function NuevaLiquidacionFinal() {
               }
               autorizacionEscrita={f.form.autorizacionEscrita}
               onAutorizacion={(v) => f.setCampo('autorizacionEscrita', v)}
+              avisoAutorizacion={avisoAutorizacion}
               otras={f.otrasDeducciones}
               onAgregarOtra={f.agregarOtraDeduccion}
               onEditarOtra={f.editarOtraDeduccion}
@@ -760,7 +771,9 @@ export default function NuevaLiquidacionFinal() {
 
             {!esSimulacion && bloqueantesDuros.length > 0 && (
               <p className="text-right text-xs text-muted-foreground">
-                Resuelve los puntos en rojo para poder guardar.
+                {avisoAutorizacion && bloqueantesDuros.length === 1
+                  ? 'Confirma la autorización escrita o desmarca los préstamos.'
+                  : 'Resuelve los puntos en rojo para poder guardar.'}
               </p>
             )}
           </div>

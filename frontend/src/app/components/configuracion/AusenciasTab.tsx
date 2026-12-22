@@ -90,7 +90,9 @@ function PuntoColor({ hex, className }: { hex: string | null | undefined; classN
  *    no la empresa.
  *  - Licencias remuneradas (maternidad, paternidad, luto, calamidad,
  *    permiso remunerado) → SÍ acumulan SS y prestaciones.
- *  - Permiso no remunerado / ausencia injustificada / suspensión → NO acumulan.
+ *  - Permiso no remunerado → no cotiza SS, pero desde el 2026-12-21 sí acumula
+ *    prestaciones: no descuenta días de cesantías, prima ni vacaciones.
+ *  - Ausencia injustificada / suspensión → NO acumulan.
  *  - OTRO → conservador.
  */
 function flagsDesdeTipoBase(tipoBase: TipoBaseAusencia): { ss: boolean; prest: boolean } {
@@ -101,9 +103,10 @@ function flagsDesdeTipoBase(tipoBase: TipoBaseAusencia): { ss: boolean; prest: b
     case 'PERMISO_REMUNERADO':
     case 'CALAMIDAD_DOMESTICA':
       return { ss: true, prest: true };
+    case 'PERMISO_NO_REMUNERADO':
+      return { ss: false, prest: true };
     case 'INCAPACIDAD_EPS':
     case 'INCAPACIDAD_ARL':
-    case 'PERMISO_NO_REMUNERADO':
     case 'AUSENCIA_INJUSTIFICADA':
     case 'SUSPENSION_DISCIPLINARIA':
     case 'OTRO':

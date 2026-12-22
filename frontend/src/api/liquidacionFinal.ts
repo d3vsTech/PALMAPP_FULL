@@ -134,12 +134,32 @@ export interface TiempoServicio {
   texto: string;
 }
 
+/**
+ * Un descuento al que le falta la autorización escrita del trabajador
+ * (API_LIQUIDACIONES v1.16). Llega dentro de `DEDUCCION_SIN_AUTORIZACION`, ya
+ * sea como bloqueante del preview, como advertencia de la simulación o en el
+ * 422 de guardar y aprobar.
+ *
+ * `prestamo_id` identifica el préstamo; `indice` es la posición en
+ * `deducciones.otras[]` del payload cuando se trata de una deducción manual.
+ */
+export interface DeduccionSinAutorizacion {
+  codigo: 'PRESTAMO' | 'OTRA_DEDUCCION' | string;
+  prestamo_id?: number;
+  indice?: number;
+  nombre: string;
+  valor: number;
+  saldo_pendiente?: number;
+}
+
 /** Bloqueante del preview o de aprobar. `forzable` decide si admite `forzar`. */
 export interface BloqueanteLiquidacion {
   code: string;
   mensaje: string;
   forzable?: boolean;
   concepto?: CodigoConcepto | string;
+  /** Solo en `DEDUCCION_SIN_AUTORIZACION`: qué descuentos no tienen permiso. */
+  deducciones?: DeduccionSinAutorizacion[];
   nominas?: number[];
   periodos?: unknown[];
   vacaciones?: unknown[];
@@ -652,7 +672,10 @@ export interface OtraDeduccion {
 export interface DeduccionesLiquidacion {
   seguridad_social?: boolean;
   prestamos?: PrestamoADescontar[];
-  /** CST arts. 149-150: sin ella el backend rechaza el descuento. */
+  /**
+   * CST arts. 59, 149 y 151: sin ella el preview calcula igual, pero guardar y
+   * aprobar responden 422 `DEDUCCION_SIN_AUTORIZACION`.
+   */
   autorizacion_escrita?: boolean;
   otras?: OtraDeduccion[];
 }

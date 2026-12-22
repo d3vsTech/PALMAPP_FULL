@@ -386,6 +386,14 @@ export interface ConfiguracionNomina {
    */
   jornal_unico_diario_desde?: string | null;
   /**
+   * 2026-12-21 — Desde qué fecha el jornal único rige para los operarios de
+   * contratista, que tienen su propia vigencia para no cambiar el desglose de
+   * actas ya liquidadas. `null` = no les aplica.
+   *
+   * Opcional: falta en un backend anterior al despliegue.
+   */
+  jornal_unico_diario_terceros_desde?: string | null;
+  /**
    * 2026-12-01 — Valor inicial del interruptor del complemento de salario
    * mínimo. Opcional: un backend sin desplegar no lo trae.
    */
@@ -422,6 +430,15 @@ export interface ConfiguracionNominaPayload {
    * como "no cambies nada", dejando la regla encendida para siempre.
    */
   jornal_unico_diario_desde?: string | null;
+  /**
+   * 2026-12-21 — Vigencia del jornal único para operarios de contratista.
+   *
+   * No hace falta enviarlo: mandando solo `jornal_unico_diario_desde`, el
+   * backend apaga esta cuando se apaga aquella, y la iguala cuando se
+   * enciende la regla y los contratistas todavía no tienen fecha propia. Una
+   * fecha ya fijada no se toca.
+   */
+  jornal_unico_diario_terceros_desde?: string | null;
   /** 2026-12-01 — 422 con cualquier valor fuera del tipo. */
   complemento_smlv_modo?: ComplementoSmlvModo;
 }
@@ -695,17 +712,36 @@ export interface ConstantesLegales {
   liq_auxilio_modo?: 'DEVENGADO_REAL' | 'MENSUAL_COMPLETO';
   /** Días de la fórmula de intereses de cesantías. */
   liq_intereses_dias_modo?: 'DIAS_VINCULACION' | 'DIAS_COMPUTADOS';
-  /** Si permisos no remunerados y suspensiones descuentan días de cesantías (CST 53). */
+  /**
+   * Si la suspensión disciplinaria descuenta días de cesantías (CST art. 53,
+   * que lo permite pero no lo obliga). Default true.
+   *
+   * 2026-12-21 — El permiso no remunerado dejó de descontar en toda
+   * prestación, pase lo que pase con este interruptor, y la ausencia
+   * injustificada se mudó a `liq_descontar_ausencias_injustificadas`. Acá
+   * queda solo la suspensión.
+   */
   liq_descontar_suspensiones?: boolean;
+  /**
+   * Si la ausencia injustificada descuenta días de cesantías. Default true,
+   * que es lo que el sistema hacía fijo hasta el 2026-12-21. El descuento se
+   * apoya en conceptos del Ministerio del Trabajo, que orientan pero no
+   * obligan: por eso la finca puede apagarlo.
+   */
+  liq_descontar_ausencias_injustificadas?: boolean;
   /** Si los días de incapacidad se excluyen del divisor del promedio salarial. */
   liq_promedio_excluye_incapacidad?: boolean;
   /**
-   * Prima de servicios: si permisos no remunerados y suspensiones descuentan
-   * días de la prima. Parámetro aparte del de cesantías porque la doctrina
-   * está dividida (CSJ 1980 y 1990 frente al concepto Mintrabajo 55765/2021).
-   * Default false.
+   * Prima de servicios: si la suspensión disciplinaria descuenta días de la
+   * prima. Parámetro aparte del de cesantías porque la doctrina está dividida
+   * (CSJ 1980 y 1990 frente al concepto Mintrabajo 55765/2021). Default false.
    */
   liq_prima_descontar_suspensiones?: boolean;
+  /**
+   * Prima de servicios: si la ausencia injustificada descuenta días de la
+   * prima. Default true. Es el punto más discutido de los seis.
+   */
+  liq_prima_descontar_ausencias_injustificadas?: boolean;
   /**
    * Vacaciones: si el sábado cuenta como día hábil al contar los 15 días
    * (CST art. 186). Default true, porque las fincas operan de lunes a sábado.
@@ -719,6 +755,17 @@ export interface ConstantesLegales {
    * y si se retira no se le puede exigir reintegro.
    */
   liq_vacaciones_anticipadas?: boolean;
+  /**
+   * Vacaciones: si la suspensión disciplinaria descuenta tiempo de causación
+   * (CST art. 53). Default true, que es lo que descontaba sin parámetro hasta
+   * el 2026-12-21.
+   */
+  liq_vacaciones_descontar_suspensiones?: boolean;
+  /**
+   * Vacaciones: si la ausencia injustificada descuenta tiempo de causación.
+   * Default true.
+   */
+  liq_vacaciones_descontar_ausencias_injustificadas?: boolean;
   /**
    * Valor de la UVT del año (52.374 en 2026, Res. DIAN 000238/2025).
    * El módulo no calcula retención: la usa para avisar cuando una
@@ -734,7 +781,7 @@ export interface ConstantesLegales {
   /**
    * Liquidación final: si se propone descontar el saldo de los préstamos
    * vigentes. Default true. El descuento exige autorización escrita del
-   * trabajador (CST arts. 149 y 150).
+   * trabajador (CST arts. 59, 149 y 151).
    */
   liq_final_descontar_prestamos?: boolean;
 }

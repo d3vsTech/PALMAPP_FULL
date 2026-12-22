@@ -146,6 +146,11 @@ interface PropsDeducciones {
   onPrestamo: (prestamoId: number, descontar: boolean) => void;
   autorizacionEscrita: boolean;
   onAutorizacion: (v: boolean) => void;
+  /**
+   * Mensaje del bloqueante `DEDUCCION_SIN_AUTORIZACION` del preview, si vino.
+   * El preview ya no falla por esto: calcula con el descuento aplicado y avisa.
+   */
+  avisoAutorizacion?: string | null;
   otras: OtraDeduccionTexto[];
   onAgregarOtra: () => void;
   onEditarOtra: (key: string, campo: keyof OtraDeduccionTexto, valor: string | boolean) => void;
@@ -160,6 +165,7 @@ export function PanelDeducciones({
   onPrestamo,
   autorizacionEscrita,
   onAutorizacion,
+  avisoAutorizacion,
   otras,
   onAgregarOtra,
   onEditarOtra,
@@ -293,11 +299,18 @@ export function PanelDeducciones({
               El trabajador autorizó estos descuentos por escrito
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              Los artículos 149 y 150 del Código Sustantivo del Trabajo lo exigen. Sin esta
-              casilla el sistema no deja descontar.
+              Los artículos 59, 149 y 151 del Código Sustantivo del Trabajo lo exigen. Sin esta
+              casilla el sistema no deja guardar.
             </p>
           </div>
         </label>
+      )}
+
+      {avisoAutorizacion && (
+        <div className="flex gap-2 rounded-lg bg-destructive-soft p-3">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" strokeWidth={2} />
+          <p className="text-sm text-foreground">{avisoAutorizacion}</p>
+        </div>
       )}
     </div>
   );

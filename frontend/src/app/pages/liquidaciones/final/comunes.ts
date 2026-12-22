@@ -86,7 +86,7 @@ const MENSAJES: Record<string, string> = {
   [E.DIAS_INDEMNIZACION_REQUERIDOS]:
     'Este caso exige escribir a mano los días de indemnización.',
   [E.DEDUCCION_SIN_AUTORIZACION]:
-    'Descontar exige la autorización escrita del trabajador (CST arts. 149 y 150).',
+    'Descontar exige la autorización escrita del trabajador (CST arts. 59, 149 y 151).',
   [E.PRESTAMO_NO_VIGENTE]: 'Ese préstamo ya no está vigente.',
   [E.LIQUIDACION_FECHA_RETIRO_INVALIDA]:
     'La fecha de retiro no coincide con la terminación del contrato.',

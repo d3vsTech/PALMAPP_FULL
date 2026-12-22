@@ -40,10 +40,14 @@ const FORM_VACIO = {
   liqAuxilioModo: 'DEVENGADO_REAL',
   liqInteresesDiasModo: 'DIAS_VINCULACION',
   liqDescontarSuspensiones: true,
+  liqDescontarAusenciasInjustificadas: true,
   liqPromedioExcluyeIncapacidad: true,
   liqPrimaDescontarSuspensiones: false,
+  liqPrimaDescontarAusenciasInjustificadas: true,
   liqVacacionesSabadoHabil: true,
   liqVacacionesAnticipadas: false,
+  liqVacacionesDescontarSuspensiones: true,
+  liqVacacionesDescontarAusenciasInjustificadas: true,
   uvtVigente: '52374',
   liqFinalDeducirSeguridadSocial: true,
   liqFinalDescontarPrestamos: true,
@@ -110,10 +114,18 @@ function apiToForm(data: ConstantesLegales): FormState {
     liqAuxilioModo:                  data.liq_auxilio_modo ?? 'DEVENGADO_REAL',
     liqInteresesDiasModo:            data.liq_intereses_dias_modo ?? 'DIAS_VINCULACION',
     liqDescontarSuspensiones:        data.liq_descontar_suspensiones ?? true,
+    liqDescontarAusenciasInjustificadas:
+      data.liq_descontar_ausencias_injustificadas ?? true,
     liqPromedioExcluyeIncapacidad:   data.liq_promedio_excluye_incapacidad ?? true,
     liqPrimaDescontarSuspensiones:   data.liq_prima_descontar_suspensiones ?? false,
+    liqPrimaDescontarAusenciasInjustificadas:
+      data.liq_prima_descontar_ausencias_injustificadas ?? true,
     liqVacacionesSabadoHabil:        data.liq_vacaciones_sabado_habil ?? true,
     liqVacacionesAnticipadas:        data.liq_vacaciones_anticipadas ?? false,
+    liqVacacionesDescontarSuspensiones:
+      data.liq_vacaciones_descontar_suspensiones ?? true,
+    liqVacacionesDescontarAusenciasInjustificadas:
+      data.liq_vacaciones_descontar_ausencias_injustificadas ?? true,
     uvtVigente:                      String(data.uvt_vigente ?? 52374),
     liqFinalDeducirSeguridadSocial:  data.liq_final_deducir_seguridad_social ?? true,
     liqFinalDescontarPrestamos:      data.liq_final_descontar_prestamos ?? true,
@@ -144,10 +156,16 @@ function formToPayload(f: FormState): ConstantesLegalesPayload {
     liq_auxilio_modo:                      f.liqAuxilioModo as 'DEVENGADO_REAL' | 'MENSUAL_COMPLETO',
     liq_intereses_dias_modo:               f.liqInteresesDiasModo as 'DIAS_VINCULACION' | 'DIAS_COMPUTADOS',
     liq_descontar_suspensiones:            f.liqDescontarSuspensiones,
+    liq_descontar_ausencias_injustificadas: f.liqDescontarAusenciasInjustificadas,
     liq_promedio_excluye_incapacidad:      f.liqPromedioExcluyeIncapacidad,
     liq_prima_descontar_suspensiones:      f.liqPrimaDescontarSuspensiones,
+    liq_prima_descontar_ausencias_injustificadas:
+      f.liqPrimaDescontarAusenciasInjustificadas,
     liq_vacaciones_sabado_habil:           f.liqVacacionesSabadoHabil,
     liq_vacaciones_anticipadas:            f.liqVacacionesAnticipadas,
+    liq_vacaciones_descontar_suspensiones: f.liqVacacionesDescontarSuspensiones,
+    liq_vacaciones_descontar_ausencias_injustificadas:
+      f.liqVacacionesDescontarAusenciasInjustificadas,
     uvt_vigente:                           Number(f.uvtVigente) || 0,
     liq_final_deducir_seguridad_social:    f.liqFinalDeducirSeguridadSocial,
     liq_final_descontar_prestamos:         f.liqFinalDescontarPrestamos,
@@ -414,10 +432,17 @@ export function ConstantesLegalesTab() {
           <SubtituloPolitica titulo="Política de cálculo" />
 
           <FilaPolitica
-            titulo="Suspensiones descuentan días de cesantías"
-            descripcion="Permisos no remunerados y suspensiones disciplinarias restan días. Es una facultad del CST art. 53 y se aplica igual todos los años. Solo cesantías: la prima tiene su propio interruptor."
+            titulo="La suspensión disciplinaria descuenta días de cesantías"
+            descripcion="Es una facultad del CST art. 53: se puede descontar, no es obligatorio. Se aplica igual todos los años. Los permisos no remunerados nunca descuentan."
             checked={constantes.liqDescontarSuspensiones}
             onCheckedChange={(v) => handleChange('liqDescontarSuspensiones', v)}
+          />
+
+          <FilaPolitica
+            titulo="La ausencia injustificada descuenta días de cesantías"
+            descripcion="El Ministerio del Trabajo conceptúa que estos días no cuentan para las cesantías. Es una orientación, no una obligación. Encendido por defecto."
+            checked={constantes.liqDescontarAusenciasInjustificadas}
+            onCheckedChange={(v) => handleChange('liqDescontarAusenciasInjustificadas', v)}
           />
 
           <div className="space-y-2 max-w-xl">
@@ -512,10 +537,17 @@ export function ConstantesLegalesTab() {
           <SubtituloPolitica titulo="Política de cálculo" />
 
           <FilaPolitica
-            titulo="Suspensiones descuentan días de prima"
-            descripcion="Parámetro aparte del de cesantías. Apagado por defecto porque la Corte Suprema sostiene que el CST art. 53 no cubre la prima. Encendido paga menos a los de salario fijo."
+            titulo="La suspensión disciplinaria descuenta días de prima"
+            descripcion="Apagado por defecto porque la Corte Suprema sostiene que el CST art. 53 no cubre la prima. Encendido paga menos a los de salario fijo. Los permisos no remunerados nunca descuentan."
             checked={constantes.liqPrimaDescontarSuspensiones}
             onCheckedChange={(v) => handleChange('liqPrimaDescontarSuspensiones', v)}
+          />
+
+          <FilaPolitica
+            titulo="La ausencia injustificada descuenta días de prima"
+            descripcion="El Ministerio del Trabajo conceptúa que estos días no cuentan para la prima; es el punto más discutido. Encendido por defecto."
+            checked={constantes.liqPrimaDescontarAusenciasInjustificadas}
+            onCheckedChange={(v) => handleChange('liqPrimaDescontarAusenciasInjustificadas', v)}
           />
         </div>
 
@@ -557,10 +589,19 @@ export function ConstantesLegalesTab() {
             onCheckedChange={(v) => handleChange('liqVacacionesAnticipadas', v)}
           />
 
-          <p className="text-xs text-muted-foreground">
-            En vacaciones las suspensiones siempre descuentan días, por el CST art. 53.
-            No hay parámetro para eso.
-          </p>
+          <FilaPolitica
+            titulo="La suspensión disciplinaria descuenta días de vacaciones"
+            descripcion="Es una facultad del CST art. 53: se puede descontar, no es obligatorio. Encendido por defecto. Los permisos no remunerados nunca descuentan."
+            checked={constantes.liqVacacionesDescontarSuspensiones}
+            onCheckedChange={(v) => handleChange('liqVacacionesDescontarSuspensiones', v)}
+          />
+
+          <FilaPolitica
+            titulo="La ausencia injustificada descuenta días de vacaciones"
+            descripcion="El Ministerio del Trabajo conceptúa que estos días no cuentan para causar vacaciones. Es una orientación, no una obligación. Encendido por defecto."
+            checked={constantes.liqVacacionesDescontarAusenciasInjustificadas}
+            onCheckedChange={(v) => handleChange('liqVacacionesDescontarAusenciasInjustificadas', v)}
+          />
         </div>
 
       </ConfigSection>
@@ -582,7 +623,7 @@ export function ConstantesLegalesTab() {
 
           <FilaPolitica
             titulo="Proponer el descuento de préstamos"
-            descripcion="Trae los préstamos vigentes con su saldo para descontarlos de la liquidación. Descontar exige la autorización escrita del trabajador, CST arts. 149 y 150; el sistema la pide antes de guardar."
+            descripcion="Trae los préstamos vigentes con su saldo para descontarlos de la liquidación. Descontar exige la autorización escrita del trabajador, CST arts. 59, 149 y 151; el sistema la pide antes de guardar."
             checked={constantes.liqFinalDescontarPrestamos}
             onCheckedChange={(v) => handleChange('liqFinalDescontarPrestamos', v)}
           />
