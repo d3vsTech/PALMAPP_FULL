@@ -1495,6 +1495,13 @@ export interface PreviewLiquidacion {
     valor_descanso: number;
     valor_recargo: number;
     porcentaje_recargo: number;
+    /**
+     * 2026-12-22 — Nombre de la novedad que dejó el día sin descanso, listo
+     * para pintar: "Permiso no remunerado", "Incapacidad EPS", "Vacaciones".
+     * Sale del catálogo de motivos de la finca, así que no es un código y no
+     * hay lista fija de valores. `null` en `PAGADO` y en
+     * `PERDIDO_INASISTENCIA`, y también mientras el backend no lo mande.
+     */
     motivo?: string | null;
     nombre_festivo?: string | null;
     // ─── Campos §9.9 extendidos (opcionales para no romper) ────────────
@@ -2207,6 +2214,11 @@ export interface DesprendibleData {
       valor_descanso: number;
       valor_recargo: number;
       porcentaje_recargo: number;
+      /**
+       * 2026-12-22 — Nombre de la novedad que dejó el día sin descanso. En
+       * filas liquidadas antes de esa fecha llega `null`: la traza no se
+       * recalcula y solo vuelve si la fila se reliquida.
+       */
       motivo?: string | null;
       nombre_festivo?: string | null;
       // Extras opcionales (mismo shape que preview.detalle_dominicales_festivos)

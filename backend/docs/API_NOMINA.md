@@ -835,7 +835,7 @@ Las llamadas 3 y 4 son idempotentes (upsert), así que reintentos son seguros.
 
 ## 4. Paso 3 — Validar Cosecha
 
-Paso opcional pero requerido al cerrar si hay cosechas registradas en el período. Compara los kg reportados por los colaboradores contra los kg recibidos en la extractora (viajes FINALIZADOS). Permite ajustar el promedio efectivo de un lote **por nómina** antes de confirmar.
+Paso opcional pero requerido al cerrar si hay cosechas **pagadas por kilo** en el período (2026-12-21: una nómina cuyas cosechas son todas por jornal, `cosecha_cuadrilla.tipo_pago = JORNAL_FIJO`, no lo exige y `requiere_validacion_cosecha` llega en `false`; el bundle sigue listando todas). Compara los kg reportados por los colaboradores contra los kg recibidos en la extractora (viajes FINALIZADOS). Permite ajustar el promedio efectivo de un lote **por nómina** antes de confirmar.
 
 ### 4.1 Bundle de comparación
 
@@ -1659,6 +1659,7 @@ Calcula sin persistir. Es **idempotente** y no requiere permiso `nomina.liquidar
         "dias_laborables_ventana": 6,
         "dias_falta_injustificada": 0,
         "resultado": "PAGADO",
+        "motivo": null,
         "valor_descanso": 80000.00,
         "porcentaje_recargo": 80.00,
         "base_recargo": 80000.00,
@@ -2315,7 +2316,7 @@ Solo permitido si el empleado está LIQUIDADO. Devuelve la estructura completa p
           "valor_dia_base": 80000.00, "origen_promedio": "SEMANA",
           "ventana_inicio": "2026-05-04", "ventana_fin": "2026-05-09",
           "dias_trabajados_ventana": 6, "dias_laborables_ventana": 6,
-          "dias_falta_injustificada": 0, "resultado": "PAGADO",
+          "dias_falta_injustificada": 0, "resultado": "PAGADO", "motivo": null,
           "valor_descanso": 80000.00,
           "porcentaje_recargo": 80.00, "valor_recargo": 64000.00,
           "origen_recargo": "AUTOMATICO", "observacion": null
@@ -3076,7 +3077,7 @@ sin registro alguno en el período  ⇒  dias_trabajados = 0    ← 2026-09-24
 - **Los domingos y festivos se restan del conjunto de días operativos.** Si la cuadrilla cosecha un domingo, el FIJO que legítimamente descansó no pierde ese día.
 - **Los días fuera del contrato se restan también.** Un colaborador que ingresa el día 8 de la quincena no arrastra los días operativos 1-7 como faltas, ni pierde el dominical de la semana anterior a su ingreso. Simétrico al retiro. Si el empleado **no tiene ningún contrato registrado** no se filtra nada — un tenant que no lleva contratos no puede quedarse sin días laborables.
 - **`dias_descanso_perdidos`**: dominicales que se perdieron por inasistencia sin justa causa (§9.9). El domingo del FIJO no es una línea del desprendible — vive disuelto dentro de `salario_base × dias/30`, así que "no pagarlo" solo se puede expresar sacándolo del conteo.
-- Días sin ninguna Operacion (lluvia, finca cerrada, planilla en BORRADOR) **no** generan penalización: no son días laborables para nadie. El sistema no distingue "la finca no abrió" de "nadie digitó", y resuelve a favor del trabajador.
+- Días sin ninguna Operacion (lluvia, finca cerrada, planilla en BORRADOR) **no** generan penalización: no son días laborables para nadie. El sistema no distingue "la finca no abrió" de "nadie digitó", y resuelve a favor del trabajador. 🆕 **Salvo para quien tiene ese día una falta registrada** (`AUSENCIA_INJUSTIFICADA` o `SUSPENSION_DISCIPLINARIA` aprobada): la novedad ya le descontaba el día y desde el 2026-12-21 también le cuesta el dominical de esa semana (§9.9).
 - **Sin registro alguno ⇒ 0 días, festivos incluidos.** Un colaborador que no aparece en ninguna planilla aprobada del período y no tiene novedad en ningún hábil liquida en cero, tenga la finca planillas todos los días (Carmen: 12 faltas, 2 dominicales perdidos) o ninguna (Keiner: 0 faltas, 0 dominicales, y aun así cero). El art. 177 protege el festivo de "descuento por falta al trabajo" a quien presta el servicio; a quien no apareció un solo día ni tiene novedad no hay servicio que proteger (mismo criterio que el nivel `CERO` de la escalera del PRODUCCION, §9.9). El piso del IBC también queda en 0 (§9.4), así que el neto es 0, nunca negativo. Advertencia `COLABORADOR_SIN_REGISTRO_EN_EL_PERIODO` (§5.1). **La vacación no es registro (2026-10-08):** la condición se evalúa sobre los hábiles que la vacación no cubre. Una FIJO al mínimo de vacaciones del 8 al 26 (`NOMINA`), sin planilla aprobada del 1 al 7 y sin jornal, liquidaba 7 días de sueldo + 8 de vacación (IBC sobre 15); ahora 0 días de sueldo, `total_vacaciones` 466.908, auxilio 0 y tope del IBC sobre 0 + 8 = 8. Si la vacación cubre todos los hábiles no hay nada que preguntar (15 − 15 = 0, como antes); incapacidad, licencia o ausencia sí cuentan como registro; y si aparece **un** día, los demás días sin planilla se pagan como siempre.
 - Si el colaborador aparece **al menos un día** del período (o tiene alguna novedad), el festivo se paga aunque haya faltado el resto de la semana (art. 177): un FIJO con 12 faltas y 1 día presente liquida 15 − 12 − 2 dominicales = 1 día más los festivos que caigan en el rango.
 - **Día de lluvia o finca cerrada:** no hace falta registrar nada; sin planilla no hay falta. Si se quiere dejar constancia, se puede crear la planilla y registrar la novedad masiva (`POST /operaciones/{id}/ausencias/faltantes`), pero el resultado de nómina es el mismo.
@@ -3089,7 +3090,7 @@ Hay **dos** vías por las que un día no laborado afecta la nómina, y ambas est
 
 | Vía | Cómo se detecta | Efecto FIJO | Efecto PRODUCCION |
 |---|---|---|---|
-| **Explícita** — hay fila en `ausencias` | Estado `APROBADA` **o** `LIQUIDADA`, y `afecta_nomina = true` | Descuenta o paga según `tipo`/`porcentaje_pago` | Idem |
+| **Explícita** — hay fila en `ausencias` | Estado `APROBADA` **o** `LIQUIDADA`, y `afecta_nomina = true` | Descuenta o paga según `tipo`/`porcentaje_pago`. 🆕 Una `AUSENCIA_INJUSTIFICADA` o `SUSPENSION_DISCIPLINARIA` hace perder además el dominical de esa semana, **haya o no planilla ese día** (2026-12-21, §9.9) | Idem |
 | **Implícita** — no aparece en la planilla | Día con `Operacion` APROBADA, sin jornal, sin cosecha y sin ninguna ausencia registrada | Descuenta el día **y** el dominical de esa semana | No descuenta salario, pero **pierde el dominical** de esa semana |
 | **Sin registro alguno** (2026-09-24) | Ningún jornal, cuadrilla ni novedad en ningún hábil del período, haya o no planillas | **0 días**, festivos y piso del IBC incluidos | Ya valía 0; se avisa |
 | **Vacaciones** (PR-L8) — hay fila en `vacaciones` | Estado `APROBADA` **o** `PAGADA`, cualquier `origen`, con el día dentro del rango de disfrute | Resta el día (ya lo pagó Liquidaciones) y **conserva** el dominical, que sale `SUSPENDIDO_VACACIONES` | No resta nada (esos días no son productivos) y **conserva** el dominical |
@@ -3211,7 +3212,9 @@ devengado = salario_base
 > - Empleado `PRODUCCION` + labor `JORNAL_FIJO` en grupo de N → `labor.precio_palma` (sin dividir).
 > - Jornal individual → cálculo normal.
 >
-> `DevengadoProduccionService::sumarJornales()` no recalcula ningún jornal, pero **ya no es una suma plana** (2026-11-28): desde `jornal_unico_diario_desde`, de los jornales `JORNAL_FIJO` de un mismo día (palma y finca juntos) suma solo el de mayor valor; los `POR_PALMA` se suman todos y la cosecha va aparte. `total_jornales = Σ_días ( Σ POR_PALMA + MAX JORNAL_FIJO )`. Antes de esa fecha, o con el campo en `null`, es `Σ valor_total`. La regla vive en `JornalUnicoDiarioService` y la heredan el complemento SMLV, el promedio del dominical (art. 176), el recargo del domingo trabajado (art. 179) y el valor de la hora extra. No aplica a operarios de tercero.
+> `DevengadoProduccionService::sumarJornales()` no recalcula ningún jornal, pero **ya no es una suma plana** (2026-11-28): desde `jornal_unico_diario_desde`, de los jornales `JORNAL_FIJO` de un mismo día (palma y finca juntos) suma solo el de mayor valor; los `POR_PALMA` se suman todos y la cosecha va aparte. `total_jornales = Σ_días ( Σ POR_PALMA + MAX JORNAL_FIJO )`. Antes de esa fecha, o con el campo en `null`, es `Σ valor_total`. La regla vive en `JornalUnicoDiarioService` y la heredan el complemento SMLV, el promedio del dominical (art. 176), el recargo del domingo trabajado (art. 179) y el valor de la hora extra.
+>
+> **Cosecha por jornal y contratistas (2026-12-21, [PLAN_COSECHA_JORNAL_FIJO_NOMINA.md](PLAN_COSECHA_JORNAL_FIJO_NOMINA.md)).** Lo anterior describe la cosecha **por kilo**, que no cambia. Una cuadrilla con `cosecha_cuadrilla.tipo_pago = JORNAL_FIJO` no se liquida por gajos: paga la tarifa guardada en `valor_calculado` (completa por miembro), **una sola por persona y día** aunque haya varias tarjetas, y desde la vigencia compite con los demás `JORNAL_FIJO` del día: `pago_del_día = Σ POR_PALMA + Σ cosecha por kilo + MAX(MAX JORNAL_FIJO, jornal de cosecha)`. Si paga la cosecha, el valor va en `total_cosecha`; si paga un jornal, en `total_jornales`. La regla **ya aplica a operarios de tercero**, desde `tenant_config.jornal_unico_diario_terceros_desde`. El preview avisa con `COSECHA_SIN_VALOR` las cosechas que quedan en $0 por falta de tarifa, promedio o precio. Contrato para el front: [ENTREGA_FRONT_COSECHA_JORNAL_FIJO.md](ENTREGA_FRONT_COSECHA_JORNAL_FIJO.md).
 
 ### 9.3 Subsidio de transporte
 
@@ -3363,7 +3366,7 @@ El motor aplica **un único tramo** (el más alto que cumpla la condición).
 >
 > **Guía de pantalla:** en la tabla de ausencias del preview, bajo cada línea `INCAPACIDAD_EPS` mostrar `resumen` y, desplegable, una subfila por `tramos[]` (`días N-M · % · valor día pagado · subtotal`), con la insignia "piso SMLV" cuando `piso_smlv` sea `true`. La columna "% pago" de la línea debe mostrar `porcentaje_efectivo`, no `porcentaje_pago`, o las dos ("66,67 % novedad · 88,89 % pagado").
 
-> **Una `AUSENCIA_INJUSTIFICADA` ahora cuesta también el dominical de esa semana** (§9.9). Es el dato que más necesita quien registra ausencias: el mismo registro pasó a costar aproximadamente el doble. Un criterio laxo al registrarlas dejó de ser inocuo.
+> **Una `AUSENCIA_INJUSTIFICADA` ahora cuesta también el dominical de esa semana** (§9.9). Es el dato que más necesita quien registra ausencias: el mismo registro pasó a costar aproximadamente el doble. Un criterio laxo al registrarlas dejó de ser inocuo. 🆕 **Desde el 2026-12-21 vale también cuando el día no tiene planilla** (novedad registrada desde el módulo Novedades), igual que la `SUSPENSION_DISCIPLINARIA`; antes, sin planilla ese día, descontaba el día y conservaba el dominical. Si la falta cae en lunes al final de una quincena, el domingo se pierde en la quincena siguiente.
 
 > **El art. 173 num. 3 anula el dominical de los días incapacitados.** `procesarAusencias` cuenta días calendario, así que una incapacidad EPS del 8 al 12 de mayo **ya paga el domingo 10** al 66.67%; añadirle el dominical sería exactamente el doble pago que el numeral prohíbe.
 
@@ -3468,7 +3471,9 @@ Para **FIJO**: `valor_dia_base = salario_base / 30`, `origen = SALARIO_FIJO`, si
 
 ```
 festivosVentana = festivos ∩ ventana                          # art. 173 num. 4
-diasLaborables  = |fechas con Operacion APROBADA en ventana, dentro del contrato| \ festivosVentana
+faltaRegistrada = fechas con AUSENCIA_INJUSTIFICADA o SUSPENSION_DISCIPLINARIA vigente,
+                  de día completo y con afecta_nomina = true  # 🆕 2026-12-21
+diasLaborables  = |(fechas con Operacion APROBADA ∪ faltaRegistrada) en ventana, dentro del contrato| \ festivosVentana
 
 si diasLaborables == 0:  derecho = true    # la finca no operó ⇒ disposición del empleador
 
@@ -3479,6 +3484,10 @@ derecho      = (faltas == 0)
 ```
 
 > **Nota histórica (2026-09-23/24).** Durante un día `diasLaborables` fue "todo día no festivo dentro del contrato, exista o no planilla". Un sábado sin planilla le costó el dominical a toda la nómina fija de una finca, y se volvió a la definición por planilla. Quien no tiene ni un registro en el período liquida en cero por la vía de [§9.1](#91-días-trabajados), no por esta.
+
+> 🆕 **[2026-12-21] Una falta registrada vuelve laborable el día aunque no haya planilla.** La regla "sin planilla no hay falta" existe porque el sistema no distingue "la finca no abrió" de "nadie digitó" y resuelve a favor del trabajador. Con una `AUSENCIA_INJUSTIFICADA` o una `SUSPENSION_DISCIPLINARIA` aprobada esa duda no existe: el empleador dejó escrito que ese día debía presentarse y no lo hizo. Desde hoy ese día cuenta en `dias_laborables_ventana` y como falta **para ese colaborador**, en FIJO y en PRODUCCION; para los demás el día sigue sin ser laborable. Condiciones: novedad vigente (`APROBADA` o `LIQUIDADA`), de día completo, con `afecta_nomina = true` y dentro del contrato. Las excusas son las de siempre (jornal o cosecha ese día, otra novedad no imputable, vacaciones) y el festivo sigue saliendo de los dos lados. Los demás tipos **no** vuelven laborable un día sin planilla.
+>
+> Caso que lo motivó (tenant 6, Keiner Rodríguez, FIJO): ausencia injustificada registrada desde Novedades el **lunes 30-nov-2026**, día sin planilla. La quincena 16→30-nov descontó el día (14 días), pero la del 1→15-dic pagó el domingo 6 (`dias_laborables_ventana = 5`, `PAGADO`, 15 días): el día se saltaba antes de mirar la novedad. Con la regla nueva ese domingo sale `PERDIDO_INASISTENCIA` con `fechas_falta_injustificada = ["2026-11-30"]` y la quincena liquida 14. **No cambia el contrato de ningún endpoint**: mismos campos, otro resultado. Las filas `LIQUIDADO` que se reliquiden pueden bajar un día; las nóminas `CERRADA` conservan lo pagado.
 
 **Es un `==`, no una división. Una falta y cinco producen el mismo cero.** El num. 1 es una lista cerrada de supuestos que *conservan* el derecho —no faltar, faltar por justa causa, o faltar por culpa o disposición del empleador— y quien no encaja en ninguno queda fuera de la hipótesis de la norma. El num. 5, que sí gradúa, regula otra cosa: la jornada parcial **pactada**, no la inasistencia.
 
@@ -3512,10 +3521,42 @@ derecho      = (faltas == 0)
 |---|---|---|---|
 | `PAGADO` | Camino normal | `valor_dia_base` (0 en FIJO) | no |
 | `PERDIDO_INASISTENCIA` | art. 173 num. 1 | `0` | **sí** |
-| `SUSPENDIDO_INCAPACIDAD` | art. 173 num. 3 / contrato suspendido | `0` | **no** |
+| `SUSPENDIDO_INCAPACIDAD` | art. 173 num. 3 / contrato suspendido. **Pese al nombre, no es solo incapacidad**: ver `motivo` abajo | `0` | **no** |
 | `SUSPENDIDO_VACACIONES` | Día dentro de unas vacaciones (PR-L8, arts. 186 y 192) | `0` | **no** (ya los restó `dias_vacaciones`) |
 
 > ⚠ **`SUSPENDIDO` no es `PERDIDO`, y confundirlos le cuesta un día de salario a un incapacitado.** Los dos dan cero, pero solo `PERDIDO` entra en `dias_descanso_perdidos`. Un domingo dentro de una incapacidad EPS ya se paga por la vía de las ausencias; restarle además un día al `salario_base × dias/30` sería descontarle el domingo a quien está incapacitado. Cuando ambos caminos aplican a la vez, **gana el num. 3** (el resultado más conservador).
+
+#### 🆕 `motivo` — qué novedad dejó el día sin descanso (2026-12-22)
+
+`SUSPENDIDO_INCAPACIDAD` es un código histórico que cubre **toda** novedad que suspende el descanso, no solo las incapacidades. Mostrado tal cual, el liquidador leía "incapacidad" en el domingo de alguien que estaba de permiso. Para eso cada fila de `detalle_dominicales_festivos[]` (preview, §5.1) y de `detalle_descansos[]` (desprendible, §6.2) trae ahora **`motivo`**: el nombre de la novedad real.
+
+| `resultado` | `motivo` | `observacion` |
+|---|---|---|
+| `SUSPENDIDO_INCAPACIDAD` | El nombre con el que la finca registró la novedad (el del catálogo de motivos; si no tiene, la etiqueta del tipo): `"Incapacidad EPS"`, `"Permiso no remunerado"`, `"Suspensión disciplinaria"`, `"Licencia de maternidad"`… | Empieza por el mismo nombre y dice por qué no hay descanso (abajo) |
+| `SUSPENDIDO_VACACIONES` | `"Vacaciones"` | Cita el comprobante `VAC-n` (sin cambio) |
+| `PAGADO`, `PERDIDO_INASISTENCIA` | `null` | Sin cambio |
+
+La `observacion` de un `SUSPENDIDO_INCAPACIDAD` ya no es el texto legal genérico; depende de la novedad:
+
+| Novedad | `observacion` |
+|---|---|
+| Incapacidad EPS / ARL, licencia de maternidad o paternidad | `"{motivo}: ese día se paga por la novedad, no como descanso remunerado (CST art. 173 num. 3)."` |
+| Permiso no remunerado, suspensión disciplinaria | `"{motivo}: el contrato está suspendido ese día, no hay descanso remunerado (CST art. 51 y art. 173 num. 3)."` |
+
+Ejemplo — domingo dentro de un permiso no remunerado:
+
+```json
+{ "fecha": "2026-05-10", "tipo": "DOMINICAL", "resultado": "SUSPENDIDO_INCAPACIDAD",
+  "motivo": "Permiso no remunerado", "valor_descanso": 0,
+  "observacion": "Permiso no remunerado: el contrato está suspendido ese día, no hay descanso remunerado (CST art. 51 y art. 173 num. 3)." }
+```
+
+**Para el front** (guía completa: [ENTREGA_FRONT_MOTIVO_DESCANSO_SUSPENDIDO.md](./ENTREGA_FRONT_MOTIVO_DESCANSO_SUSPENDIDO.md)): pintar `motivo` como rótulo del día cuando venga (en vez de traducir el código `resultado`) y `observacion` como detalle o tooltip. El código `resultado` **no cambia**: sigue sirviendo para el color/ícono y para distinguir suspendido de perdido.
+
+- **Qué novedades suspenden el descanso:** `INCAPACIDAD_EPS`, `INCAPACIDAD_ARL`, `LICENCIA_MATERNIDAD`, `LICENCIA_PATERNIDAD`, `PERMISO_NO_REMUNERADO` y `SUSPENSION_DISCIPLINARIA`, vigentes (APROBADA o LIQUIDADA), de día completo y con `afecta_nomina = true`. Un **permiso remunerado**, una licencia de luto o una calamidad **no** suspenden: ese domingo sale `PAGADO` con `motivo: null`.
+- **Varias novedades el mismo día:** se nombra la primera por fecha de inicio.
+- **Filas liquidadas antes del 2026-12-22:** `detalle_descansos[].motivo` llega `null` y su `observacion` conserva el texto genérico anterior (la traza no se recalcula). El front debe caer al rótulo del código; **no** debe rotularlo "Incapacidad" a secas — usar algo neutro como "Descanso suspendido". Reliquidar la fila (nómina abierta) lo completa.
+- Migración: `2026_12_22_000002_add_motivo_to_nomina_empleado_descanso.php` (columna `motivo`, nullable). No cambia ningún valor liquidado.
 
 > **`SUSPENDIDO_VACACIONES` gana sobre todos los demás.** El módulo de Liquidaciones ya remuneró ese día calendario dentro del valor de las vacaciones (CST art. 192), así que no se paga aquí, no se pierde y no genera recargo aunque haya un jornal registrado (`origen_recargo = EN_VACACIONES`; la advertencia sale por `VACACIONES_CON_TRABAJO_REGISTRADO`). Su `observacion` cita el comprobante: *"CST arts. 186 y 192: día dentro de las vacaciones remuneradas (comprobante VAC-1)…"*.
 
@@ -3793,6 +3834,7 @@ El frontend agrupa **7 sub-secciones** bajo una sola pantalla `Configuración �
 |---|---|---|---|
 | 1 | Periodicidad de la Nómina + Fechas de Corte | `GET/PUT /configuracion/nomina` (`tipo_pago_nomina`) | [API_PARAMETRICAS §8](./API_PARAMETRICAS.md) |
 | 1b | **Jornal único por día** (2026-11-28): `jornal_unico_diario_desde` (`"YYYY-MM-DD"` \| `null`). Fecha desde la que varias labores `JORNAL_FIJO` del mismo día pagan solo la mayor; `null` = apagada | `GET/PUT /configuracion/nomina` | §5.1 / [PLAN_JORNAL_UNICO_DIARIO.md](./PLAN_JORNAL_UNICO_DIARIO.md) |
+| 1b-bis | 🆕 **Jornal único para contratistas** (2026-12-21): `jornal_unico_diario_terceros_desde` (`"YYYY-MM-DD"` \| `null`). Lo mismo para operarios de tercero; `null` = no les aplica. Si el `PUT` solo trae `jornal_unico_diario_desde`: `null` apaga las dos; una fecha se copia a contratistas solo si aún no tenían la suya | `GET/PUT /configuracion/nomina` | [ENTREGA_FRONT_COSECHA_JORNAL_FIJO.md §3.7](./ENTREGA_FRONT_COSECHA_JORNAL_FIJO.md) |
 | 1c | 🆕 **Complemento de salario mínimo** (2026-12-01): `complemento_smlv_modo` (`"POR_PERIODO"` \| `"CIERRE_DE_MES"`). Valor inicial del interruptor del complemento en cada fila PRODUCCION: `POR_PERIODO` = siempre encendido (default, comportamiento histórico); `CIERRE_DE_MES` = apagado en las nóminas intermedias y encendido en la que termina el último día del mes, que ajusta el mes completo. No cambia nóminas ya liquidadas; el usuario puede cambiar el interruptor fila por fila (§5.1 `garantia_smlv`, §9.2). 422 con otro valor. | `GET/PUT /configuracion/nomina` (`complemento_smlv_modo`) | [API_PARAMETRICAS §8](./API_PARAMETRICAS.md) |
 | 2 | Jornada Laboral Semanal (42h derivado de `divisor_jornada_mensual / 5`, default 210) | `GET/PUT /configuracion/nomina` (`divisor_jornada_mensual`) | [API_PARAMETRICAS §8](./API_PARAMETRICAS.md) |
 | 3 | Precios de Cosecha (lote × año × $/kg) | `GET/POST/PUT/DELETE /precios-cosecha` | [API_PARAMETRICAS §9](./API_PARAMETRICAS.md) |

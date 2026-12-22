@@ -19,6 +19,10 @@ export interface DescansoItem {
   valor_descanso: number;
   valor_recargo: number;
   porcentaje_recargo: number;
+  /**
+   * Nombre de la novedad que dejó el día sin descanso. Se pinta tal cual;
+   * no se mapea ni se traduce. `null` en los días pagados y perdidos.
+   */
   motivo?: string | null;
   /** Explicación del backend. En los días suspendidos cita la norma. */
   observacion?: string | null;
@@ -43,7 +47,7 @@ export interface DescansoItem {
 const RESULTADO_LABEL: Record<string, string> = {
   PAGADO: 'Pagado',
   PERDIDO_INASISTENCIA: 'Perdido por inasistencia',
-  SUSPENDIDO_INCAPACIDAD: 'Contrato suspendido',
+  SUSPENDIDO_INCAPACIDAD: 'Descanso suspendido',
   SUSPENDIDO_VACACIONES: 'En vacaciones',
 };
 
