@@ -72,6 +72,7 @@ import {
 import { cached, invalidate } from '../../../api/cache';
 import type { ApiError } from '../../../api/client';
 import { selectsApi } from '../../../api/operaciones';
+import { InputPesos } from '../../components/nomina/piezas';
 import { cop } from '../../lib/formato';
 
 // ─── Helper de error tipado ──────────────────────────────────────────────────
@@ -90,17 +91,55 @@ function asApiError(e: unknown): Partial<ApiError> {
  * Cosecha y Fertilización en POR_PALMA no entran: su precio sale de la tabla
  * por lote y de la escala de gramos, que ya tienen su propia sección arriba.
  */
+/**
+ * 2026-12-22 — `GET /terceros/wizard-init` y `/terceros/{id}/configuracion-init`
+ * excluyen la labor Cosecha de `labores_contexto` (API_TERCEROS §6.1), porque
+ * su precio por kilo vive en `precios-cosecha`. Desde que el contratista puede
+ * pactar la modalidad hace falta su `labor_id`, así que se pide al catálogo,
+ * que sí la trae.
+ *
+ * Devuelve `null` si el catálogo falla o la finca no tiene la labor: la
+ * pantalla sigue funcionando con la tabla por lote de siempre.
+ */
+export async function cargarLaboresFijas(): Promise<LaborContextoItem[]> {
+  try {
+    const r = await selectsApi.labores({ categoria: 'PALMA', estado: true });
+    return r.data
+      .filter((l) => l.tipo === 'COSECHA' || l.tipo === 'FERTILIZACION')
+      .map((l) => ({
+        id: l.id,
+        nombre: l.nombre,
+        categoria: 'PALMA' as const,
+        tipo: l.tipo,
+        tipo_pago: l.tipo_pago,
+        precio_palma: l.precio_palma,
+        es_sistema: l.es_sistema,
+      }));
+  } catch (err) {
+    console.error('[TerceroWizard] catálogo de labores de palma:', err);
+    return [];
+  }
+}
+
+/** Agrega al contexto del bundle las labores fijas que este no trajo. */
+export function conLaboresFijas(
+  labores: LaborContextoItem[],
+  fijas: LaborContextoItem[],
+): LaborContextoItem[] {
+  const faltantes = fijas.filter((f) => !labores.some((l) => l.tipo === f.tipo));
+  return faltantes.length === 0 ? labores : [...labores, ...faltantes];
+}
+
 function laboresDePalmaOrdenadas(labores: LaborContextoItem[]): LaborContextoItem[] {
   return labores
     .filter((l) => l.categoria === 'PALMA')
     /*
-     * 2026-12-21 — La cosecha entra siempre, con la finca por kilo o por
-     * jornal: el contratista puede ir en la otra modalidad y el acta ya lo
-     * respeta. Antes el filtro la sacaba y no había dónde elegirlo.
-     * Fertilización sigue fuera cuando la finca va por palma: su precio sale
-     * de la escala de gramos, que tiene su propia sección arriba.
+     * 2026-12-21 — Cosecha y fertilización entran siempre, vaya la finca por
+     * palma o por jornal: el contratista puede ir en la otra modalidad y el
+     * acta ya lo respeta. Antes el filtro las sacaba y no había dónde
+     * elegirlo. El Paso 2 las saca de las tarjetas porque cada una tiene su
+     * propia sección arriba, con su selector de modalidad.
      */
-    .filter((l) => !(l.tipo === 'FERTILIZACION' && l.tipo_pago === 'POR_PALMA'))
     .sort((a, b) => {
       if (a.tipo === 'OTROS') return 1;
       if (b.tipo === 'OTROS') return -1;
@@ -169,6 +208,16 @@ export function esLaborCosecha(labor: PrecioLaborPalma): boolean {
   return labor.tipoLabor === 'COSECHA';
 }
 
+/** La labor fija FERTILIZACION, que se edita en la sección Abonada. */
+export function esLaborFertilizacion(labor: PrecioLaborPalma): boolean {
+  return labor.tipoLabor === 'FERTILIZACION';
+}
+
+/** Las dos labores que no se pintan como tarjeta: tienen sección propia. */
+export function tieneSeccionPropia(labor: PrecioLaborPalma): boolean {
+  return esLaborCosecha(labor) || esLaborFertilizacion(labor);
+}
+
 /**
  * Si hay que guardarle un override de labor a este tercero.
  *
@@ -188,9 +237,19 @@ export function cosechaPorJornalSinValor(precios: PreciosLabores): boolean {
   return cosecha.precio <= 0;
 }
 
+/**
+ * Mismo caso que la cosecha, con la escala de gramos en lugar de la tabla por
+ * lote: pactada por jornal, un valor en 0 se registra como lo pactado.
+ */
+export function fertilizacionPorJornalSinValor(precios: PreciosLabores): boolean {
+  const fert = precios.palma.find(esLaborFertilizacion);
+  if (!fert || modalidadEfectiva(fert) !== 'JORNAL_FIJO') return false;
+  return fert.precio <= 0;
+}
+
 export function requiereOverride(labor: PrecioLaborPalma): boolean {
   if (labor.tipoPago === 'HEREDAR') return labor.precio > 0;
-  if (esLaborCosecha(labor) && labor.tipoPago === 'POR_PALMA') return true;
+  if (tieneSeccionPropia(labor) && labor.tipoPago === 'POR_PALMA') return true;
   return labor.precio > 0;
 }
 
@@ -322,6 +381,87 @@ export function Paso1({ data, onChange }: { data: Partial<EmpresaTercero>; onCha
 
 // ─── Paso 2: Precios por Labor ────────────────────────────────────────────────
 
+/**
+ * Cabecera de una labor con sección propia: cómo la cobra el contratista y,
+ * cuando va por jornal, cuánto. `HEREDAR` no es una modalidad: deja mandar al
+ * catálogo de la finca, que es lo que pasa mientras nadie pacte nada.
+ *
+ * Los dos controles van en la misma fila porque se leen juntos: la modalidad
+ * manda y el valor solo existe en una de ellas.
+ */
+function CabeceraModalidadLabor({
+  idModalidad,
+  idValor,
+  etiqueta,
+  labor,
+  opcionPorPalma,
+  ayuda,
+  onModalidad,
+  onValor,
+}: {
+  idModalidad: string;
+  idValor: string;
+  etiqueta: string;
+  labor: PrecioLaborPalma;
+  opcionPorPalma: string;
+  ayuda: string;
+  onModalidad: (v: TipoPagoOverride) => void;
+  onValor: (v: number) => void;
+}) {
+  const porJornal = modalidadEfectiva(labor) === 'JORNAL_FIJO';
+  const comoLaFinca =
+    labor.tipoPagoCatalogo === 'POR_PALMA' ? opcionPorPalma.toLowerCase() : 'por jornal';
+
+  return (
+    <div className="space-y-3 border-b border-border p-4">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-2">
+          <Label htmlFor={idModalidad}>{etiqueta}</Label>
+          <Select value={labor.tipoPago} onValueChange={onModalidad}>
+            <SelectTrigger id={idModalidad}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="HEREDAR">Igual que la finca ({comoLaFinca})</SelectItem>
+              <SelectItem value="POR_PALMA">{opcionPorPalma}</SelectItem>
+              <SelectItem value="JORNAL_FIJO">Por jornal</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        {porJornal && (
+          <div className="space-y-2">
+            <Label htmlFor={idValor}>Valor por jornal</Label>
+            <div className="relative">
+              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
+                $
+              </span>
+              <InputPesos
+                id={idValor}
+                value={labor.precio}
+                onChange={onValor}
+                className="pl-7 pr-16 font-semibold tabular-nums"
+              />
+              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
+                /jornal
+              </span>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {porJornal && (
+        <p className="text-xs text-muted-foreground">
+          {ayuda}
+          {labor.precio <= 0 && (
+            <span className="text-destructive"> Sin valor, el trabajo se registra en $0.</span>
+          )}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function Paso2({ precios, onChange }: { precios: PreciosLabores; onChange: (p: PreciosLabores) => void }) {
   const setCosecha = (idx: number, val: number) =>
     onChange({ ...precios, cosecha: precios.cosecha.map((r, i) => i === idx ? { ...r, precioPorKg: val } : r) });
@@ -342,17 +482,27 @@ export function Paso2({ precios, onChange }: { precios: PreciosLabores; onChange
   const laborCosecha = precios.palma.find(esLaborCosecha) ?? null;
   const cosechaPorJornal =
     laborCosecha != null && modalidadEfectiva(laborCosecha) === 'JORNAL_FIJO';
-  const laboresConTarjeta = precios.palma.filter((l) => !esLaborCosecha(l));
+  const laborFertilizacion = precios.palma.find(esLaborFertilizacion) ?? null;
+  const fertilizacionPorJornal =
+    laborFertilizacion != null && modalidadEfectiva(laborFertilizacion) === 'JORNAL_FIJO';
+  const laboresConTarjeta = precios.palma.filter((l) => !tieneSeccionPropia(l));
 
-  const cambiarCosecha = (cambio: Partial<PrecioLaborPalma>) => {
-    if (!laborCosecha) return;
+  const cambiarLabor = (
+    labor: PrecioLaborPalma | null,
+    cambio: Partial<PrecioLaborPalma>,
+  ) => {
+    if (!labor) return;
     onChange({
       ...precios,
       palma: precios.palma.map((l) =>
-        l.laborId === laborCosecha.laborId ? { ...l, ...cambio } : l,
+        l.laborId === labor.laborId ? { ...l, ...cambio } : l,
       ),
     });
   };
+  const cambiarCosecha = (cambio: Partial<PrecioLaborPalma>) =>
+    cambiarLabor(laborCosecha, cambio);
+  const cambiarFertilizacion = (cambio: Partial<PrecioLaborPalma>) =>
+    cambiarLabor(laborFertilizacion, cambio);
 
   return (
     <Card className="overflow-hidden">
@@ -389,61 +539,18 @@ export function Paso2({ precios, onChange }: { precios: PreciosLabores; onChange
                     selector solo se podía pactar por jornal si la finca entera
                     estaba por jornal. */}
                 {laborCosecha && (
-                  <div className="border-b border-border p-4">
-                    <div className="max-w-xs space-y-2">
-                      <Label htmlFor="modalidad-cosecha-tercero">Cómo cobra la cosecha</Label>
-                      <Select
-                        value={laborCosecha.tipoPago}
-                        onValueChange={(v: TipoPagoOverride) => cambiarCosecha({ tipoPago: v })}
-                      >
-                        <SelectTrigger id="modalidad-cosecha-tercero">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="HEREDAR">
-                            Igual que la finca (
-                            {laborCosecha.tipoPagoCatalogo === 'POR_PALMA' ? 'por kilo' : 'por jornal'})
-                          </SelectItem>
-                          <SelectItem value="POR_PALMA">Por kilo</SelectItem>
-                          <SelectItem value="JORNAL_FIJO">Por jornal</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
+                  <CabeceraModalidadLabor
+                    idModalidad="modalidad-cosecha-tercero"
+                    idValor="precio-cosecha-jornal-tercero"
+                    etiqueta="Cómo cobra la cosecha"
+                    labor={laborCosecha}
+                    opcionPorPalma="Por kilo"
+                    ayuda="Cada operario cobra este valor por día cosechado, sin importar en cuántos lotes trabajó."
+                    onModalidad={(v) => cambiarCosecha({ tipoPago: v })}
+                    onValor={(v) => cambiarCosecha({ precio: v })}
+                  />
                 )}
-                {cosechaPorJornal && laborCosecha ? (
-                  <CardContent className="p-4">
-                    <div className="max-w-md space-y-3">
-                      <Label htmlFor="precio-cosecha-jornal-tercero">Valor por jornal</Label>
-                      <div className="flex items-center gap-2">
-                        <span className="text-muted-foreground">$</span>
-                        <Input
-                          id="precio-cosecha-jornal-tercero"
-                          type="number"
-                          step="1"
-                          min="0"
-                          value={laborCosecha.precio || ''}
-                          onChange={(e) =>
-                            cambiarCosecha({ precio: parseFloat(e.target.value) || 0 })
-                          }
-                          className="text-lg font-semibold"
-                          placeholder="0"
-                        />
-                        <span className="text-muted-foreground">/jornal</span>
-                      </div>
-                      <p className="text-xs text-muted-foreground">
-                        Cada operario del contratista cobra este valor por día cosechado,
-                        sin importar en cuántos lotes trabajó.
-                      </p>
-                      {laborCosecha.precio <= 0 && (
-                        <p className="text-xs text-destructive">
-                          Escribe el valor del jornal. En cero, las cosechas de este
-                          contratista se registran en $0 y nadie avisa.
-                        </p>
-                      )}
-                    </div>
-                  </CardContent>
-                ) : (
+                {cosechaPorJornal && laborCosecha ? null : (
                 <CardContent className="overflow-x-auto p-0">
                   <table className="w-full text-sm">
                     <thead className="bg-muted/50">
@@ -486,11 +593,31 @@ export function Paso2({ precios, onChange }: { precios: PreciosLabores; onChange
                 <AccordionTrigger className="hover:no-underline py-0">
                   <div className="text-left">
                     <p className="font-semibold text-sm">Abonada</p>
-                    <p className="text-xs text-muted-foreground mt-0.5">Rangos de gramos y precio por palma</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      {fertilizacionPorJornal
+                        ? 'Precio por jornal fijo'
+                        : 'Rangos de gramos y precio por palma'}
+                    </p>
                   </div>
                 </AccordionTrigger>
               </CardHeader>
               <AccordionContent>
+                {/* 2026-12-22 — Misma historia que la cosecha: el contratista
+                    puede cobrar la fertilización por jornal aunque la finca la
+                    tenga por palma, y entonces la escala de gramos sobra. */}
+                {laborFertilizacion && (
+                  <CabeceraModalidadLabor
+                    idModalidad="modalidad-fertilizacion-tercero"
+                    idValor="precio-fertilizacion-jornal-tercero"
+                    etiqueta="Cómo cobra la fertilización"
+                    labor={laborFertilizacion}
+                    opcionPorPalma="Por palma"
+                    ayuda="Cada operario cobra este valor por día de abonada, sin importar cuántas palmas abonó."
+                    onModalidad={(v) => cambiarFertilizacion({ tipoPago: v })}
+                    onValor={(v) => cambiarFertilizacion({ precio: v })}
+                  />
+                )}
+                {fertilizacionPorJornal && laborFertilizacion ? null : (
                 <CardContent className="p-3 space-y-2">
                   <div className="flex justify-end">
                     <Button size="sm" variant="outline" className="h-7 text-xs" onClick={agregarRango}>
@@ -518,6 +645,7 @@ export function Paso2({ precios, onChange }: { precios: PreciosLabores; onChange
                   </table>
                   </div>
                 </CardContent>
+                )}
               </AccordionContent>
             </Card>
           </AccordionItem>
@@ -987,8 +1115,11 @@ export default function NuevoTerceroWizard() {
 
   useEffect(() => {
     let cancelado = false;
-    cached(TercerosCacheKeys.WIZARD_INIT, () => tercerosApi.wizardInit())
-      .then((res) => {
+    Promise.all([
+      cached(TercerosCacheKeys.WIZARD_INIT, () => tercerosApi.wizardInit()),
+      cargarLaboresFijas(),
+    ])
+      .then(([res, laboresFijas]) => {
         if (cancelado) return;
         setBundle(res.data);
 
@@ -1015,9 +1146,12 @@ export default function NuevoTerceroWizard() {
           }));
         }
 
-        // Labores de PALMA: el backend ya excluye Cosecha y Fertilización,
-        // que tienen sus propias secciones arriba.
-        const palma = laboresDePalmaOrdenadas(res.data.labores_contexto)
+        // Labores de PALMA. El bundle excluye Cosecha y Fertilización; la
+        // cosecha se reinyecta desde el catálogo porque ahora el contratista
+        // elige su modalidad en la sección de arriba.
+        const palma = laboresDePalmaOrdenadas(
+          conLaboresFijas(res.data.labores_contexto, laboresFijas),
+        )
           .map((l) => ({
             laborId: l.id,
             laborNombre: l.nombre,
@@ -1102,7 +1236,7 @@ export default function NuevoTerceroWizard() {
     paso === 1
       ? !!datos.nit && !!datos.razonSocial
       : paso === 2
-      ? !cosechaPorJornalSinValor(precios)
+      ? !cosechaPorJornalSinValor(precios) && !fertilizacionPorJornalSinValor(precios)
       : true;
 
   const totalPreciosConfigurados = [

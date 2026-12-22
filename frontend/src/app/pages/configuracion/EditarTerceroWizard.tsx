@@ -29,7 +29,10 @@ import {
 } from 'lucide-react';
 import {
   Paso1, Paso2, Paso3,
+  cargarLaboresFijas,
+  conLaboresFijas,
   cosechaPorJornalSinValor,
+  fertilizacionPorJornalSinValor,
   preciosVacios,
   requiereOverride,
   type PreciosLabores,
@@ -107,11 +110,11 @@ function laboresDePalmaOrdenadas(labores: LaborContextoItem[]): LaborContextoIte
   return labores
     .filter((l) => l.categoria === 'PALMA')
     /*
-     * 2026-12-21 — La cosecha entra siempre: el contratista puede cobrarla en
-     * otra modalidad que la finca y el acta ya lo respeta. Fertilización sigue
-     * fuera con la finca por palma, que usa la escala de gramos de arriba.
+     * 2026-12-21 — Cosecha y fertilización entran siempre: el contratista
+     * puede cobrarlas en otra modalidad que la finca y el acta ya lo respeta.
+     * El Paso 2 las saca de las tarjetas porque cada una tiene su sección
+     * propia arriba, con su selector de modalidad.
      */
-    .filter((l) => !(l.tipo === 'FERTILIZACION' && l.tipo_pago === 'POR_PALMA'))
     .sort((a, b) => {
       if (a.tipo === 'OTROS') return 1;
       if (b.tipo === 'OTROS') return -1;
@@ -123,6 +126,7 @@ function bundleToPrecios(
   bundle: TerceroConfiguracionInit,
   anio: number,
   laboresFinca: LaborFincaItem[],
+  laboresFijas: LaborContextoItem[],
 ): PreciosLabores {
   // Cosecha — una fila por lote, con override si existe para el año actual.
   const cosechaPorLote: PrecioCosecha[] = bundle.lotes_contexto.map((l) => {
@@ -149,7 +153,9 @@ function bundleToPrecios(
   // Labores de PALMA — una fila por labor activa del catálogo, con el
   // override del tercero si lo tiene. `HEREDAR` = el backend no guardó un
   // `tipo_pago` propio, así que el modo sale del catálogo del tenant.
-  const palma = laboresDePalmaOrdenadas(bundle.labores_contexto)
+  const palma = laboresDePalmaOrdenadas(
+    conLaboresFijas(bundle.labores_contexto, laboresFijas),
+  )
     .map((l) => {
       const override = bundle.labor_precios.find(
         (lp) => lp.labor_id === l.id && lp.estado,
@@ -299,8 +305,9 @@ export default function EditarTerceroWizard() {
     Promise.all([
       tercerosApi.configuracionInit(terceroId),
       operariosApi.listarPorTercero(terceroId),
+      cargarLaboresFijas(),
     ])
-      .then(async ([resBundle, resOps]) => {
+      .then(async ([resBundle, resOps, laboresFijas]) => {
         if (cancelado) return;
         const b = resBundle.data;
         setBundle(b);
@@ -325,7 +332,7 @@ export default function EditarTerceroWizard() {
 
         setDatos(bundleToDatos(b.tercero));
         const anioActual = new Date().getFullYear();
-        setPrecios(bundleToPrecios(b, anioActual, finca));
+        setPrecios(bundleToPrecios(b, anioActual, finca, laboresFijas));
         setOperarios(resOps.data.map(operarioToColaboradorTercero));
         setOperariosOriginalesSnapshot(resOps.data);
       })
@@ -343,7 +350,7 @@ export default function EditarTerceroWizard() {
     paso === 1
       ? !!datos.nit && !!datos.razonSocial
       : paso === 2
-      ? !cosechaPorJornalSinValor(precios)
+      ? !cosechaPorJornalSinValor(precios) && !fertilizacionPorJornalSinValor(precios)
       : true;
 
   const totalPreciosConfigurados = [
