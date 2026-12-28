@@ -21,6 +21,7 @@ import { useModuloActivo, TITULOS_SECCION } from './Sidebar';
 import { abrirBuscador } from './shellState';
 import { pedirInstalacion, useFormaInstalar } from '../../lib/appInstalable';
 import InicioBarraMovil from './InicioBarraMovil';
+import CampanitaAlertas from './CampanitaAlertas';
 import BotonTour from '../tour/BotonTour';
 
 const ROLES: Record<string, string> = {
@@ -136,6 +137,8 @@ export default function Topbar() {
               ? <Sun className="h-[18px] w-[18px]" strokeWidth={2} />
               : <Moon className="h-[18px] w-[18px]" strokeWidth={2} />}
           </button>
+
+          <CampanitaAlertas />
 
           <span className="mx-1 hidden h-6 w-px bg-border md:block" />
 

@@ -105,3 +105,25 @@ export function formatHora(
   const d = new Date(s);
   return isNaN(d.getTime()) ? FALLBACK : d.toLocaleTimeString('es-CO', opts);
 }
+
+/**
+ * Antigüedad en palabras: "hace 20 min", "hace 3 h", "ayer". Pasada una
+ * semana el día y el mes dicen más que la cuenta de días.
+ *
+ * Vivía en `SeccionInsightsIA`; desde 2026-12-23 la campanita muestra la
+ * misma antigüedad del análisis y las dos tienen que escribirla igual.
+ */
+export function haceCuanto(fecha: Date): string {
+  const minutos = Math.round((Date.now() - fecha.getTime()) / 60_000);
+  if (minutos < 2) return 'recién';
+  if (minutos < 60) return `hace ${minutos} min`;
+
+  const horas = Math.round(minutos / 60);
+  if (horas < 24) return `hace ${horas} h`;
+
+  const dias = Math.round(horas / 24);
+  if (dias === 1) return 'ayer';
+  if (dias < 7) return `hace ${dias} días`;
+
+  return formatFecha(fecha, { day: '2-digit', month: 'short' });
+}

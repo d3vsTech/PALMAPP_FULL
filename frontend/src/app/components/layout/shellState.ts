@@ -94,5 +94,18 @@ export const leerRutaAnterior = () => rutaAnterior;
 export const esPantallaFormulario = (ruta: string) =>
   /\/(nuev[oa]|editar)(\/|-|$)|\/conteo$|^\/operaciones\/planilla\//.test(ruta);
 
+// Las alertas del análisis cambian en tres momentos: al regenerarlo, al
+// resolver una y al descartarla. La campanita vive en la barra superior y
+// quien las toca está en el panel de inicio, así que se avisa por evento.
+export const EVT_ALERTAS_CAMBIARON = 'palmapp:alertas-cambiaron';
+
+export const avisarAlertasCambiaron = () =>
+  window.dispatchEvent(new Event(EVT_ALERTAS_CAMBIARON));
+
+// El panel de inicio ofrece ir a las alertas sin obligar a cazar la campanita.
+export const EVT_ABRIR_ALERTAS = 'palmapp:abrir-alertas';
+
+export const abrirAlertas = () => window.dispatchEvent(new Event(EVT_ABRIR_ALERTAS));
+
 export const abrirMenuMovil = () => window.dispatchEvent(new Event(EVT_ABRIR_MENU));
 export const abrirBuscador = () => window.dispatchEvent(new Event(EVT_ABRIR_BUSCADOR));

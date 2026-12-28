@@ -188,6 +188,42 @@ export interface GenerarInsightResponse {
   reused: boolean;
 }
 
+/**
+ * 2026-12-23 — Las alertas vigentes: las `ACTIVA` del último insight
+ * `COMPLETADO` de toda la finca, sin importar con qué período se generó.
+ * Los insights de un predio o de un lote no suman, y los anteriores tampoco
+ * porque cada generación vuelve a emitir los mismos problemas.
+ */
+export interface AlertaVigente extends Alerta {
+  insight_id: number;
+}
+
+/** De qué análisis salen las alertas vigentes. `null` si no hay ninguno. */
+export interface InsightDeAlertas {
+  id: number;
+  periodo_tipo: string;
+  periodo_desde: string;
+  periodo_hasta: string;
+  procesado_at: string | null;
+}
+
+/**
+ * Cuenta **todas** las vigentes aunque la lista venga filtrada o recortada
+ * por `limit`, así que sirve para el número de la campanita.
+ */
+export interface ResumenAlertas {
+  total: number;
+  por_severidad: Record<Severidad, number>;
+  insight: InsightDeAlertas | null;
+}
+
+export interface AlertasVigentesParams {
+  severidad?: Severidad;
+  dominio?: Dominio;
+  /** Default 20, máximo 50. */
+  limit?: number;
+}
+
 export interface ListarInsightsParams {
   estado?: EstadoInsight;
   scope_tipo?: ScopeTipo;
@@ -234,6 +270,29 @@ export const insightsApi = {
       data: InsightListItem[];
       meta: { current_page: number; last_page: number; per_page: number; total: number };
     }>('/insights', params as Record<string, unknown>),
+
+  /**
+   * Las alertas vigentes para la campanita.
+   * GET /insights/alertas — permiso `alertas.ver`.
+   *
+   * Sin ningún insight completado responde 200 con la lista vacía,
+   * `resumen.total` en cero e `insight` en `null`. No es 404.
+   */
+  alertasVigentes: (params?: AlertasVigentesParams) =>
+    get<{
+      data: AlertaVigente[];
+      resumen: ResumenAlertas;
+      insight: InsightDeAlertas | null;
+    }>('/insights/alertas', params as Record<string, unknown>),
+
+  /**
+   * Solo los contadores, para el número de la campanita sin traer la lista.
+   * GET /insights/alertas/resumen — permiso `alertas.ver`.
+   */
+  resumenAlertas: async (): Promise<ResumenAlertas> => {
+    const r = await get<{ data: ResumenAlertas }>('/insights/alertas/resumen');
+    return r.data;
+  },
 
   /**
    * Marca una alerta como RESUELTA o DESCARTADA.

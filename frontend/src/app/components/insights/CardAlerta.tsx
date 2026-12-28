@@ -20,6 +20,7 @@ import {
   SEVERIDAD_LABEL, DOMINIO_LABEL,
   type Alerta, type Dominio, type Severidad,
 } from '../../../api/insights';
+import { rutaDeAlerta } from './rutasAlerta';
 
 interface Props {
   alerta: Alerta;
@@ -66,35 +67,6 @@ const ICONO_DOMINIO: Record<Dominio, LucideIcon> = {
   comparativa_ano_ano: CalendarDays,
 };
 
-/**
- * Algunas alertas se resuelven en una pantalla concreta, no en el módulo
- * entero del dominio. La métrica manda sobre el dominio cuando está acá.
- *
- * 2026-11-11 — Los gajos cortados que nunca llegaron a un camión se deciden
- * en Viajes → Ajuste de gajos (clavijo o reasignación); mandar al liquidador
- * a Operaciones lo deja a dos pantallas de donde puede hacer algo.
- */
-const RUTA_METRICA: Record<string, string> = {
-  gajos_pendientes_clavijo: '/viajes/ajustes-cosecha',
-  // 2026-12-10 — "Sin planillas aprobadas" llega con dominio de
-  // rendimiento, pero se arregla aprobando en Operaciones, no en Plantación.
-  dias_sin_cosecha: '/operaciones',
-};
-
-/**
- * A dónde lleva el enlace de cada dominio. `comparativa_ano_ano` queda sin
- * destino a propósito: cruza varios módulos y mandar a uno solo despista.
- */
-const RUTA_DOMINIO: Partial<Record<Dominio, string>> = {
-  rendimiento_lotes: '/plantacion',
-  calidad_post_cosecha: '/viajes',
-  friccion_laboral: '/colaboradores',
-  cobertura_agronomica: '/operaciones',
-  calidad_medicion: '/operaciones',
-  contratistas_vs_propios: '/colaboradores',
-  impacto_lluvia: '/operaciones',
-};
-
 /** El recuadro del icono toma el tono de la severidad. */
 const TONO_ICONO: Record<Severidad, string> = {
   CRITICA: 'bg-destructive-soft text-destructive',
@@ -125,8 +97,7 @@ export function CardAlerta({ alerta, nombreEmpleado }: Props) {
   const severidad = SEVERIDAD_LABEL[alerta.severidad];
   const dominio = DOMINIO_LABEL[alerta.dominio] ?? alerta.dominio;
   const Icono = ICONO_DOMINIO[alerta.dominio] ?? AlertTriangle;
-  const ruta = (alerta.metrica ? RUTA_METRICA[alerta.metrica] : undefined)
-    ?? RUTA_DOMINIO[alerta.dominio];
+  const ruta = rutaDeAlerta(alerta);
   const partes = partirQueHacer(alerta.descripcion);
   const titulo = conNombreEmpleado(sinJerga(alerta.titulo), nombreEmpleado);
   const contexto = conNombreEmpleado(partes.contexto, nombreEmpleado);

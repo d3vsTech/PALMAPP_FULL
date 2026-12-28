@@ -425,6 +425,85 @@ PATCH /insights/recomendaciones/{recomendacion}/estado
 
 ---
 
+### 2.6 Alertas vigentes (campanita)
+
+```
+GET /insights/alertas
+```
+
+**Permiso:** `alertas.ver`
+
+Desde 2026-12-23 las alertas se muestran en la campanita de "Pendientes" y el panel de inicio deja solo las recomendaciones (§8.5). Este endpoint devuelve las alertas **vigentes**: las que están `ACTIVA` en el **último insight `COMPLETADO` de toda la finca** (`scope_tipo = TENANT`), sin importar el período con que se generó. Los insights anteriores no suman, porque cada generación vuelve a emitir los mismos problemas; tampoco los de un predio o un lote.
+
+**Query params:**
+
+| Param | Tipo | Requerido | Descripción |
+|---|---|---|---|
+| `severidad` | string | No | `CRITICA`, `ALTA`, `MEDIA`, `BAJA` |
+| `dominio` | string | No | Un slug de §4 |
+| `limit` | integer | No | Default 20, máximo 50 |
+
+**Respuesta 200:**
+```json
+{
+  "data": [
+    {
+      "id": 812,
+      "insight_id": 190,
+      "severidad": "CRITICA",
+      "dominio": "calidad_medicion",
+      "titulo": "Hay 4.289 gajos cortados que no aparecen en ningún viaje",
+      "descripcion": "En 27 cosechas se contaron 4.289 gajos que nunca se subieron a un camión… Qué hacer: revisarlas en Viajes → Ajuste de gajos.",
+      "metrica": "gajos_pendientes_clavijo",
+      "valor": "4289.0000",
+      "umbral": "10.0000",
+      "lote_id": 22,
+      "estado": "ACTIVA",
+      "evidencia_verificada": true
+    }
+  ],
+  "resumen": {
+    "total": 4,
+    "por_severidad": { "CRITICA": 1, "ALTA": 2, "MEDIA": 1, "BAJA": 0 }
+  },
+  "insight": {
+    "id": 190,
+    "periodo_tipo": "SEMANAL",
+    "periodo_desde": "2026-12-21",
+    "periodo_hasta": "2026-12-27",
+    "procesado_at": "2026-12-23T10:02:11+00:00"
+  }
+}
+```
+
+- Cada elemento de `data` es el objeto `Alerta` de §3.2 completo (el ejemplo omite campos) más `insight_id`.
+- Orden: severidad (`CRITICA` primero) y, a igual severidad, la más nueva.
+- `resumen` cuenta **todas** las vigentes aunque la lista venga filtrada o recortada por `limit`.
+- Sin ningún insight completado: `data: []`, `resumen.total: 0`, `insight: null`. Es 200, no 404.
+- `422` si `severidad`, `dominio` o `limit` no son válidos.
+
+```
+GET /insights/alertas/resumen
+```
+
+**Permiso:** `alertas.ver`
+
+Solo los contadores, para el número de la campanita sin traer la lista:
+
+```json
+{
+  "data": {
+    "total": 4,
+    "por_severidad": { "CRITICA": 1, "ALTA": 2, "MEDIA": 1, "BAJA": 0 },
+    "insight": { "id": 190, "periodo_tipo": "SEMANAL", "periodo_desde": "2026-12-21", "periodo_hasta": "2026-12-27", "procesado_at": "2026-12-23T10:02:11+00:00" }
+  }
+}
+```
+
+Una alerta sale de la campanita cuando se marca `RESUELTA` o `DESCARTADA` (§2.4), o cuando se genera un insight nuevo que ya no la trae.
+
+---
+
 ## 3. Modelo de datos que ve el frontend
 
 ### 3.1 Objeto `Insight`
@@ -632,6 +711,7 @@ Ejemplo de respuesta 429:
 |---|---|
 | `POST /insights` | `insights.generar` |
 | `GET /insights`, `GET /insights/{id}` | `insights.ver` |
+| `GET /insights/alertas`, `GET /insights/alertas/resumen` | `alertas.ver` |
 | `PATCH /insights/alertas/{id}/estado` | `alertas.gestionar` |
 | `PATCH /insights/recomendaciones/{id}/estado` | `insights.gestionar` |
 
@@ -688,6 +768,17 @@ Esto garantiza que:
 1. Los nombres reales **nunca salen del servidor** hacia Anthropic.
 2. El usuario ve los nombres reales en la UI.
 3. El `snapshot_json` auditable no expone PII.
+
+### 8.5 Alertas en la campanita, recomendaciones en el panel (2026-12-23)
+
+Reemplaza el reparto de §8.3 en el panel de inicio:
+
+| Dónde | Qué muestra | De dónde sale |
+|---|---|---|
+| Campanita "Pendientes" | Las planillas por aprobar (como hoy) y, debajo, las **alertas** vigentes | `GET /insights/alertas/resumen` para el número; `GET /insights/alertas` al abrirla |
+| Panel de inicio | Solo las **recomendaciones** | `recomendaciones[]` del `GET /insights/{id}` que el panel ya consulta |
+
+Los pasos del frontend están en [ENTREGA_FRONT_ALERTAS_EN_CAMPANITA.md](./ENTREGA_FRONT_ALERTAS_EN_CAMPANITA.md).
 
 ---
 

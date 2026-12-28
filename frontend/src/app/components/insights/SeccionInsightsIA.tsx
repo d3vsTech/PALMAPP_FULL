@@ -1,7 +1,8 @@
 /**
  * SeccionInsightsIA
  *
- * Bloque del Dashboard que muestra el diagnóstico IA más reciente del tenant.
+ * Bloque del panel de inicio con las recomendaciones del análisis IA más
+ * reciente de la finca.
  *
  * Comportamiento:
  *  1. Al montar, `GET /insights?scope=TENANT&estado=COMPLETADO&per_page=1`.
@@ -9,8 +10,13 @@
  *  3. Si no existe o es > 24h → dispara `POST /insights` automáticamente
  *     con período mensual y scope TENANT, y hace polling.
  *  4. Mientras procesa → skeleton con contador.
- *  5. Al completar → resumen ejecutivo + tabs por severidad + top alertas.
+ *  5. Al completar → las recomendaciones pendientes.
  *  6. Botón "Regenerar" siempre disponible (respetando rate limit).
+ *
+ * 2026-12-23 — Las alertas salieron de acá: viven en la campanita de la barra
+ * superior, que muestra las del último análisis de toda la finca
+ * (ENTREGA_FRONT_ALERTAS_EN_CAMPANITA.md). Este bloque solo deja el aviso de
+ * cuántas hay, con el enlace que la abre.
  *
  * Ver API_INSIGHTS.md.
  */
@@ -23,13 +29,14 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
-  insightsApi, esInsightReciente, SEVERIDAD_LABEL, DOMINIO_LABEL,
+  insightsApi, esInsightReciente, DOMINIO_LABEL,
   PRIORIDAD_LABEL, InsightErrorCodes,
-  type Insight, type Prioridad, type Severidad,
+  type Insight, type Prioridad,
 } from '../../../api/insights';
-import { CardAlerta } from './CardAlerta';
-import { colaboradoresApi } from '../../../api/colaboradores';
+import { abrirAlertas, avisarAlertasCambiaron } from '../layout/shellState';
+import { haceCuanto } from '../../utils/fecha';
 import { partirPasos, primeraFrase, sinJerga } from '../../lib/texto';
+import { useResumenAlertas } from './useAlertasVigentes';
 
 /** Los pasos de una sugerencia, tal como los numera el análisis. */
 function PasosSugeridos({ texto }: { texto: string }) {
@@ -45,33 +52,8 @@ function PasosSugeridos({ texto }: { texto: string }) {
   );
 }
 
-/** Lo que puede mostrar el bloque. Cada una es una lista distinta del informe. */
-type Vista = 'alertas' | 'recomendaciones';
-
-/** Orden de severidad para ordenar. */
-const SEV_ORDER: Record<Severidad, number> = { CRITICA: 0, ALTA: 1, MEDIA: 2, BAJA: 3 };
-
 /** Tarjetas que se ven de entrada: una fila completa en pantalla grande. */
 const TOPE_TARJETAS = 3;
-
-/**
- * Antigüedad en palabras: "hace 20 min", "hace 3 h", "ayer". Pasada una
- * semana el día y el mes dicen más que la cuenta de días.
- */
-function haceCuanto(fecha: Date): string {
-  const minutos = Math.round((Date.now() - fecha.getTime()) / 60_000);
-  if (minutos < 2) return 'recién';
-  if (minutos < 60) return `hace ${minutos} min`;
-
-  const horas = Math.round(minutos / 60);
-  if (horas < 24) return `hace ${horas} h`;
-
-  const dias = Math.round(horas / 24);
-  if (dias === 1) return 'ayer';
-  if (dias < 7) return `hace ${dias} días`;
-
-  return fecha.toLocaleDateString('es-CO', { day: '2-digit', month: 'short' });
-}
 
 export function SeccionInsightsIA() {
   const [insight, setInsight] = useState<Insight | null>(null);
@@ -85,47 +67,16 @@ export function SeccionInsightsIA() {
    * encima del panel todos los días.
    */
   const [noDisponible, setNoDisponible] = useState(false);
-  /** Las dos listas comparten sitio: una u otra, no las dos apiladas. */
-  const [vista, setVista] = useState<Vista>('alertas');
-  const [severidad, setSeveridad] = useState<Severidad | 'TODAS'>('TODAS');
   const [prioridad, setPrioridad] = useState<Prioridad | 'TODAS'>('TODAS');
   const [mostrarTodas, setMostrarTodas] = useState(false);
-  /** Nombre real de los empleados que cita el informe, por id. */
-  const [nombresEmpleados, setNombresEmpleados] = useState<Record<number, string>>({});
+  /** Solo para el aviso de "tienes N alertas"; la lista vive en la campanita. */
+  const { resumen: resumenAlertas } = useResumenAlertas();
 
-  /**
-   * Los empleados llegan como `EMP-042` en el texto y su id real viaja
-   * aparte. Se piden los pocos que cite el informe para poder nombrarlos.
-   * Si la consulta falla el código queda a la vista: la tarjeta se sigue
-   * leyendo y no se molesta con un error que no es del informe.
-   */
-  useEffect(() => {
-    const ids = [...new Set(
-      (insight?.alertas ?? [])
-        .map((a) => a.empleado_id)
-        .filter((id): id is number => typeof id === 'number'),
-    )];
-    if (ids.length === 0) return;
-
-    let vigente = true;
-    void Promise.allSettled(ids.map((id) => colaboradoresApi.ver(id))).then((res) => {
-      if (!vigente) return;
-      const nombres: Record<number, string> = {};
-      res.forEach((r) => {
-        if (r.status !== 'fulfilled') return;
-        const c = r.value.data;
-        nombres[c.id] = `${c.primer_nombre} ${c.primer_apellido}`.trim();
-      });
-      setNombresEmpleados(nombres);
-    });
-    return () => { vigente = false; };
-  }, [insight?.alertas]);
-
-  // Al cambiar de lista o de filtro la selección empieza otra vez: dejar
-  // abierto lo anterior muestra de golpe tarjetas que nadie pidió.
+  // Al cambiar de filtro la selección empieza otra vez: dejar abierto lo
+  // anterior muestra de golpe tarjetas que nadie pidió.
   useEffect(() => {
     setMostrarTodas(false);
-  }, [vista, severidad, prioridad]);
+  }, [prioridad]);
 
   /** Dispara POST /insights + polling. Se llama al montar si no hay reciente,
    *  o cuando el usuario pulsa "Regenerar". */
@@ -163,6 +114,8 @@ export function SeccionInsightsIA() {
       } else {
         setInsight(completo);
         setEstadoUi('listo');
+        // Las alertas vigentes pasan a ser las de este análisis.
+        avisarAlertasCambiaron();
       }
     } catch (err: any) {
       const code = err?.code ?? err?.error_code;
@@ -229,21 +182,25 @@ export function SeccionInsightsIA() {
     return () => clearInterval(t);
   }, [retryAfter]);
 
+  /** Cambia el estado de una recomendación y la refleja sin recargar. */
+  const marcar = async (id: number, estado: 'APLICADA' | 'DESCARTADA') => {
+    try {
+      const upd = await insightsApi.marcarRecomendacion(id, estado);
+      if (estado === 'APLICADA') toast.success('Sugerencia aplicada');
+      setInsight((prev) => prev ? {
+        ...prev,
+        recomendaciones: (prev.recomendaciones ?? []).map((x) => (x.id === upd.id ? upd : x)),
+      } : prev);
+    } catch (err) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : estado === 'APLICADA' ? 'No se pudo aplicar' : 'No se pudo descartar',
+      );
+    }
+  };
+
   // ── Render ─────────────────────────────────────────────────────────────
-
-  const alertas = insight?.alertas ?? [];
-  const activas = alertas.filter((a) => a.estado === 'ACTIVA');
-  /** Cuantas alertas hay de cada severidad, para las pastillas del filtro. */
-  const porSeveridad = (['CRITICA', 'ALTA', 'MEDIA', 'BAJA'] as const)
-    .map((sev) => ({ sev, cuantas: activas.filter((a) => a.severidad === sev).length }))
-    .filter((x) => x.cuantas > 0);
-
-  // Las mas graves primero: el diseño muestra tres y las demás quedan
-  // detrás del botón de ver más, así que las primeras tienen que ser las
-  // que de verdad importan.
-  const alertasFiltradas = [...activas]
-    .filter((a) => severidad === 'TODAS' || a.severidad === severidad)
-    .sort((a, b) => SEV_ORDER[a.severidad] - SEV_ORDER[b.severidad]);
 
   const recomendaciones = (insight?.recomendaciones ?? []).filter(
     (r) => r.estado === 'PENDIENTE',
@@ -254,7 +211,7 @@ export function SeccionInsightsIA() {
     .map((p) => ({ p, cuantas: recomendaciones.filter((r) => r.prioridad === p).length }))
     .filter((x) => x.cuantas > 0);
 
-  const recomendacionesFiltradas = recomendaciones.filter(
+  const filtradas = recomendaciones.filter(
     (r) => prioridad === 'TODAS' || r.prioridad === prioridad,
   );
 
@@ -262,40 +219,28 @@ export function SeccionInsightsIA() {
    * El diseño pone tres tarjetas, una fila completa en pantalla grande. El
    * backend manda las que haya, así que el resto espera detrás del botón.
    */
-  const lista = vista === 'alertas' ? alertasFiltradas : recomendacionesFiltradas;
-  const sobran = Math.max(0, lista.length - TOPE_TARJETAS);
-  const alertasVisibles = mostrarTodas ? alertasFiltradas : alertasFiltradas.slice(0, TOPE_TARJETAS);
-  const recomendacionesVisibles = mostrarTodas
-    ? recomendacionesFiltradas
-    : recomendacionesFiltradas.slice(0, TOPE_TARJETAS);
+  const sobran = Math.max(0, filtradas.length - TOPE_TARJETAS);
+  const visibles = mostrarTodas ? filtradas : filtradas.slice(0, TOPE_TARJETAS);
 
   /**
-   * El análisis no encontró nada de qué hablar: ni alertas, ni
-   * recomendaciones, ni hallazgos. Pasa con una finca recién creada, y en ese
-   * caso el resumen del modelo describe el problema en sus propios términos
-   * ("el snapshot del tenant 6 está vacío"), que no es lenguaje para quien
+   * El análisis no encontró nada de qué hablar: ni alertas ni
+   * recomendaciones. Pasa con una finca recién creada, y en ese caso el
+   * resumen del modelo describe el problema en sus propios términos ("el
+   * snapshot del tenant 6 está vacío"), que no es lenguaje para quien
    * administra una finca. Se decide por la estructura y no por el texto:
    * buscar palabras dentro del resumen se rompe al primer cambio del prompt.
    */
-  /** Las tres listas del informe, cada una con su etiqueta. */
-  const vistas: { clave: Vista; etiqueta: string; cuantos: number }[] = [
-    { clave: 'alertas', etiqueta: 'Alertas', cuantos: activas.length },
-    { clave: 'recomendaciones', etiqueta: 'Recomendaciones', cuantos: recomendaciones.length },
-  ].filter((v): v is { clave: Vista; etiqueta: string; cuantos: number } => v.cuantos > 0);
-
-  const resumenVista =
-    vista === 'recomendaciones'
-      ? `${recomendaciones.length} ${recomendaciones.length === 1 ? 'sugerencia' : 'sugerencias'} por aplicar`
-      : activas.length === 0
-        ? 'Todo al día'
-        : `${activas.length} ${activas.length === 1 ? 'alerta' : 'alertas'} por revisar`;
-
   const sinHallazgos =
     (insight?.alertas?.length ?? 0) === 0 &&
     (insight?.recomendaciones?.length ?? 0) === 0;
 
   const generandoInforme = estadoUi === 'generando';
   const esperandoTurno = retryAfter != null && retryAfter > 0;
+  const cuantasAlertas = resumenAlertas?.total ?? 0;
+
+  const resumenVista = recomendaciones.length === 0
+    ? 'Sin sugerencias por ahora'
+    : `${recomendaciones.length} ${recomendaciones.length === 1 ? 'recomendación' : 'recomendaciones'}`;
 
   /**
    * Antigüedad del informe y su fecha exacta para el título emergente. Lo que
@@ -320,17 +265,28 @@ export function SeccionInsightsIA() {
           </span>
           <div>
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <h2 className="text-base">Hallazgos de tu finca</h2>
+              <h2 className="text-base">Recomendaciones para tu finca</h2>
               <span className="inline-flex items-center rounded-full bg-accent/30 px-2.5 py-0.5 text-xs font-semibold text-primary dark:bg-accent/20 dark:text-accent">
                 Análisis con IA
               </span>
             </div>
             <p className="text-[13px] text-muted-foreground">
-              La inteligencia artificial de PalmApp analiza la información de tu finca y te avisa lo que necesita atención.
+              La inteligencia artificial de PalmApp analiza la información de tu finca y te sugiere qué hacer.
             </p>
+            {/* Sin esta línea las alertas quedan escondidas para quien no
+                mira la campanita. */}
+            {cuantasAlertas > 0 && (
+              <button
+                type="button"
+                onClick={abrirAlertas}
+                className="mt-1 text-[13px] font-semibold text-primary hover:underline"
+              >
+                Tienes {cuantasAlertas} {cuantasAlertas === 1 ? 'alerta' : 'alertas'} por revisar →
+              </button>
+            )}
           </div>
         </div>
-        {/* Una sola línea: qué hay por revisar y qué tan viejo es el informe,
+        {/* Una sola línea: qué hay por aplicar y qué tan viejo es el informe,
             con el botón al frente. La fecha exacta queda en el título
             emergente. En celular el botón se queda en su símbolo. */}
         {fechaInforme && (
@@ -416,7 +372,6 @@ export function SeccionInsightsIA() {
               onClick={generar}
               disabled={retryAfter != null && retryAfter > 0}
               size="sm"
-              
             >
               <RefreshCw className="h-3.5 w-3.5" />
               {retryAfter && retryAfter > 0 ? `Espera ${retryAfter}s` : 'Reintentar'}
@@ -434,8 +389,7 @@ export function SeccionInsightsIA() {
                 <p className="font-medium">Todavía no hay nada que reportar</p>
                 <p className="mt-1 text-sm text-muted-foreground">
                   No encontramos novedades en el último mes. A medida que registre predios,
-                  lotes, cosecha y viajes, aquí van a aparecer las alertas y las
-                  recomendaciones para su finca.
+                  lotes, cosecha y viajes, aquí van a aparecer las recomendaciones para su finca.
                 </p>
               </div>
             </div>
@@ -445,35 +399,7 @@ export function SeccionInsightsIA() {
 
       {estadoUi === 'listo' && insight && !sinHallazgos && (
         <>
-          {/* En celular los dos grupos de filtro se amontonaban al doblar de
-              línea. Cada uno va en su propia fila y solo se juntan cuando hay
-              ancho de sobra. */}
-          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
-          {vistas.length > 1 && (
-            <div
-              role="group"
-              aria-label="Qué mostrar"
-              className="flex w-fit rounded-lg border border-border bg-card p-0.5 shadow-xs"
-            >
-              {vistas.map(({ clave, etiqueta, cuantos }) => (
-                <button
-                  key={clave}
-                  type="button"
-                  onClick={() => setVista(clave)}
-                  aria-pressed={vista === clave}
-                  className={`shrink-0 rounded-md px-3 py-1.5 text-[13px] font-semibold transition-colors ${
-                    vista === clave
-                      ? 'bg-primary text-primary-foreground'
-                      : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                  }`}
-                >
-                  {etiqueta} ({cuantos})
-                </button>
-              ))}
-            </div>
-          )}
-
-          {vista === 'recomendaciones' && porPrioridad.length > 1 && (
+          {porPrioridad.length > 1 && (
             <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filtrar por prioridad">
               {([{ p: 'TODAS' as const, cuantas: recomendaciones.length }, ...porPrioridad]).map(({ p, cuantas }) => (
                 <button
@@ -494,54 +420,19 @@ export function SeccionInsightsIA() {
             </div>
           )}
 
-          {vista === 'alertas' && porSeveridad.length > 1 && (
-            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filtrar por gravedad">
-              {([{ sev: 'TODAS' as const, cuantas: activas.length }, ...porSeveridad]).map(({ sev, cuantas }) => (
-                <button
-                  key={sev}
-                  type="button"
-                  onClick={() => setSeveridad(sev)}
-                  aria-pressed={severidad === sev}
-                  className={`rounded-full border px-3 py-1 text-[13px] font-medium transition-colors ${
-                    severidad === sev
-                      ? 'border-primary bg-primary text-primary-foreground'
-                      : 'border-border bg-card text-muted-foreground hover:text-foreground'
-                  }`}
-                >
-                  {sev === 'TODAS' ? 'Todas' : SEVERIDAD_LABEL[sev].label}
-                  <span className="ml-1 opacity-70">({cuantas})</span>
-                </button>
-              ))}
-            </div>
-          )}
-          </div>
-
-          {vista === 'alertas' ? (
-            alertasFiltradas.length === 0 ? (
-              <Card>
-                <CardContent className="p-6 text-center">
-                  <CheckCircle2 className="h-8 w-8 text-success mx-auto mb-2" />
-                  <p className="font-medium text-foreground">Todo bien en tu finca</p>
-                  <p className="text-sm text-muted-foreground mt-1">
-                    No encontramos nada preocupante en el último análisis.
-                  </p>
-                </CardContent>
-              </Card>
-            ) : (
-              <div className="grid gap-3 md:gap-4 xl:grid-cols-3" role="list" aria-label="Hallazgos de tu finca">
-                {alertasVisibles.map((a) => (
-                  <div key={a.id} role="listitem">
-                    <CardAlerta
-                      alerta={a}
-                      nombreEmpleado={a.empleado_id ? nombresEmpleados[a.empleado_id] : undefined}
-                    />
-                  </div>
-                ))}
-              </div>
-            )
+          {filtradas.length === 0 ? (
+            <Card>
+              <CardContent className="p-6 text-center">
+                <CheckCircle2 className="h-8 w-8 text-success mx-auto mb-2" />
+                <p className="font-medium text-foreground">Nada por hacer de momento</p>
+                <p className="text-sm text-muted-foreground mt-1">
+                  El último análisis no dejó recomendaciones pendientes.
+                </p>
+              </CardContent>
+            </Card>
           ) : (
             <div className="grid gap-3 md:gap-4 xl:grid-cols-3" role="list" aria-label="Sugerencias para tu finca">
-              {recomendacionesVisibles.map((r) => (
+              {visibles.map((r) => (
                 <div
                   key={r.id}
                   role="listitem"
@@ -575,20 +466,7 @@ export function SeccionInsightsIA() {
                     <Button
                       size="sm"
                       variant="outline"
-                      onClick={async () => {
-                        try {
-                          const upd = await insightsApi.marcarRecomendacion(r.id, 'APLICADA');
-                          toast.success('Sugerencia aplicada');
-                          setInsight((prev) => prev ? {
-                            ...prev,
-                            recomendaciones: (prev.recomendaciones ?? []).map((x) =>
-                              x.id === upd.id ? upd : x,
-                            ),
-                          } : prev);
-                        } catch (err) {
-                          toast.error(err instanceof Error ? err.message : 'No se pudo aplicar');
-                        }
-                      }}
+                      onClick={() => void marcar(r.id, 'APLICADA')}
                     >
                       <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={2} />
                       Aplicar
@@ -596,19 +474,7 @@ export function SeccionInsightsIA() {
                     <Button
                       size="sm"
                       variant="ghost"
-                      onClick={async () => {
-                        try {
-                          const upd = await insightsApi.marcarRecomendacion(r.id, 'DESCARTADA');
-                          setInsight((prev) => prev ? {
-                            ...prev,
-                            recomendaciones: (prev.recomendaciones ?? []).map((x) =>
-                              x.id === upd.id ? upd : x,
-                            ),
-                          } : prev);
-                        } catch (err) {
-                          toast.error(err instanceof Error ? err.message : 'No se pudo descartar');
-                        }
-                      }}
+                      onClick={() => void marcar(r.id, 'DESCARTADA')}
                     >
                       Descartar
                     </Button>
