@@ -1227,8 +1227,8 @@ Plantas extractoras de aceite de palma que reciben el fruto despachado en cada v
 | `GET` | `/extractoras/select` | `viajes.crear` **o** `configuracion.editar` | Dropdown sin paginación (solo activas). Campos: `id`, `razon_social`, `nit`, `ubicacion`, `ciudad`, `distancia_km`. |
 | `GET` | `/extractoras` | `configuracion.editar` | Listar paginado. |
 | `GET` | `/extractoras/{id}` | `configuracion.editar` | Ver detalle (incluye `departamento` y `municipio` cargados). |
-| `POST` | `/extractoras` | `configuracion.editar` | Crear. |
-| `PUT` | `/extractoras/{id}` | `configuracion.editar` | Editar. |
+| `POST` | `/extractoras` | `configuracion.editar` | Crear. JSON, o `multipart/form-data` si lleva la foto del sticker. |
+| `PUT` | `/extractoras/{id}` | `configuracion.editar` | Editar. JSON; con foto del sticker va como `POST` + `_method=PUT` en `multipart/form-data`. |
 | `DELETE` | `/extractoras/{id}` | `configuracion.editar` | Inactivar (soft delete: `estado = false`). |
 
 #### Filtros adicionales (GET index)
@@ -1249,12 +1249,41 @@ Plantas extractoras de aceite de palma que reciben el fruto despachado en cada v
 | `departamento_codigo` | string(2) | — | Código DANE del departamento. FK a `departamentos`. |
 | `municipio_codigo` | string(5) | — | Código DANE del municipio. FK a `municipios`. |
 | `ciudad` | string(100) | — | Ciudad / municipio en texto libre (alternativo a los códigos DANE). |
-| `telefono` | string(30) | — | Teléfono de contacto. |
+| `telefono` | string(30) | — | Celular de contacto. |
+| `telefono_fijo` | string(30) | — | Teléfono fijo. |
 | `email` | email(150) | — | Correo electrónico. |
 | `contacto_nombre` | string(150) | — | Persona de contacto. |
 | `distancia_km` | decimal(6,2) | — | Distancia desde la finca, para costeo logístico. |
 | `observaciones` | text | — | Notas internas. |
 | `estado` | boolean | — | Default `true`. |
+| `sticker` | archivo | — | **Solo de entrada.** Foto del sticker de proveedor que sale en la remisión: PNG, JPG o WEBP, máx. 4 MB. |
+| `quitar_sticker` | boolean | — | **Solo de entrada, solo al editar.** `true` borra la foto guardada. Se ignora si en la misma petición llega `sticker`. |
+| `sticker_path` | string(255) | — | **Solo de salida.** Ruta de la foto dentro del disco público (`tenants/{tenant}/extractoras/stickers/…`). Si se envía en el cuerpo se ignora. |
+| `sticker_url` | string | — | **Solo de salida** (`GET /extractoras`, `GET /extractoras/{id}`, crear y editar). URL pública absoluta de la foto, o `null`. |
+| `sticker_codigo` | string(60) | — | El número impreso debajo del código de barras del sticker (p. ej. `5561151;0047;1`). Solo caracteres ASCII imprimibles (sin tildes ni `ñ`). |
+| `descripcion_articulo` | string(150) | — | Primera línea de la descripción en la remisión. `null` = se usa «Viaje de fruto de palma de aceite». |
+
+#### Sticker de la remisión (2026-12-28)
+
+La foto viaja **en la misma petición del formulario**, no hay endpoint aparte:
+
+- **Crear:** `POST /extractoras` como `multipart/form-data` con el archivo en `sticker`.
+- **Editar con foto nueva:** `POST /extractoras/{id}` como `multipart/form-data` con `_method=PUT` y el archivo en `sticker` (PHP no lee archivos en un `PUT` real). La foto anterior se borra del disco.
+- **Quitar la foto:** `PUT /extractoras/{id}` con `quitar_sticker: true`.
+- **No tocar la foto:** no enviar `sticker` ni `quitar_sticker`; el `PUT` JSON de siempre la conserva.
+
+En multipart todo llega como texto: los booleanos (`estado`, `quitar_sticker`) se aceptan como `1`/`0` o `true`/`false`, y un campo de texto se borra enviándolo vacío (`''`).
+
+Cada cambio queda en auditoría (módulo `EXTRACTORAS`) con la ruta anterior y la nueva en `datos_anteriores` / `datos_nuevos`, y la observación dice si el sticker se cargó, se reemplazó o se quitó. Inactivar la extractora (`DELETE`) conserva la foto.
+
+| HTTP | Campo | Mensaje |
+|---|---|---|
+| 422 | `sticker` | `El sticker debe ser PNG, JPG o WEBP.` |
+| 422 | `sticker` | `El sticker no puede pesar más de 4 MB.` |
+| 422 | `sticker_codigo` | `El código del sticker solo admite letras sin tilde, números y símbolos.` |
+| 422 | `descripcion_articulo` | `La descripción del artículo no puede exceder los 150 caracteres.` |
+
+> **Pendiente:** la remisión PDF del backend (`GET /viajes/{id}/remision`, API_VIAJES §14.6) todavía no imprime el sticker ni la descripción; estos campos por ahora solo se guardan y se devuelven.
 
 #### Crear / Editar
 
@@ -1328,13 +1357,42 @@ Compañías de transporte que mueven el fruto al destino. Cada una agrupa N tran
 | `tipo_persona` | string | ✔ | `JURIDICA` o `NATURAL`. Define el badge ("P. Jurídica" / "P. Natural") en el UI. |
 | `razon_social` | string(150) | ✔ | Nombre comercial / razón social. |
 | `nit` | string(30) | ✔ | Único por tenant. |
-| `telefono` | string(30) | — | Teléfono de contacto. |
+| `telefono` | string(30) | — | Celular de contacto. |
+| `telefono_fijo` | string(30) | — | Teléfono fijo. |
 | `direccion` | string(200) | — | Dirección física. |
 | `ciudad` | string(100) | — | Ciudad. |
 | `email` | email(150) | — | Correo electrónico. |
 | `contacto_nombre` | string(150) | — | Persona de contacto. |
 | `observaciones` | text | — | Notas internas. |
 | `estado` | boolean | — | Default `true`. |
+| `sticker` | archivo | — | **Solo de entrada.** Foto del sticker de proveedor que sale en la remisión: PNG, JPG o WEBP, máx. 4 MB. |
+| `quitar_sticker` | boolean | — | **Solo de entrada, solo al editar.** `true` borra la foto guardada. Se ignora si en la misma petición llega `sticker`. |
+| `sticker_path` | string(255) | — | **Solo de salida.** Ruta de la foto dentro del disco público (`tenants/{tenant}/extractoras/stickers/…`). Si se envía en el cuerpo se ignora. |
+| `sticker_url` | string | — | **Solo de salida** (`GET /extractoras`, `GET /extractoras/{id}`, crear y editar). URL pública absoluta de la foto, o `null`. |
+| `sticker_codigo` | string(60) | — | El número impreso debajo del código de barras del sticker (p. ej. `5561151;0047;1`). Solo caracteres ASCII imprimibles (sin tildes ni `ñ`). |
+| `descripcion_articulo` | string(150) | — | Primera línea de la descripción en la remisión. `null` = se usa «Viaje de fruto de palma de aceite». |
+
+#### Sticker de la remisión (2026-12-28)
+
+La foto viaja **en la misma petición del formulario**, no hay endpoint aparte:
+
+- **Crear:** `POST /extractoras` como `multipart/form-data` con el archivo en `sticker`.
+- **Editar con foto nueva:** `POST /extractoras/{id}` como `multipart/form-data` con `_method=PUT` y el archivo en `sticker` (PHP no lee archivos en un `PUT` real). La foto anterior se borra del disco.
+- **Quitar la foto:** `PUT /extractoras/{id}` con `quitar_sticker: true`.
+- **No tocar la foto:** no enviar `sticker` ni `quitar_sticker`; el `PUT` JSON de siempre la conserva.
+
+En multipart todo llega como texto: los booleanos (`estado`, `quitar_sticker`) se aceptan como `1`/`0` o `true`/`false`, y un campo de texto se borra enviándolo vacío (`''`).
+
+Cada cambio queda en auditoría (módulo `EXTRACTORAS`) con la ruta anterior y la nueva en `datos_anteriores` / `datos_nuevos`, y la observación dice si el sticker se cargó, se reemplazó o se quitó. Inactivar la extractora (`DELETE`) conserva la foto.
+
+| HTTP | Campo | Mensaje |
+|---|---|---|
+| 422 | `sticker` | `El sticker debe ser PNG, JPG o WEBP.` |
+| 422 | `sticker` | `El sticker no puede pesar más de 4 MB.` |
+| 422 | `sticker_codigo` | `El código del sticker solo admite letras sin tilde, números y símbolos.` |
+| 422 | `descripcion_articulo` | `La descripción del artículo no puede exceder los 150 caracteres.` |
+
+> **Pendiente:** la remisión PDF del backend (`GET /viajes/{id}/remision`, API_VIAJES §14.6) todavía no imprime el sticker ni la descripción; estos campos por ahora solo se guardan y se devuelven.
 
 #### Crear / Editar
 
@@ -1437,6 +1495,34 @@ Personas naturales que conducen el vehículo del viaje. Cada uno está asociado 
 | `capacidad_kg` | decimal(10,2) | — | Capacidad de carga. |
 | `observaciones` | text | — | Notas internas. |
 | `estado` | boolean | — | Default `true`. |
+| `sticker` | archivo | — | **Solo de entrada.** Foto del sticker de proveedor que sale en la remisión: PNG, JPG o WEBP, máx. 4 MB. |
+| `quitar_sticker` | boolean | — | **Solo de entrada, solo al editar.** `true` borra la foto guardada. Se ignora si en la misma petición llega `sticker`. |
+| `sticker_path` | string(255) | — | **Solo de salida.** Ruta de la foto dentro del disco público (`tenants/{tenant}/extractoras/stickers/…`). Si se envía en el cuerpo se ignora. |
+| `sticker_url` | string | — | **Solo de salida** (`GET /extractoras`, `GET /extractoras/{id}`, crear y editar). URL pública absoluta de la foto, o `null`. |
+| `sticker_codigo` | string(60) | — | El número impreso debajo del código de barras del sticker (p. ej. `5561151;0047;1`). Solo caracteres ASCII imprimibles (sin tildes ni `ñ`). |
+| `descripcion_articulo` | string(150) | — | Primera línea de la descripción en la remisión. `null` = se usa «Viaje de fruto de palma de aceite». |
+
+#### Sticker de la remisión (2026-12-28)
+
+La foto viaja **en la misma petición del formulario**, no hay endpoint aparte:
+
+- **Crear:** `POST /extractoras` como `multipart/form-data` con el archivo en `sticker`.
+- **Editar con foto nueva:** `POST /extractoras/{id}` como `multipart/form-data` con `_method=PUT` y el archivo en `sticker` (PHP no lee archivos en un `PUT` real). La foto anterior se borra del disco.
+- **Quitar la foto:** `PUT /extractoras/{id}` con `quitar_sticker: true`.
+- **No tocar la foto:** no enviar `sticker` ni `quitar_sticker`; el `PUT` JSON de siempre la conserva.
+
+En multipart todo llega como texto: los booleanos (`estado`, `quitar_sticker`) se aceptan como `1`/`0` o `true`/`false`, y un campo de texto se borra enviándolo vacío (`''`).
+
+Cada cambio queda en auditoría (módulo `EXTRACTORAS`) con la ruta anterior y la nueva en `datos_anteriores` / `datos_nuevos`, y la observación dice si el sticker se cargó, se reemplazó o se quitó. Inactivar la extractora (`DELETE`) conserva la foto.
+
+| HTTP | Campo | Mensaje |
+|---|---|---|
+| 422 | `sticker` | `El sticker debe ser PNG, JPG o WEBP.` |
+| 422 | `sticker` | `El sticker no puede pesar más de 4 MB.` |
+| 422 | `sticker_codigo` | `El código del sticker solo admite letras sin tilde, números y símbolos.` |
+| 422 | `descripcion_articulo` | `La descripción del artículo no puede exceder los 150 caracteres.` |
+
+> **Pendiente:** la remisión PDF del backend (`GET /viajes/{id}/remision`, API_VIAJES §14.6) todavía no imprime el sticker ni la descripción; estos campos por ahora solo se guardan y se devuelven.
 
 #### Crear / Editar
 

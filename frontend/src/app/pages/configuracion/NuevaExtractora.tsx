@@ -3,8 +3,8 @@
  *
  * Reemplaza el modal "Nueva Extractora" del tab Configuración → Viajes. Sigue
  * el patrón de `NuevoConceptoNomina`: ruta dedicada, header con back arrow +
- * botón Guardar al pie, contenido en dos cards (Información de
- * la Empresa + Información de Contacto).
+ * botón Guardar al pie, contenido en cards (Datos de la empresa, Contacto y
+ * Remisión).
  *
  * Rutas:
  *  - `/configuracion/extractoras/nueva`      → modo creación.
@@ -19,8 +19,17 @@ import { Save } from 'lucide-react';
 import { toast } from 'sonner';
 import PageHeader from '../../components/common/PageHeader';
 import { ConfigSection } from '../../components/configuracion/ConfigSection';
-import { extractorasApi, type Extractora } from '../../../api/viajes';
+import { CampoStickerRemision } from '../../components/configuracion/CampoStickerRemision';
+import {
+  CODIGO_MAX_LARGO,
+  DESCRIPCION_ARTICULO_DEFAULT,
+  DESCRIPCION_MAX_LARGO,
+  esCodigoStickerValido,
+  validarSticker,
+} from '../../components/configuracion/stickerRemision';
+import { extractorasApi, type ExtractoraPayload } from '../../../api/viajes';
 import { getDepartamentos, getMunicipios } from '../../../api/plantacion';
+import { invalidate } from '../../../api/cache';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '../../components/ui/select';
@@ -38,9 +47,22 @@ const FORM_VACIO = {
   telefono_fijo: '',
   email: '',
   contacto_nombre: '',
+  sticker_codigo: '',          // número impreso bajo el código de barras
+  descripcion_articulo: '',    // vacío = el backend usa el texto por defecto
 };
 
 type FormState = typeof FORM_VACIO;
+
+type ErrorApi = { message?: string; errors?: Record<string, string[]> };
+
+/** Primer error de validación del backend, o el mensaje general. */
+function mensajeDeError(e: unknown, porDefecto = 'No se pudo guardar la extractora'): string {
+  const err = (e ?? {}) as ErrorApi;
+  const primero = err.errors ? Object.values(err.errors).flat()[0] : undefined;
+  if (typeof primero === 'string') return primero;
+  if (err.message?.toLowerCase().includes('nit')) return 'Ya existe una extractora con este NIT';
+  return err.message ?? porDefecto;
+}
 
 export default function NuevaExtractora() {
   const navigate = useNavigate();
@@ -54,6 +76,16 @@ export default function NuevaExtractora() {
   // Catálogo DANE — Departamentos (cacheado en backend) y municipios (encadenado).
   const [departamentos, setDepartamentos] = useState<DaneItem[]>([]);
   const [municipios, setMunicipios] = useState<DaneItem[]>([]);
+
+  // Foto del sticker. `stickerUrl` es la que ya tiene guardada el backend;
+  // `stickerFile` + `stickerPreview` son la selección pendiente de subir, y
+  // `quitarSticker` pide borrar la guardada sin poner otra.
+  const [stickerUrl, setStickerUrl] = useState<string | null>(null);
+  const [stickerFile, setStickerFile] = useState<File | null>(null);
+  const [stickerPreview, setStickerPreview] = useState<string | null>(null);
+  const [quitarSticker, setQuitarSticker] = useState(false);
+  /** URL del sticker que no cargó, por archivo borrado del servidor. */
+  const [stickerRoto, setStickerRoto] = useState<string | null>(null);
 
   /** Precarga datos en modo edición. */
   useEffect(() => {
@@ -72,10 +104,13 @@ export default function NuevaExtractora() {
           telefono_fijo: e.telefono_fijo ?? '',
           email: e.email ?? '',
           contacto_nombre: e.contacto_nombre ?? '',
+          sticker_codigo: e.sticker_codigo ?? '',
+          descripcion_articulo: e.descripcion_articulo ?? '',
         });
+        setStickerUrl(e.sticker_url ?? null);
       })
-      .catch((err: any) => {
-        toast.error(err?.message ?? 'No se pudo cargar la extractora');
+      .catch((err: unknown) => {
+        toast.error(mensajeDeError(err, 'No se pudo cargar la extractora'));
       })
       .finally(() => setLoading(false));
   }, [id, isEdit]);
@@ -98,8 +133,55 @@ export default function NuevaExtractora() {
       .catch(() => setMunicipios([]));
   }, [formData.departamento_codigo]);
 
+  /** Libera la vista previa anterior al cambiarla y al salir de la pantalla. */
+  useEffect(() => () => {
+    if (stickerPreview) URL.revokeObjectURL(stickerPreview);
+  }, [stickerPreview]);
+
   const handleChange = (field: keyof FormState, value: string) =>
     setFormData((prev) => ({ ...prev, [field]: value }));
+
+  const elegirSticker = (file: File) => {
+    const error = validarSticker(file);
+    if (error) {
+      toast.error(error);
+      return;
+    }
+    setStickerFile(file);
+    setStickerPreview(URL.createObjectURL(file));
+    setQuitarSticker(false);
+    setStickerRoto(null);
+  };
+
+  /** Descarta el archivo pendiente; sin él, marca la foto guardada para borrar. */
+  const descartarSticker = () => {
+    if (stickerFile) {
+      setStickerFile(null);
+      setStickerPreview(null);
+      return;
+    }
+    if (stickerUrl) setQuitarSticker(true);
+  };
+
+  const mostrada = stickerPreview ?? (quitarSticker ? null : stickerUrl);
+  const previsualizacion = mostrada && mostrada !== stickerRoto ? mostrada : null;
+
+  const construirPayload = (): ExtractoraPayload => ({
+    razon_social: formData.razon_social.trim(),
+    nit: formData.nit.trim(),
+    ubicacion: formData.ubicacion.trim(),
+    ciudad: formData.ciudad.trim() || null,
+    departamento_codigo: formData.departamento_codigo || null,
+    municipio_codigo: formData.municipio_codigo || null,
+    telefono: formData.telefono.trim() || null,
+    telefono_fijo: formData.telefono_fijo.trim() || null,
+    email: formData.email.trim() || null,
+    contacto_nombre: formData.contacto_nombre.trim() || null,
+    sticker_codigo: formData.sticker_codigo.trim() || null,
+    descripcion_articulo: formData.descripcion_articulo.trim() || null,
+    ...(stickerFile ? { sticker: stickerFile } : {}),
+    ...(quitarSticker && !stickerFile ? { quitar_sticker: true } : {}),
+  });
 
   const handleSave = async () => {
     if (!formData.razon_social.trim()) {
@@ -110,22 +192,14 @@ export default function NuevaExtractora() {
       toast.error('Ingresa el NIT de la extractora');
       return;
     }
+    if (!esCodigoStickerValido(formData.sticker_codigo)) {
+      toast.error('El código del sticker no admite tildes ni ñ');
+      return;
+    }
 
     setSaving(true);
     try {
-      const payload: Partial<Extractora> = {
-        razon_social: formData.razon_social.trim(),
-        nit: formData.nit.trim(),
-        ubicacion: formData.ubicacion.trim(),
-        ciudad: formData.ciudad.trim() || null,
-        departamento_codigo: formData.departamento_codigo || null,
-        municipio_codigo: formData.municipio_codigo || null,
-        telefono: formData.telefono.trim() || null,
-        telefono_fijo: formData.telefono_fijo.trim() || null,
-        email: formData.email.trim() || null,
-        contacto_nombre: formData.contacto_nombre.trim() || null,
-      };
-
+      const payload = construirPayload();
       if (isEdit && id) {
         await extractorasApi.editar(Number(id), payload);
         toast.success('Extractora actualizada');
@@ -133,18 +207,12 @@ export default function NuevaExtractora() {
         await extractorasApi.crear(payload);
         toast.success('Extractora creada');
       }
+      // El tab lee el listado desde `cached`, así que sin esto se vuelve a ver
+      // lo de antes de guardar durante el resto del TTL.
+      invalidate('config:extractoras');
       navigate('/configuracion?seccion=extractoras');
-    } catch (e: any) {
-      if (e?.errors?.nit) {
-        toast.error(e.errors.nit[0] ?? 'Ya existe una extractora con este NIT');
-      } else if (e?.errors) {
-        const primero = Object.values(e.errors).flat()[0];
-        toast.error(typeof primero === 'string' ? primero : 'Error de validación');
-      } else if (e?.message?.toLowerCase().includes('nit')) {
-        toast.error('Ya existe una extractora con este NIT');
-      } else {
-        toast.error(e?.message ?? 'No se pudo guardar la extractora');
-      }
+    } catch (e: unknown) {
+      toast.error(mensajeDeError(e));
     } finally {
       setSaving(false);
     }
@@ -295,6 +363,54 @@ export default function NuevaExtractora() {
               disabled={loading}
             />
           </div>
+      </ConfigSection>
+
+      {/* Remisión: lo que esta extractora imprime en la remisión del viaje. */}
+      <ConfigSection
+        title="Remisión"
+        description="Sticker de proveedor y descripción que esta extractora exige en la remisión."
+        contentClassName="space-y-5 px-5 py-5"
+      >
+        <CampoStickerRemision
+          previsualizacion={previsualizacion}
+          nombreArchivo={stickerFile?.name}
+          marcadaParaQuitar={quitarSticker}
+          disabled={loading}
+          onElegir={elegirSticker}
+          onDescartar={descartarSticker}
+          onRota={() => setStickerRoto(mostrada)}
+        />
+
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div className="space-y-2">
+            <Label htmlFor="sticker_codigo">Código del sticker</Label>
+            <Input
+              id="sticker_codigo"
+              placeholder="5561151;0047;1"
+              maxLength={CODIGO_MAX_LARGO}
+              value={formData.sticker_codigo}
+              onChange={(e) => handleChange('sticker_codigo', e.target.value)}
+              disabled={loading}
+            />
+            <p className="text-xs text-muted-foreground">
+              El número impreso debajo del código de barras. Sin tildes ni ñ.
+            </p>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="descripcion_articulo">Descripción del artículo</Label>
+            <Input
+              id="descripcion_articulo"
+              placeholder={DESCRIPCION_ARTICULO_DEFAULT}
+              maxLength={DESCRIPCION_MAX_LARGO}
+              value={formData.descripcion_articulo}
+              onChange={(e) => handleChange('descripcion_articulo', e.target.value)}
+              disabled={loading}
+            />
+            <p className="text-xs text-muted-foreground">
+              Primera línea de la descripción. En blanco se imprime el texto por defecto.
+            </p>
+          </div>
+        </div>
       </ConfigSection>
 
       <div className="barra-acciones flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
