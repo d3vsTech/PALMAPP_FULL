@@ -145,6 +145,7 @@ const ConteoCosecha = lazyWithRetry(() => import('./pages/viajes/ConteoCosecha')
 const NuevoEditarViaje = lazyWithRetry(() => import('./pages/viajes/Nuevoeditarviaje'));
 const AjustesCosecha = lazyWithRetry(() => import('./pages/viajes/AjustesCosecha'));
 const ImportarViajesPage = lazyWithRetry(() => import('./pages/viajes/ImportarViajesPage'));
+const RevisionConteoDocumento = lazyWithRetry(() => import('./pages/viajes/RevisionConteoDocumento'));
 
 // Market
 const Market = lazyWithRetry(() => import('./pages/market/Market'));
@@ -426,6 +427,10 @@ export const router = createBrowserRouter([
       { path: 'viajes/editar/:id',         element: protegida('viajes.ver', <NuevoEditarViaje />) },
       { path: 'viajes/importar',           element: protegida('viajes.importar', <ImportarViajesPage />) },
       { path: 'viajes/:id/conteo',         element: protegida('viajes.ver', <ConteoCosecha />) },
+      // La revisión llama `revisar` en cada corrección y `confirmar` al
+      // aceptar: las dos piden `viajes.crear`, así que sin ese permiso la
+      // pantalla no haría nada más que mirar y fallar.
+      { path: 'viajes/:id/planilla/:docId', element: protegida('viajes.crear', <RevisionConteoDocumento />) },
       { path: 'viajes/:id',                element: protegida('viajes.ver', <DetalleViaje />) },
       { path: 'remisiones',                element: protegida('viajes.ver', <Viajes />) },
       { path: 'remisiones/:id',            element: protegida('viajes.ver', <DetalleViaje />) },

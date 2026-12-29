@@ -14,7 +14,7 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '../../components/ui/alert-dialog';
 import {
-  ArrowLeft, ArrowRight, Check, Plus, Trash2, AlertTriangle,
+  ArrowLeft, ArrowRight, Camera, Check, Plus, Printer, Trash2, AlertTriangle,
   Pencil, RotateCcw, X,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -24,9 +24,16 @@ import {
   type Viaje, type ViajeDetalle, type OperacionDisponible, type CosechaLibre,
   type CuadrillaMiembroCosecha,
 } from '../../../api/viajes';
+import {
+  conteoDocumentoApi, ESTADOS_EN_CURSO, ESTADOS_REVISABLES,
+  type ConteoDocumentoResumen,
+} from '../../../api/conteoDocumento';
 import { selectsApi } from '../../../api/operaciones';
 import { tercerosApi } from '../../../api/terceros';
 import { ajustesCosechaApi } from '../../../api/ajustesCosecha';
+import { useAuth } from '../../contexts/AuthContext';
+import SubirPlanillaDialog from '../../components/viajes/conteo/SubirPlanillaDialog';
+import { imprimirFormatoConteo } from './formatoConteo';
 
 const ETAPAS = [
   { numero: 1, nombre: 'Info. Viaje' },
@@ -91,6 +98,7 @@ interface CosechaEnEdicion {
 export default function ConteoCosecha() {
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
+  const { hasPermiso } = useAuth();
 
   // Datos del viaje
   const [viaje, setViaje] = useState<Viaje | null>(null);
@@ -102,6 +110,10 @@ export default function ConteoCosecha() {
    *  `/viajes`, disponible también aquí porque durante el conteo es
    *  donde se enfrenta a los pendientes que arrastran. */
   const [ajustesPendientes, setAjustesPendientes] = useState<number>(0);
+  /** Lectura de la planilla en curso o con propuesta sin aceptar, si la hay. */
+  const [lecturaAbierta, setLecturaAbierta] = useState<ConteoDocumentoResumen | null>(null);
+  const [subiendoPlanilla, setSubiendoPlanilla] = useState(false);
+  const [imprimiendoFormato, setImprimiendoFormato] = useState(false);
 
   // Wizard
   const [etapaActual, setEtapaActual] = useState(1);
@@ -388,6 +400,31 @@ export default function ConteoCosecha() {
   }, [id, navigate, leerCuadrilla]);
 
   useEffect(() => { cargar(); }, [cargar]);
+
+  /**
+   * Lectura de la planilla que quedó abierta.
+   *
+   * Al entrar al viaje conviene saber si ya hay una foto leyéndose o una
+   * propuesta sin aceptar: sin esto el operador vuelve a subir la misma hoja y
+   * se queda con dos lecturas del mismo papel.
+   *
+   * Si la consulta falla no se muestra error: el banner es un ofrecimiento, y
+   * no poder ofrecerlo deja la pantalla exactamente como estaba antes de que
+   * existiera la lectura con foto. Digitar a mano sigue disponible.
+   */
+  useEffect(() => {
+    if (!id) return;
+    let vigente = true;
+    conteoDocumentoApi.listar(Number(id))
+      .then((r) => {
+        if (!vigente) return;
+        setLecturaAbierta((r.data ?? []).find((d) =>
+          ESTADOS_EN_CURSO.includes(d.estado) || ESTADOS_REVISABLES.includes(d.estado),
+        ) ?? null);
+      })
+      .catch(() => { if (vigente) setLecturaAbierta(null); });
+    return () => { vigente = false; };
+  }, [id]);
 
   /**
    * Las planillas que se le pueden colgar a este viaje.
@@ -819,12 +856,38 @@ export default function ConteoCosecha() {
   const extractora = strField(v.extractora) || '—';
   const horaSalida = String(v.hora_salida ?? '').slice(0, 5);
 
+  /**
+   * Subir la planilla pide `viajes.crear` y el viaje en `CREADO`: fuera de ese
+   * estado el backend responde 409 `VIAJE_NO_EDITABLE`, así que el botón no se
+   * pinta en vez de ofrecer algo que va a fallar.
+   */
+  const puedeLeerPlanilla = v.estado === 'CREADO' && hasPermiso('viajes.crear');
+
   return (
     <div className="space-y-6">
       <PageHeader
         backTo="/viajes"
         title="Conteo de cosecha"
         description="Registra las cosechas que van en este viaje."
+        actions={
+          /* La hoja no depende del viaje: es la misma siempre y se llena a
+             mano en el punto de cargue. Acá va "Imprimir" porque el operador
+             ya está parado en el conteo; el botón de descargar está en el
+             listado de Viajes, que es de donde la finca la saca para
+             fotocopiarla. */
+          <Button
+            variant="outline"
+            disabled={imprimiendoFormato}
+            onClick={async () => {
+              setImprimiendoFormato(true);
+              await imprimirFormatoConteo();
+              setImprimiendoFormato(false);
+            }}
+          >
+            <Printer className="h-4 w-4" strokeWidth={2} />
+            Imprimir planilla de campo
+          </Button>
+        }
       />
 
 
@@ -945,12 +1008,49 @@ export default function ConteoCosecha() {
                   </div>
                 )}
 
-                <div className="flex items-center justify-between gap-3">
+                {/* Una lectura abierta: se sigue con ella en vez de subir
+                    otra vez la misma hoja. */}
+                {lecturaAbierta && (
+                  <div className="flex flex-col gap-2 rounded-lg border border-primary/30 bg-primary-soft px-4 py-3 text-sm text-foreground sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex items-start gap-2">
+                      <Camera className="mt-0.5 h-4 w-4 shrink-0 text-primary" strokeWidth={2} />
+                      <span>
+                        {ESTADOS_EN_CURSO.includes(lecturaAbierta.estado)
+                          ? 'Hay una planilla leyéndose con IA.'
+                          : 'Hay una planilla leída y sin aceptar.'}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/viajes/${id}/planilla/${lecturaAbierta.id}`)}
+                      className="flex shrink-0 items-center gap-1 self-start pl-6 font-semibold text-primary hover:underline sm:self-auto sm:pl-0"
+                    >
+                      Continuar la revisión
+                      <ArrowRight className="h-3.5 w-3.5" strokeWidth={2} />
+                    </button>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <h2>Cosechas del viaje</h2>
-                  <Button onClick={agregarCosecha} disabled={!!cosechaEnEdicion}>
-                    <Plus className="h-4 w-4" strokeWidth={2} />
-                    Agregar cosecha
-                  </Button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {/* Atajo, no reemplazo: si la foto sale mal o el operador
+                        prefiere digitar, lo hace como siempre acá al lado. */}
+                    {puedeLeerPlanilla && (
+                      <Button
+                        variant="outline"
+                        onClick={() => setSubiendoPlanilla(true)}
+                        disabled={!!cosechaEnEdicion}
+                      >
+                        <Camera className="h-4 w-4" strokeWidth={2} />
+                        Leer planilla con foto
+                      </Button>
+                    )}
+                    <Button onClick={agregarCosecha} disabled={!!cosechaEnEdicion}>
+                      <Plus className="h-4 w-4" strokeWidth={2} />
+                      Agregar cosecha
+                    </Button>
+                  </div>
                 </div>
 
                 {/* Formulario de edición */}
@@ -1568,6 +1668,18 @@ export default function ConteoCosecha() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Subir la foto de la planilla llena. La espera y la revisión viven en
+          su propia pantalla: así recargar no pierde la lectura. */}
+      <SubirPlanillaDialog
+        abierto={subiendoPlanilla}
+        onCerrar={() => setSubiendoPlanilla(false)}
+        viajeId={Number(id)}
+        onSubida={(documentoId) => {
+          setSubiendoPlanilla(false);
+          navigate(`/viajes/${id}/planilla/${documentoId}`);
+        }}
+      />
     </div>
   );
 }

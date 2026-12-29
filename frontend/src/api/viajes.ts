@@ -49,6 +49,9 @@ function patch<T>(path: string, body?: unknown): Promise<T> {
 function put<T>(path: string, body: unknown): Promise<T> {
   return requestConToken<T>(`/api/v1/tenant${path}`, { method: 'PUT', body: JSON.stringify(body) }, tkn());
 }
+function postForm<T>(path: string, form: FormData): Promise<T> {
+  return requestConToken<T>(`/api/v1/tenant${path}`, { method: 'POST', body: form }, tkn());
+}
 function del<T>(path: string): Promise<T> {
   return requestConToken<T>(`/api/v1/tenant${path}`, { method: 'DELETE' }, tkn());
 }
@@ -133,15 +136,35 @@ export interface Extractora {
   municipio_codigo?: string | null;
   ciudad?: string | null;
   telefono?: string | null;
-  /** Teléfono fijo (opcional). No está en el doc §16.1 oficial, pero el
-   *  frontend lo expone como input y el backend lo persiste si la columna existe. */
+  /** Teléfono fijo. Las extractoras creadas antes del 2026-12-28 lo tienen vacío. */
   telefono_fijo?: string | null;
   email?: string | null;
   contacto_nombre?: string | null;
   distancia_km?: string | number | null;
   observaciones?: string | null;
   estado?: boolean;
+  /** Ruta de la foto del sticker en el disco público. Solo de salida. */
+  sticker_path?: string | null;
+  /** URL pública absoluta de la foto del sticker, o `null` si no hay. Solo de salida. */
+  sticker_url?: string | null;
+  /** Número impreso bajo el código de barras del sticker. ASCII, sin tildes ni `ñ`. */
+  sticker_codigo?: string | null;
+  /** Primera línea de la descripción en la remisión. `null` usa el texto por defecto. */
+  descripcion_articulo?: string | null;
 }
+
+/**
+ * Cuerpo de crear y editar una extractora (§16.1).
+ *
+ * `sticker` y `quitar_sticker` son solo de entrada: con `sticker` la petición
+ * sale en `multipart/form-data`, y `quitar_sticker` borra la foto guardada —
+ * el backend lo ignora si en la misma petición llega una foto nueva.
+ */
+export type ExtractoraPayload =
+  Partial<Omit<Extractora, 'id' | 'sticker_path' | 'sticker_url'>> & {
+    sticker?: File | null;
+    quitar_sticker?: boolean;
+  };
 
 /** Select reducido de extractoras */
 export interface ExtractoraSelect {
@@ -839,6 +862,28 @@ export const transportadoresApi = {
     del<{ message: string }>(`/transportadores/${id}`),
 };
 
+type RespuestaExtractora = { data: Extractora; message?: string };
+
+/**
+ * Arma el `FormData` de una extractora, o devuelve `null` cuando el cuerpo no
+ * lleva foto y puede viajar como JSON.
+ *
+ * En multipart todo llega como texto: los booleanos van como `1`/`0` y un campo
+ * de texto se borra enviándolo vacío, nunca omitiéndolo.
+ */
+function formDeExtractora(payload: ExtractoraPayload): FormData | null {
+  if (!(payload.sticker instanceof File)) return null;
+
+  const form = new FormData();
+  Object.entries(payload).forEach(([clave, valor]) => {
+    if (valor === undefined) return;
+    if (valor instanceof File) return form.append(clave, valor);
+    if (typeof valor === 'boolean') return form.append(clave, valor ? '1' : '0');
+    form.append(clave, valor === null ? '' : String(valor));
+  });
+  return form;
+}
+
 /** Paramétricas: extractoras */
 export const extractorasApi = {
   /** GET /extractoras/select — dropdown extractoras activas */
@@ -862,13 +907,23 @@ export const extractorasApi = {
   ver: (id: number) =>
     get<{ data: Extractora }>(`/extractoras/${id}`),
 
-  /** POST /extractoras */
-  crear: (payload: Partial<Extractora>) =>
-    post<{ data: Extractora; message?: string }>('/extractoras', payload),
+  /** POST /extractoras. Con foto del sticker sale en `multipart/form-data`. */
+  crear: (payload: ExtractoraPayload) => {
+    const form = formDeExtractora(payload);
+    if (!form) return post<RespuestaExtractora>('/extractoras', payload);
+    return postForm<RespuestaExtractora>('/extractoras', form);
+  },
 
-  /** PUT /extractoras/{id} */
-  editar: (id: number, payload: Partial<Extractora>) =>
-    put<{ data: Extractora; message?: string }>(`/extractoras/${id}`, payload),
+  /**
+   * PUT /extractoras/{id}. Con foto nueva va como `POST` + `_method=PUT`:
+   * PHP no lee archivos en un `PUT` real y el cuerpo llegaría vacío.
+   */
+  editar: (id: number, payload: ExtractoraPayload) => {
+    const form = formDeExtractora(payload);
+    if (!form) return put<RespuestaExtractora>(`/extractoras/${id}`, payload);
+    form.append('_method', 'PUT');
+    return postForm<RespuestaExtractora>(`/extractoras/${id}`, form);
+  },
 
   /** DELETE /extractoras/{id} (soft delete) */
   eliminar: (id: number) =>
@@ -1111,6 +1166,26 @@ export const viajesApi = {
   /** POST /viajes/{id}/remision/whatsapp — solo la URL firmada (7 días). */
   remisionSalidaWhatsapp: (id: number) =>
     post<{ data: EnlaceDesprendible }>(`/viajes/${id}/remision/whatsapp`),
+
+  // -- Planilla de campo en blanco -------------------------------------
+  //
+  // "PalmApp — Planilla de Campo · Registro de Viaje": la hoja que se imprime
+  // y se llena a mano en el punto de cargue, primer paso de la lectura del
+  // reconteo con IA (api/conteoDocumento.ts).
+
+  /**
+   * GET /viajes/formato-conteo/pdf — el PDF en blanco. Permiso `viajes.ver`.
+   *
+   * **No recibe ningún viaje**: es el mismo archivo siempre, sin nada
+   * diligenciado, sin remisión ni placa impresas. Lo normal es que la finca lo
+   * imprima una vez y lo fotocopie, así que no hace falta pedirlo al abrir
+   * cada viaje: basta al pulsar el botón.
+   */
+  formatoConteoPdf: (inline = false) =>
+    apiClient.getBlob(
+      `/v1/tenant/viajes/formato-conteo/pdf${inline ? '?inline=1' : ''}`,
+      true,
+    ),
 
   // ── OCR del formulario de extractora ────────────────────────────────────
 

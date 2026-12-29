@@ -100,6 +100,21 @@ export type {
   HidratarReconteoPayload, ValidarViajePayload,
 } from './viajes';
 
+// Reconteo del viaje leído desde la foto de la planilla de campo
+// (API_VIAJES_CONTEO_DOCUMENTO.md).
+export {
+  conteoDocumentoApi, ConteoDocumentoErrorCodes, validarPlanillas,
+  ESTADOS_EN_CURSO, ESTADOS_REVISABLES,
+  MAX_HOJAS_PLANILLA, MAX_BYTES_PLANILLA, TIPOS_PLANILLA,
+} from './conteoDocumento';
+export type {
+  ConteoDocumento, ConteoDocumentoResumen, EstadoConteoDocumento,
+  PropuestaConteo, FilaPropuesta, CosechaPropuesta, AlertaConteo,
+  SeveridadAlerta, TipoEmparejamiento, ControlesPropuesta, ResumenPropuesta,
+  DetalleRevision, ConfirmarConteoPayload, ConfirmarConteoResponse,
+  AlertasSinAtender, CorreccionConteo,
+} from './conteoDocumento';
+
 // Paramétricas §18 — Rangos de Numeración Manual (prefijos + consecutivos
 // para remisiones y otros documentos de viajes).
 export { rangosNumeracionApi, RangosNumeracionErrorCodes } from './rangosNumeracion';

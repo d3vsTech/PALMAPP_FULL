@@ -15,7 +15,7 @@ import {
 } from '../../components/ui/alert-dialog';
 import {
   Plus, Eye, FileUp, Upload, Search, Calculator, Edit, Trash2,
-  Download, RotateCcw, Undo2,
+  Download, RotateCcw, Undo2, ClipboardList,
 } from 'lucide-react';
 import { Textarea } from '../../components/ui/textarea';
 import PageHeader from '../../components/common/PageHeader';
@@ -30,6 +30,7 @@ import { useAlCambiar } from '../../hooks/useAlCambiar';
 import { useAuth } from '../../contexts/AuthContext';
 import { RevertirEstadoDialog } from '../../components/common/RevertirEstadoDialog';
 import { reversionApi } from '../../../api/reversionEstados';
+import { descargarFormatoConteo } from './formatoConteo';
 import {
   viajesApi, extractorasApi, strField,
   type Viaje, type EstadoViajeApi, type IndicadoresViajes,
@@ -199,6 +200,8 @@ export default function Viajes() {
    * backend con el membrete de la finca desde el 2026-10-28.
    */
   const [descargando, setDescargando] = useState<string | null>(null);
+  /** Planilla de campo en blanco: el mismo PDF para toda la finca. */
+  const [descargandoFormato, setDescargandoFormato] = useState(false);
 
   const descargarRemisionViaje = async (viaje: ViajeUI) => {
     setDescargando(viaje.id);
@@ -514,6 +517,22 @@ export default function Viajes() {
                 Importar viajes
               </Button>
             )}
+            {/* La hoja que se llena a mano en el punto de cargue. No
+                depende del viaje ni de la finca: es el mismo PDF siempre, así
+                que lo normal es imprimirla una vez y fotocopiarla. Por eso el
+                botón principal de la planilla vive acá y no dentro del viaje. */}
+            <Button
+              variant="outline"
+              disabled={descargandoFormato}
+              onClick={async () => {
+                setDescargandoFormato(true);
+                await descargarFormatoConteo();
+                setDescargandoFormato(false);
+              }}
+            >
+              <ClipboardList className="h-4 w-4" strokeWidth={2} />
+              Descargar planilla de campo
+            </Button>
             <Button onClick={() => navigate('/viajes/nuevo')}>
               <Plus className="h-4 w-4" strokeWidth={2} />
               Nuevo viaje
