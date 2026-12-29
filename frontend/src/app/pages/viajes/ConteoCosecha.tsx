@@ -32,7 +32,7 @@ import { selectsApi } from '../../../api/operaciones';
 import { tercerosApi } from '../../../api/terceros';
 import { ajustesCosechaApi } from '../../../api/ajustesCosecha';
 import { useAuth } from '../../contexts/AuthContext';
-import SubirPlanillaDialog from '../../components/viajes/conteo/SubirPlanillaDialog';
+import CargadorPlanilla from '../../components/viajes/conteo/CargadorPlanilla';
 import { imprimirFormatoConteo } from './formatoConteo';
 
 const ETAPAS = [
@@ -112,8 +112,9 @@ export default function ConteoCosecha() {
   const [ajustesPendientes, setAjustesPendientes] = useState<number>(0);
   /** Lectura de la planilla en curso o con propuesta sin aceptar, si la hay. */
   const [lecturaAbierta, setLecturaAbierta] = useState<ConteoDocumentoResumen | null>(null);
-  const [subiendoPlanilla, setSubiendoPlanilla] = useState(false);
   const [imprimiendoFormato, setImprimiendoFormato] = useState(false);
+  /** El operador eligió el formulario de siempre en vez de la foto. */
+  const [digitarAMano, setDigitarAMano] = useState(false);
 
   // Wizard
   const [etapaActual, setEtapaActual] = useState(1);
@@ -863,6 +864,23 @@ export default function ConteoCosecha() {
    */
   const puedeLeerPlanilla = v.estado === 'CREADO' && hasPermiso('viajes.crear');
 
+  /**
+   * La carga de la planilla no se va al digitar a mano: las dos conviven,
+   * como en la carga de la remisión de la extractora. Solo desaparece cuando
+   * el viaje sale de `CREADO` y ya no admite subir nada.
+   */
+  const mostrarCargador = puedeLeerPlanilla;
+
+  /**
+   * El formulario de siempre: se despliega debajo al elegir digitar a mano, y
+   * sale de entrada cuando el viaje ya trae cosechas o cuando no hay cargador
+   * que ofrecer.
+   */
+  const mostrarManual = digitarAMano
+    || cosechas.length > 0
+    || !!cosechaEnEdicion
+    || !mostrarCargador;
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -1031,27 +1049,28 @@ export default function ConteoCosecha() {
                   </div>
                 )}
 
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h2>Cosechas del viaje</h2>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {/* Atajo, no reemplazo: si la foto sale mal o el operador
-                        prefiere digitar, lo hace como siempre acá al lado. */}
-                    {puedeLeerPlanilla && (
-                      <Button
-                        variant="outline"
-                        onClick={() => setSubiendoPlanilla(true)}
-                        disabled={!!cosechaEnEdicion}
-                      >
-                        <Camera className="h-4 w-4" strokeWidth={2} />
-                        Leer planilla con foto
-                      </Button>
-                    )}
+                {/* La carga de la planilla se queda arriba: digitar a mano no
+                    la reemplaza, la despliega debajo. Es el mismo trato que
+                    recibe la carga de la remisión de la extractora. */}
+                {mostrarCargador && (
+                  <CargadorPlanilla
+                    viajeId={Number(id)}
+                    mostrarDigitarAMano={!mostrarManual}
+                    onSubida={(documentoId) => navigate(`/viajes/${id}/planilla/${documentoId}`)}
+                    onDigitarAMano={() => setDigitarAMano(true)}
+                  />
+                )}
+
+                {mostrarManual && (
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h2>Cosechas del viaje</h2>
                     <Button onClick={agregarCosecha} disabled={!!cosechaEnEdicion}>
                       <Plus className="h-4 w-4" strokeWidth={2} />
                       Agregar cosecha
                     </Button>
                   </div>
-                </div>
+                )}
+
 
                 {/* Formulario de edición */}
                 {cosechaEnEdicion && (
@@ -1512,7 +1531,9 @@ export default function ConteoCosecha() {
                 </Card>
                 )}
 
-                {cosechas.length === 0 && !cosechaEnEdicion && (
+                {/* El vacío pertenece al formulario: mientras solo esté el
+                    cargador, lo que hay que hacer ya lo dice su tarjeta. */}
+                {cosechas.length === 0 && !cosechaEnEdicion && mostrarManual && (
                   <Card className="items-center py-12 text-center">
                     <div className="max-w-md space-y-1 px-6">
                       {gajosDeclarados > 0 ? (
@@ -1669,17 +1690,6 @@ export default function ConteoCosecha() {
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* Subir la foto de la planilla llena. La espera y la revisión viven en
-          su propia pantalla: así recargar no pierde la lectura. */}
-      <SubirPlanillaDialog
-        abierto={subiendoPlanilla}
-        onCerrar={() => setSubiendoPlanilla(false)}
-        viajeId={Number(id)}
-        onSubida={(documentoId) => {
-          setSubiendoPlanilla(false);
-          navigate(`/viajes/${id}/planilla/${documentoId}`);
-        }}
-      />
     </div>
   );
 }
