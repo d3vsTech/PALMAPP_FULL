@@ -63,8 +63,20 @@ const CATALOGO: Record<string, DefinicionAdvertencia> = {
     titulo: 'El mínimo del mes no se pudo verificar',
     severidad: 'critica',
   },
+  // 2026-12-30 — Alguien liquidó sin descontar salud, pensión o FSP. La ley
+  // obliga a descontarlas, así que quien revise la nómina tiene que verlo.
+  DEDUCCIONES_LEGALES_EXCLUIDAS: {
+    titulo: 'Deducciones de ley sin descontar',
+    severidad: 'critica',
+  },
 
   // Informativas: explican una cifra, no piden una decisión ahora.
+  // 2026-12-30 (§9.1) — Días del período anteriores al ingreso o posteriores
+  // al retiro: no son faltas, pero tampoco se pagan.
+  DIAS_FUERA_DE_CONTRATO: {
+    titulo: 'Días del período fuera del contrato',
+    severidad: 'informativa',
+  },
   DESCANSO_DOMINICAL_PERDIDO: {
     titulo: 'Se perdieron dominicales por inasistencia',
     severidad: 'informativa',

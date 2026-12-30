@@ -39,6 +39,10 @@ import {
   InterruptorComplementoSmlv,
   NotaCotizacionSmlv,
 } from '../../components/nomina/ComplementoSmlv';
+import {
+  FilasDeduccionesLegales,
+  MotivoExclusionDeducciones,
+} from '../../components/nomina/DeduccionesLegales';
 import { InterrumpirVacacionDialog } from '../../components/vacaciones/InterrumpirVacacionDialog';
 import {
   agruparPrestamos,
@@ -58,6 +62,7 @@ import {
   NominaErrorCodes,
   PrestamoCuotaPendiente,
   PrestamoVigentePreview,
+  type ClaveDeduccionLegal,
   type VacacionTrabajadaEnNomina,
   type ValidacionCosechaDetalleColaborador,
 } from '../../../api/nomina';
@@ -334,6 +339,16 @@ export default function LiquidarColaborador() {
    * los totales, así que acá no se toca ninguna cifra.
    */
   const [simulandoComplemento, setSimulandoComplemento] = useState(false);
+  /**
+   * 2026-12-30 — Exclusión de deducciones de ley. `exclusionTocada` separa
+   * "el usuario decidió" de "así vino la fila": sin tocar nada no se manda el
+   * parámetro ni al preview ni al liquidar, y el backend conserva lo guardado.
+   */
+  const [exclusionTocada, setExclusionTocada] = useState(false);
+  const [excluidasSimuladas, setExcluidasSimuladas] = useState<ClaveDeduccionLegal[]>([]);
+  const [motivoExclusion, setMotivoExclusion] = useState('');
+  const [errorMotivoExclusion, setErrorMotivoExclusion] = useState<string | null>(null);
+  const [simulandoExclusion, setSimulandoExclusion] = useState(false);
 
   useEffect(() => {
     const id = Number(nominaId);
@@ -714,11 +729,51 @@ export default function LiquidarColaborador() {
   const refrescarBloqueos = async () => {
     if (!nominaEmpleadoId) return;
     try {
-      const prev = await nominaApi.preview(nominaEmpleadoId);
+      const prev = await nominaApi.preview(nominaEmpleadoId, opcionesExclusion());
       setPreview(prev.data);
     } catch {
       // Si falla, el toast del 409 ya dijo lo que pasa; no hay nada más que
       // mostrar y la pantalla sigue usable con los datos que ya tenía.
+    }
+  };
+
+  /**
+   * La decisión de exclusión que hay que repetir en cada preview nuevo.
+   *
+   * Vacío mientras el usuario no toque el control: así el backend responde con
+   * lo que la fila tiene guardado, que es lo correcto al abrir el editor.
+   */
+  const opcionesExclusion = (): { excluirDeduccionesLegales?: ClaveDeduccionLegal[] } =>
+    (exclusionTocada ? { excluirDeduccionesLegales: excluidasSimuladas } : {});
+
+  /**
+   * 2026-12-30 — Quita o restablece una deducción de ley.
+   *
+   * El backend recalcula deducciones y neto; acá no se suma nada a mano. Si la
+   * petición falla, la lista se queda como estaba y no se liquida con una
+   * cifra que nadie calculó.
+   */
+  const cambiarExclusionDeducciones = async (claves: ClaveDeduccionLegal[]) => {
+    if (!nominaEmpleadoId) return;
+    setSimulandoExclusion(true);
+    setErrorMotivoExclusion(null);
+    try {
+      const prev = await nominaApi.preview(nominaEmpleadoId, {
+        excluirDeduccionesLegales: claves,
+      });
+      setPreview(prev.data);
+      setExclusionTocada(true);
+      setExcluidasSimuladas(prev.data.exclusion_deducciones_legales?.excluidas ?? claves);
+      // Al cambiar la lista el motivo anterior no se conserva (§3).
+      if (claves.length === 0) setMotivoExclusion('');
+      guardarNetoEnSesion(nominaEmpleadoId, prev.data);
+    } catch (err) {
+      const e = err as ApiError;
+      toast.error(e.code === NominaErrorCodes.PERMISSION_DENIED
+        ? 'No tienes permiso para cambiar las deducciones de ley.'
+        : (e.message ?? 'No se pudo recalcular las deducciones de ley'));
+    } finally {
+      setSimulandoExclusion(false);
     }
   };
 
@@ -736,6 +791,7 @@ export default function LiquidarColaborador() {
     try {
       const prev = await nominaApi.preview(nominaEmpleadoId, {
         aplicarComplementoSmlv: aplica,
+        ...opcionesExclusion(),
       });
       setPreview(prev.data);
       // El neto acaba de cambiar: sin esto el listado seguiría mostrando el
@@ -757,7 +813,7 @@ export default function LiquidarColaborador() {
   const recargarPrestamos = async () => {
     if (!nominaEmpleadoId) return;
     try {
-      const prev = await nominaApi.preview(nominaEmpleadoId);
+      const prev = await nominaApi.preview(nominaEmpleadoId, opcionesExclusion());
       setPreview(prev.data);
       const porDefecto = filasPorDefecto(
         prev.data.prestamos_pendientes ?? [],
@@ -800,6 +856,19 @@ export default function LiquidarColaborador() {
      */
     const complemento = preview.garantia_smlv
       ? { aplicar_complemento_smlv: preview.garantia_smlv.aplica }
+      : {};
+    /*
+     * 2026-12-30 — La exclusión de deducciones de ley solo viaja si el usuario
+     * tocó el control: ausente conserva lo guardado en la fila. El motivo es
+     * opcional y solo se manda si escribió algo.
+     */
+    const exclusion = exclusionTocada
+      ? {
+          excluir_deducciones_legales: excluidasSimuladas,
+          ...(motivoExclusion.trim() && excluidasSimuladas.length > 0
+            ? { motivo_exclusion_deducciones: motivoExclusion.trim() }
+            : {}),
+        }
       : {};
     if (!esOperario) {
       // Solo validamos ítems del usuario (sin `prestamo_cuota_id`): valor > 0
@@ -851,6 +920,7 @@ export default function LiquidarColaborador() {
               valor: Number(b.valor),
             })),
             ...complemento,
+            ...exclusion,
             deducciones_voluntarias: deduccionesEfectivas.map((d) => ({
               concepto_id: Number(d.concepto_id),
               valor: Number(d.valor),
@@ -956,6 +1026,16 @@ export default function LiquidarColaborador() {
           description: e.message ?? 'Decídalas en Novedades y vuelva a intentar.',
         });
         void refrescarBloqueos();
+      } else if (e.code === NominaErrorCodes.PERMISSION_DENIED
+        && exclusionTocada) {
+        // §4 — El permiso `nomina.excluir_deducciones` es propio: quien
+        // liquida no siempre lo tiene.
+        toast.error('No tienes permiso para cambiar las deducciones de ley.');
+      } else if (e.errors?.motivo_exclusion_deducciones?.length) {
+        setErrorMotivoExclusion(e.errors.motivo_exclusion_deducciones[0]);
+        toast.error(e.errors.motivo_exclusion_deducciones[0]);
+      } else if (e.code === NominaErrorCodes.EXCLUSION_DEDUCCIONES_INVALIDA) {
+        toast.error(e.message ?? 'Una de las deducciones de ley no se reconoce');
       } else {
         toast.error(e.message ?? 'Error al liquidar');
       }
@@ -1753,26 +1833,36 @@ export default function LiquidarColaborador() {
                 </span>
               </div>
               {!esOperario && (
-                <div className="flex items-baseline justify-between gap-4 pt-2 text-sm">
-                  <span className="text-muted-foreground">
-                    Subsidio de transporte
-                    {/* PR-N6 — el auxilio ya no sale solo de los días
-                        trabajados: los días de novedad que lo conservan
-                        también cuentan. Sin el desglose la cifra no se
-                        puede verificar contra la tabla de ausencias. */}
-                    {preview.dias_auxilio_transporte != null && (
-                      <span className="ml-1 text-muted-foreground">
-                        · {preview.dias_auxilio_transporte} día{preview.dias_auxilio_transporte !== 1 ? 's' : ''}
-                        {(preview.dias_ausencia_remunerados_con_auxilio ?? 0) > 0 && (
-                          <>
-                            {' '}({preview.dias_ausencia_remunerados_con_auxilio} de novedad
-                            que conservan el auxilio)
-                          </>
-                        )}
-                      </span>
-                    )}
-                  </span>
-                  <span className="font-medium tabular-nums text-foreground">${(preview.subsidio_transporte ?? 0).toLocaleString('es-CO')}</span>
+                <div className="pt-2">
+                  <div className="flex items-baseline justify-between gap-4 text-sm">
+                    <span className="text-muted-foreground">
+                      Subsidio de transporte
+                      {/* PR-N6 — el auxilio ya no sale solo de los días
+                          trabajados: los días de novedad que lo conservan
+                          también cuentan. Sin el desglose la cifra no se
+                          puede verificar contra la tabla de ausencias.
+                          2026-12-30 — Cuando no se paga, los días no explican
+                          nada: manda el mensaje del backend. */}
+                      {!preview.subsidio_transporte_mensaje
+                        && preview.dias_auxilio_transporte != null && (
+                        <span className="ml-1 text-muted-foreground">
+                          · {preview.dias_auxilio_transporte} día{preview.dias_auxilio_transporte !== 1 ? 's' : ''}
+                          {(preview.dias_ausencia_remunerados_con_auxilio ?? 0) > 0 && (
+                            <>
+                              {' '}({preview.dias_ausencia_remunerados_con_auxilio} de novedad
+                              que conservan el auxilio)
+                            </>
+                          )}
+                        </span>
+                      )}
+                    </span>
+                    <span className="font-medium tabular-nums text-foreground">${(preview.subsidio_transporte ?? 0).toLocaleString('es-CO')}</span>
+                  </div>
+                  {preview.subsidio_transporte_mensaje && (
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {preview.subsidio_transporte_mensaje}
+                    </p>
+                  )}
                 </div>
               )}
             </div>
@@ -1835,19 +1925,28 @@ export default function LiquidarColaborador() {
                 <CardDescription>Aportes de ley, préstamos y otros descuentos</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
-                {/* Legales automáticas */}
+                {/* Legales automáticas. 2026-12-30 — Con el permiso
+                    `nomina.excluir_deducciones` cada una se puede quitar: el
+                    backend recalcula deducciones y neto. */}
                 <div className="space-y-2 empty:hidden">
-                  {(preview.conceptos_legales ?? []).map((c) => (
-                    <FilaMonto
-                      key={c.concepto_id}
-                      label={c.nombre}
-                      value={cop(c.valor)}
-                    />
-                  ))}
+                  <FilasDeduccionesLegales
+                    conceptos={preview.conceptos_legales ?? []}
+                    exclusion={preview.exclusion_deducciones_legales}
+                    onCambiar={(claves) => { void cambiarExclusionDeducciones(claves); }}
+                    simulando={simulandoExclusion}
+                    deshabilitado={enviando}
+                  />
                   {/* §9.4 — Sin el complemento el bruto baja y el descuento
                       no: se cotiza igual sobre el mínimo proporcional. */}
                   <NotaCotizacionSmlv garantia={preview.garantia_smlv} />
                 </div>
+                <MotivoExclusionDeducciones
+                  exclusion={preview.exclusion_deducciones_legales}
+                  motivo={motivoExclusion}
+                  onMotivo={(v) => { setMotivoExclusion(v); setErrorMotivoExclusion(null); }}
+                  error={errorMotivoExclusion}
+                  deshabilitado={enviando || simulandoExclusion}
+                />
                 {/* Un bloque por préstamo: arriba el saldo completo y
                     abajo las cuotas que se descuentan en este período, las
                     atrasadas primero. El preview las manda por separado

@@ -75,7 +75,7 @@ export default function CampanitaAlertas() {
       {abierta && (
         <div className="absolute right-0 mt-1.5 w-[22rem] max-w-[calc(100vw-1rem)] overflow-hidden rounded-lg border border-border bg-popover shadow-md animate-in fade-in slide-in-from-top-1 duration-150">
           <div className="flex items-baseline justify-between gap-2 border-b border-border px-4 py-3">
-            <p className="text-sm font-semibold text-foreground">Alertas de tu finca</p>
+            <p className="text-sm font-semibold text-foreground">Pendientes</p>
             {antiguedad && (
               <span className="shrink-0 text-xs text-muted-foreground">{antiguedad}</span>
             )}

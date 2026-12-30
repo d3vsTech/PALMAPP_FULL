@@ -8,6 +8,8 @@
 >
 > **Resumen en el listado (2026-10-07).** `GET /nominas` trae por fila un bloque `resumen` (devengado **con auxilio de transporte**, deducciones, neto, progreso `liquidados_count / empleados_count` y la marca `estimado`) con lo real de las filas liquidadas más una proyección de las pendientes, para que la tabla "Nóminas Creadas" se pinte con **una sola petición** y sin abrir `GET /nominas/{id}` por cada borrador ([§2.2](#22-listado-tabla-nóminas-creadas)). Los operarios de terceros cuentan pero no suman dinero. De paso, la proyección del FIJO que ya devolvían `GET /nominas/{id}` y `empleados-disponibles` en `salario_base` ahora tiene techo en los días del período (una quincena de 16 días calendario proyecta 15/30), igual que liquida.
 >
+> **Cifras unificadas de la fila pendiente (2026-12-30; [ENTREGA_FRONT_NOMINA_CIFRAS_UNIFICADAS.md](./ENTREGA_FRONT_NOMINA_CIFRAS_UNIFICADAS.md)).** El `salario_base` de `empleados-disponibles` ([§3.1](#31-colaboradores-disponibles)) y el de una fila pendiente en `GET /nominas/{id}` ([§2.4](#24-detalle)) ya no son estimaciones aparte: salen del mismo `previewLiquidacion()` que usa el editor (§5.1). Un FIJO con días descontados deja de mostrar la quincena completa en esas dos pantallas, y el de PRODUCCION ya trae el complemento a salario mínimo. El bloque `proyeccion` del detalle suma días, devengado, auxilio, deducciones y neto, de modo que la tabla se pinta sin pedir el preview fila por fila. El bloque `resumen` del listado `GET /nominas` ([§2.2](#22-listado-tabla-nóminas-creadas)) también suma el preview de cada fila pendiente, así que cuadra con el detalle; la marca `estimado` se conserva y ahora significa que el total todavía puede moverse.
+>
 > **Importación masiva de nóminas históricas (PR-P1, 2026-10-16; [PLAN_IMPORTACION_NOMINAS.md](./PLAN_IMPORTACION_NOMINAS.md)).** Los períodos que el cliente pagó antes de usar el sistema entran por archivo (`GET nominas/importar/plantilla` → `POST nominas/importar/validar` → `POST nominas/importar`, permiso `nomina.importar`, §16) como **nóminas reales CERRADAS con `origen = IMPORTACION`** y filas LIQUIDADO con los valores del archivo como snapshot (devengado total + desglose opcional, deducciones y bonificaciones como conceptos, `gajos_liquidados` y `promedio_kg_gajo` nuevos en `nomina_empleado`). Las prestaciones los leen sin cambios; el desprendible dice `historico: true` (§6.2); una importada se borra con `nomina.importar` (§2.5). Sin archivo cargado **ninguna nómina cambia**.
 >
 > **Auxilio de transporte por días servidos (PR-N6 del módulo Novedades, 2026-10-01).** El subsidio se prorratea por `dias_auxilio_transporte` = `dias_trabajados` **más** los días de ausencias remuneradas cuyo motivo tiene `afecta_auxilio_transporte = false` (por defecto permiso remunerado, calamidad doméstica y luto; paramétrico por tenant en [API_PARAMETRICAS.md §16](./API_PARAMETRICAS.md)). Con todos los motivos en `true` —el estado de todo tenant antes de PR-N6— el número es igual a `dias_trabajados` y **ninguna nómina cambia**. Claves aditivas en el preview (§5.1), columna `nomina_empleado.dias_auxilio` (§5.3, §11), `dias_auxilio_transporte` en el desprendible (§6.2, §6.3) y fórmula en §9.3.
@@ -30,6 +32,8 @@
 > **El cierre ya no marca como pagada una novedad que la fila no leyó (2026-12-16; [PLAN_CORRECCION_AUDITORIA_BACKEND.md §11](./PLAN_CORRECCION_AUDITORIA_BACKEND.md)).** Al cerrar, toda hora extra y ausencia aprobada del período queda `LIQUIDADA` en esa nómina. Antes se elegían por rango y estado: una ausencia aprobada **después** de liquidar la fila (nace aprobada con soporte, o se aprueba en cascada al aprobar una planilla que estaba en borrador) quedaba "pagada" sin haber entrado a ningún total, y ya no volvía a ninguna nómina. Ahora cada fila guarda al liquidarse qué horas extra y ausencias leyó, y `POST /nominas/{id}/cerrar` (también el cierre automático) responde **409 `NOVEDADES_DESACTUALIZADAS_EN_NOMINA`** con `nomina_empleado_ids[]` y `colaboradores[]` cuando las de hoy son otras (§6.1, paso 3-sexies). Se resuelve **volviendo a liquidar** esas filas; **no es forzable**. `paso-4-checklist.bloqueos_cierre[]` lo anticipa. **El cálculo no cambia** y las filas liquidadas antes de este cambio no se comparan. Entrega para el front: [ENTREGA_FRONT_NOVEDADES_DESACTUALIZADAS_NOMINA.md](./ENTREGA_FRONT_NOVEDADES_DESACTUALIZADAS_NOMINA.md).
 >
 > **Salario mínimo y auxilio del año de la nómina (2026-12-14; [PLAN_CORRECCION_AUDITORIA_BACKEND.md §9](./PLAN_CORRECCION_AUDITORIA_BACKEND.md)).** La nómina se liquida con el salario mínimo y el auxilio de transporte **del año de su `fecha_fin`**, no con los que la finca tenga configurados el día que se liquida: la segunda quincena de diciembre se liquida en enero, cuando la finca ya subió sus constantes. Para el año vigente de la finca nada cambia. El preview trae el bloque **`parametros_legales`** y, cuando el año no es el vigente, un aviso en `advertencias[]` (§5.1). La fila guarda además `auxilio_transporte_snapshot` (§11). Regla completa: [API_PARAMETRICAS §14](./API_PARAMETRICAS.md).
+>
+> **Liquidar sin descontar salud o pensión, una a una (2026-12-30).** La ley obliga a descontar salud y pensión; aun así la finca puede decidir, **por colaborador y por nómina**, no hacer uno de esos descuentos. El preview marca cada deducción legal con `clave`, `excluido` y `valor_no_descontado` y trae el bloque **`exclusion_deducciones_legales`**; se simula con `GET /preview?excluir_deducciones_legales=SALUD,PENSION` y se guarda con **`excluir_deducciones_legales`** + **`motivo_exclusion_deducciones`** en `POST /liquidar` (§5.1, §5.3). Solo sube el neto: devengado, base de cotización y prestaciones no cambian. Exige el permiso nuevo **`nomina.excluir_deducciones`**; el motivo es **opcional**. Queda guardado en la fila (qué, cuánto, quién, cuándo y el motivo si se escribió) y en la bitácora (`EXCLUIR_DEDUCCION_LEGAL` / `RESTABLECER_DEDUCCION_LEGAL`), y el preview lo avisa con `DEDUCCIONES_LEGALES_EXCLUIDAS`. Regla completa en [§9.4](#94-salud-y-pensión). Sin exclusiones **ninguna nómina cambia**. Deploy: migración `2026_12_30_000001` + `php artisan db:seed --class=AddNominaExcluirDeduccionesPermissionSeeder`. Entrega para el front: [ENTREGA_FRONT_EXCLUIR_DEDUCCIONES_LEGALES.md](./ENTREGA_FRONT_EXCLUIR_DEDUCCIONES_LEGALES.md).
 >
 > **Validar Cosecha solo se exige a la nómina que tiene cosecheros (2026-12-12).** Con varias nóminas en la misma quincena, la de los colaboradores que no cosecharon (administrativos, operarios de un contratista sin cosecha) seguía viendo "falta validar cosecha": `paso-4-checklist` calculaba `requiere_validacion_cosecha` para toda la finca, mientras el cierre ya lo acotaba a los colaboradores de la nómina. Ahora los dos usan la misma regla y `GET /validar-cosecha` también la devuelve (`requiere_validacion_cosecha`, aditivo), para que el wizard pueda saltar el paso ([§3.6](#36-checklist-del-paso-4-del-wizard--get-nominasidpaso-4-checklist), [§4.1](#41-bundle-de-comparación), [§4.3](#43-confirmar-validación)). **Ningún cálculo ni cierre cambia**: lo que cerraba sigue cerrando y lo que se bloqueaba se sigue bloqueando. Entrega para el front: [ENTREGA_FRONT_VALIDAR_COSECHA_POR_NOMINA.md](./ENTREGA_FRONT_VALIDAR_COSECHA_POR_NOMINA.md).
 
@@ -294,7 +298,7 @@ Reglas:
 
 Query params: `estado` (`BORRADOR`/`EN_PROGRESO`/`CERRADA`), `mes`, `anio`, `per_page` (default 15, máximo 50), `page`.
 
-**Una sola petición para la tabla.** Cada item trae las columnas de `nominas`, los conteos legados `empleados_count` / `empleados_liquidados_count` (todas las filas, operarios incluidos) y el bloque `resumen` con lo que la tabla pinta: devengado, deducciones, neto y progreso. **No abrir `GET /nominas/{id}` por fila**: ese endpoint recalcula jornales y cosecha de cada pendiente y cuesta decenas de consultas por colaborador PRODUCCION.
+**Una sola petición para la tabla.** Cada item trae las columnas de `nominas`, los conteos legados `empleados_count` / `empleados_liquidados_count` (todas las filas, operarios incluidos) y el bloque `resumen` con lo que la tabla pinta: devengado, deducciones, neto y progreso. **No abrir `GET /nominas/{id}` por fila**: el listado ya trae el mismo cálculo y abrir además el detalle lo repetiría entero por cada nómina.
 
 ```json
 {
@@ -329,18 +333,18 @@ Query params: `estado` (`BORRADOR`/`EN_PROGRESO`/`CERRADA`), `mes`, `anio`, `per
 | `empleados_count` | Filas de empleados propios (sin operarios). |
 | `liquidados_count` / `pendientes_count` | Progreso de la nómina: "1 liquidado, 18 pendientes". |
 | `operarios_count` | Operarios de terceros en la nómina. **Solo cuentan**: su dinero va por el acta ([§7](#7-acta-de-tercero-liquidación-de-contratistas)) y por `GET /nominas/indicadores`. |
-| `devengado` | Σ filas LIQUIDADO (`total_devengado + total_bonificaciones + total_vacaciones_compensadas + subsidio_transporte`) **más** la proyección de las PENDIENTES. **Incluye el auxilio de transporte.** |
+| `devengado` | Σ filas LIQUIDADO (`total_devengado + total_bonificaciones + total_vacaciones_compensadas + subsidio_transporte`) **más** lo que dice el preview de cada PENDIENTE. **Incluye el auxilio de transporte.** |
 | `auxilio_transporte` | La parte de `devengado` que es auxilio (informativa). |
-| `deducciones` | Σ `total_deducciones` de las LIQUIDADO más SALUD/PENSION/FSP proyectados de las PENDIENTES. |
+| `deducciones` | Σ `total_deducciones` de las LIQUIDADO más SALUD/PENSION/FSP del preview de las PENDIENTES. |
 | `neto` | `devengado − deducciones`. En una nómina CERRADA coincide con `total_general`. |
-| `estimado` | `true` mientras quede una fila PENDIENTE de empleado propio; `false` con todo liquidado o la nómina CERRADA. Etiquetar "(est.)" **solo** cuando es `true`. |
+| `estimado` | `true` mientras quede una fila PENDIENTE de empleado propio; `false` con todo liquidado o la nómina CERRADA. Etiquetar "(est.)" **solo** cuando es `true`. Desde el 2026-12-30 significa "todavía puede moverse", no "es una aproximación" (abajo). |
 
-**Cómo se proyecta una fila PENDIENTE** — las reglas de [§9](#9-reglas-de-cálculo-normatividad-colombiana) con presencia plena y sin novedades:
+🆕 **Cómo suma una fila PENDIENTE (2026-12-30) — su preview.** Cada fila pendiente aporta lo que hoy devuelve `GET /nomina-empleado/{id}/preview` (§5.1): `neto` += `total_neto_propuesto`, `deducciones` += `total_deducciones_legales`, `auxilio_transporte` += `subsidio_transporte` y `devengado` += `total_neto_propuesto + total_deducciones_legales`. Son los mismos números de `proyeccion` en el detalle ([§2.4](#24-detalle)), así que **el listado cuadra con la suma del detalle**.
 
-- **FIJO**: `salario × días/30` con `días = min(días calendario del rango, 15 ó 30)`; auxilio `× días/30` si el salario mensual ≤ 2 SMLV; SALUD + PENSION (+ FSP por tramo) sobre el IBC acotado a [1, 25] SMLV proporcional.
-- **PRODUCCION**: jornales + cosecha de operaciones APROBADAS del rango (gajos/N exactos × promedio × precio, con la escalera de promedio de [§4](#4-paso-3--validar-cosecha)), más el descanso dominical/festivo al promedio diario (art. 176) en proporción a la asistencia (`días productivos / días hábiles del rango`), la garantía SMLV (CST 145-146), auxilio si el devengado mensualizado ≤ 2 SMLV y las mismas deducciones.
-- **No se proyectan** ausencias, vacaciones, horas extra, recargos ni el recargo del domingo trabajado: salen de la planilla al liquidar. Por eso es un estimado; el valor real es el que guarda `POST /liquidar`.
-- **Costo**: una consulta agregada para lo liquidado y, solo si hay PRODUCCION pendientes, tres consultas en bloque (jornales, cuadrillas, tamaño de cuadrilla) más promedio y precio una vez por (nómina, lote). Las CERRADAS no proyectan nada.
+- **Antes de 2026-12-30** era una proyección aparte: el FIJO con presencia plena (`salario × días del período / 30`) y el de PRODUCCION con un descanso y una garantía aproximados, sin ausencias, vacaciones ni horas extra. Un FIJO con días descontados inflaba el total del listado frente al detalle.
+- **Por qué sigue `estimado: true`**: el total es el real de hoy, pero cambia si se aprueba una planilla o una novedad, y no incluye lo que el liquidador decide en el editor (préstamos, conceptos manuales, complemento a salario mínimo, deducciones excluidas). El valor definitivo es el que guarda `POST /liquidar`.
+- **Respaldo**: si el preview de una fila no se puede calcular (finca sin salario mínimo configurado), esa fila —y solo esa— suma la proyección anterior.
+- **Costo**: una consulta agregada para lo liquidado y **un preview completo por cada fila pendiente** de las nóminas de la página. Las CERRADAS y las que no tienen pendientes no calculan nada. Con varias nóminas abiertas y muchos pendientes la carga del listado se nota.
 
 ### 2.3 Indicadores (cards superiores)
 
@@ -400,26 +404,39 @@ Requiere permiso `nomina.ver`. Devuelve un bundle con 4 cards principales (Pagad
 
 `GET /nominas/{id}` — incluye empleados con datos del empleado, modalidad, salario, estado y `liquidado_por`.
 
-**Filas PENDIENTE: `salario_base` proyectado y bloque `proyeccion` (2026-12-02).** Mientras la fila no esté liquidada, `empleados[].salario_base` no es lo guardado sino una proyección de lo ganado en el rango, y su desglose viaja en `empleados[].proyeccion` (valores ilustrativos):
+**Filas PENDIENTE: `salario_base` proyectado y bloque `proyeccion`.** Mientras la fila no esté liquidada, `empleados[].salario_base` no es lo guardado sino una proyección, y su desglose viaja en `empleados[].proyeccion`.
+
+🆕 **2026-12-30 — una sola fuente: el preview de la fila.** La proyección del colaborador propio dejó de ser una estimación aparte: es el resultado de `previewLiquidacion()` (§5.1), resumido. Antes el FIJO proyectaba la quincena completa aunque el preview le descontara días, y el detalle mostraba un "salario base" de 15 días junto a un neto calculado sobre 10. FIJO al mínimo con 10 de 15 días:
 
 ```json
-"salario_base": "672727.90",
+"salario_base": "583635.00",
 "proyeccion": {
-  "total_jornales": 120000.00,
-  "total_cosecha": 444727.90,
-  "total_dominicales": 72000.00,
-  "total_festivos": 36000.00,
+  "total_jornales": 0.00,
+  "total_cosecha": 0.00,
+  "total_dominicales": 0.00,
+  "total_festivos": 0.00,
   "total_recargo_dominical": 0.00,
-  "total_ganado": 672727.90
+  "complemento_smlv": 0.00,
+  "total_ganado": 583635.00,
+  "dias_trabajados": 10,
+  "dias_periodo": 15,
+  "total_devengado": 583635.00,
+  "subsidio_transporte": 83031.67,
+  "total_deducciones_legales": 46690.80,
+  "total_neto_propuesto": 619975.87,
+  "origen": "PREVIEW"
 }
 ```
 
-- `salario_base` = `proyeccion.total_ganado` = jornales + cosecha + dominicales + festivos + recargo del descanso trabajado. **Antes de 2026-12-02 era solo jornales + cosecha.**
-- `total_dominicales`, `total_festivos` y `total_recargo_dominical` salen de la misma liquidación del descanso que usa el preview de la fila (§5.1): coinciden con sus campos homónimos.
-- Solo el empleado propio de PRODUCCION tiene descanso aquí. FIJO (su descanso ya está dentro de `salario × días/30`) y operarios de terceros llevan los tres en `0`.
-- No incluye el complemento a SMLV (decisión por fila al liquidar), ausencias, vacaciones ni horas extra: eso sigue saliendo del preview.
+- `salario_base` = `proyeccion.total_ganado` = el `salario_base` del preview de la fila: lo mismo que muestra el editor y lo que quedará guardado al liquidar sin tocar nada.
+  - **FIJO:** `salario × dias_trabajados / 30` + recargo del descanso trabajado + complemento. Ya descuenta faltas, ausencias, vacaciones, dominical perdido y días fuera de contrato. **Antes de 2026-12-30 era `salario × días del período / 30`, con presencia plena.**
+  - **PRODUCCION:** jornales + cosecha + dominicales + festivos + recargo + `complemento_smlv`. **Antes de 2026-12-30 no incluía el complemento.** El complemento sale con la decisión por defecto de la fila (§9.2); si el liquidador lo cambia en el editor, cambia.
+- `total_devengado`, `subsidio_transporte`, `total_deducciones_legales`, `total_neto_propuesto`, `dias_trabajados` y `dias_periodo` son los campos homónimos del preview. `total_neto_propuesto` **no** resta préstamos ni conceptos manuales.
+- `origen`: `PREVIEW` en el caso normal. `ESTIMADO` si el preview de esa fila no se pudo calcular (finca sin salario mínimo configurado): `total_ganado` es entonces la estimación anterior (FIJO con presencia plena; PRODUCCION jornales + cosecha) y los seis campos del punto anterior van en `null`.
+- Operarios de terceros: jornales + cosecha, sin cambio. `total_devengado` = `total_neto_propuesto` = `total_ganado`, auxilio y deducciones en `0`, días en `null`.
 - Las columnas `total_dominicales`, `total_festivos`, etc. **de la fila** siguen en `0.00` hasta liquidar: son lo persistido. Para pintar la fila pendiente se lee `proyeccion`.
 - Filas LIQUIDADO: `proyeccion: null` y todos los campos son los guardados.
+- **Costo:** el endpoint calcula un preview completo por fila pendiente. A cambio el front ya no necesita pedir `GET /nomina-empleado/{id}/preview` fila por fila para pintar la tabla ([ENTREGA_FRONT_NOMINA_CIFRAS_UNIFICADAS.md](./ENTREGA_FRONT_NOMINA_CIFRAS_UNIFICADAS.md)).
 
 ### 2.5 Editar / Eliminar
 
@@ -573,12 +590,16 @@ Como la pantalla muestra la finca entera, no basta mirarla para saber si el paso
 
 Devuelve **dos bloques** separados: empleados propios de nómina y operarios de empresas contratistas que aún no están en esta nómina.
 
-> **Nota importante sobre `salario_base`:** este campo **NO** es el salario contractual del empleado. Contiene el **monto bruto devengado en el rango de fechas de la nómina** (`fecha_inicio`..`fecha_fin`), sin descuentos legales ni deducciones, calculado con la misma lógica de liquidación:
-> - **Empleado FIJO**: `Empleado.salario_base × días_calendario_del_período / 30`. Ej: quincena de 15 días con salario 1 300 000 → 650 000.
-> - **Empleado PRODUCCION**: `SUM(jornales.valor_total) + total_cosecha`, contando solo operaciones **APROBADAS** dentro del rango. Cosecha calculada como `gajos_empleado × promedio_lote × precio_lote_año` (ver [LABORES_JORNALES.md §7](./LABORES_JORNALES.md)).
-> - **Operario**: siempre PRODUCCION; misma fórmula que empleado PRODUCCION pero con lookup por `operario_id`. Es el análogo a `NominaTerceroOperario.subtotal`.
+> **Nota importante sobre `salario_base`:** este campo **NO** es el salario contractual del empleado. Contiene lo que la persona lleva ganado en el rango de fechas de la nómina (`fecha_inicio`..`fecha_fin`), sin auxilio de transporte ni deducciones.
 >
-> El propósito es que el wizard muestre al liquidador cuánto habrá cobrado cada persona en el período antes de agregarla a la nómina. El salario contractual real permanece en la ficha del empleado (`GET /empleados/{id}`).
+> 🆕 **2026-12-30 — mismo cálculo que el editor.** Para el empleado propio es el `salario_base` del preview de la fila que se crearía al agregarlo (§5.1), sin guardarla. Es el mismo número que después muestran el detalle de la nómina (§2.4) y el editor de liquidación:
+> - **Empleado FIJO**: `Empleado.salario_base × dias_trabajados / 30` (+ recargo del descanso trabajado). `dias_trabajados` ya descuenta faltas, ausencias, vacaciones, dominical perdido y días fuera de contrato. Ej: salario 1 750 905 con 10 de 15 días → 583 635. Quien no aparece en ninguna planilla ni novedad del período sale en `0` (regla de presencia). **Antes de 2026-12-30 era siempre el período completo.**
+> - **Empleado PRODUCCION**: jornales + cosecha + dominicales + festivos + recargo + complemento a salario mínimo (con la decisión por defecto de la finca), contando solo operaciones **APROBADAS**. **Antes de 2026-12-30 era solo jornales + cosecha.**
+> - **Operario**: jornales + cosecha, sin cambio. Es el análogo a `NominaTerceroOperario.subtotal`.
+>
+> Cada empleado trae además `dias_trabajados`, `dias_periodo` (explican un valor menor al período completo: "10 de 15 días") y `origen` (`PREVIEW`; `ESTIMADO` si el preview no se pudo calcular: en ese caso `salario_base` es la estimación anterior y los días van en `null`).
+>
+> El salario contractual real permanece en la ficha del empleado (`GET /empleados/{id}`).
 
 > 🆕 **Quién aparece — por contrato en el rango, no por `estado` (2026-09-23).** Empleados propios con un contrato activo que **toca el rango de la nómina** (`fecha_inicio <= fecha_fin` de la nómina y `fecha_terminacion` nula o `>= fecha_inicio`), estén activos o **inactivos por un retiro dentro del rango** (`estado = true`, o `fecha_retiro >= fecha_inicio` de la nómina). Antes se listaba a todo `estado = true` sin mirar contratos. Consecuencias: el retirado el 20 —cuya ficha el retiro ya apagó— sí aparece en la nómina del 16 al 31 y se puede liquidar sus últimos días; quien se retiró antes del rango o ingresa después **ya no aparece aunque siga activo** en la ficha; el inactivo a mano (sin retiro) no aparece; quien no tiene contratos registrados sigue apareciendo si está activo. Cada item trae `fecha_retiro` (`null` si no se ha retirado) para que el wizard lo marque. `POST /nominas/{id}/empleados` (§3.2) acepta a esos mismos: un inactivo por retiro dentro del rango entra; un inactivo sin retiro se omite en silencio, como siempre. Ver [API_COLABORADORES.md — Finalización de contrato](./API_COLABORADORES.md#finalización-de-contrato-fecha_retiro).
 
@@ -593,6 +614,9 @@ Devuelve **dos bloques** separados: empleados propios de nómina y operarios de 
         "cargo": "Operario de palma",
         "modalidad_pago": "PRODUCCION",
         "salario_base": 856400,
+        "dias_trabajados": 13,
+        "dias_periodo": 15,
+        "origen": "PREVIEW",
         "predio": { "id": 1, "nombre": "Puerto Arturo" },
         "fecha_retiro": null
       }
@@ -1526,10 +1550,22 @@ Calcula sin persistir. Es **idempotente** y no requiere permiso `nomina.liquidar
     "total_ausencias_descuento": 0,
     "total_devengado": 750000,
     "subsidio_transporte": 81000,
+    "subsidio_transporte_estado": "APLICA",
+    "subsidio_transporte_mensaje": null,
     "conceptos_legales": [
-      { "concepto_id": 1, "codigo": "SALUD",   "nombre": "Descuento Salud (4%)",   "porcentaje": 4, "base": 750000, "valor": 30000 },
-      { "concepto_id": 2, "codigo": "PENSION", "nombre": "Descuento Pensión (4%)", "porcentaje": 4, "base": 750000, "valor": 30000 }
+      { "concepto_id": 1, "codigo": "SALUD",   "nombre": "Descuento Salud (4%)",   "porcentaje": 4, "base": 750000, "valor": 30000, "clave": "SALUD",   "excluido": false, "valor_no_descontado": 0 },
+      { "concepto_id": 2, "codigo": "PENSION", "nombre": "Descuento Pensión (4%)", "porcentaje": 4, "base": 750000, "valor": 30000, "clave": "PENSION", "excluido": false, "valor_no_descontado": 0 }
     ],
+    "exclusion_deducciones_legales": {
+      "disponibles": ["SALUD", "PENSION"],
+      "excluidas": [],
+      "guardadas": [],
+      "cambia": false,
+      "total_no_descontado": 0,
+      "motivo": null,
+      "puede_excluir": true,
+      "permiso": "nomina.excluir_deducciones"
+    },
     "total_deducciones_legales": 60000,
     "total_neto_propuesto": 771000,
     "empleado": {
@@ -1861,7 +1897,71 @@ Si `empleado.salario_tipo === null` la fila pertenece a un **operario de tercero
 
 #### Complemento de salario mínimo opcional — `garantia_smlv` (2026-12-01)
 
-`GET /nomina-empleado/{id}/preview?aplicar_complemento_smlv=0|1` simula el interruptor **sin guardar**. Sin el parámetro, el preview usa lo que la fila guardó la última vez que se liquidó y, si nunca se decidió, la regla de la empresa (`complemento_smlv_modo`). Solo PRODUCCION: para FIJO y operarios el parámetro se ignora y `garantia_smlv` es `null`.
+`GET /nomina-empleado/{id}/preview?aplicar_complemento_smlv=0|1` simula el interruptor **sin guardar**. Sin el parámetro, el preview usa lo que la fila guardó la última vez que se liquidó y, si nunca se decidió, la regla de la empresa (`complemento_smlv_modo`). Para operarios de terceros el parámetro se ignora y `garantia_smlv` es `null`.
+
+> 🆕 **[2026-12-30] El FIJO también trae `garantia_smlv`.** Mismo bloque y misma fórmula del período (`max(0, SMLV × dias_trabajados / 30 − sueldo de esos días)`), con tres diferencias frente a PRODUCCION:
+>
+> - **Nace apagado siempre** (`aplica_por_defecto: false`), en `POR_PERIODO` y en `CIERRE_DE_MES`. Un fijo por debajo del mínimo es casi siempre de medio tiempo: encenderlo por defecto le pagaría el doble sin que nadie lo decidiera. Quien liquida lo activa fila por fila con `aplicar_complemento_smlv` (query del preview, body de `liquidar`) y la fila lo recuerda (`origen_decision: GUARDADA`).
+> - **Se mide solo sobre esta nómina**: `base` es siempre `PERIODO` y `mes` siempre `null`, también en la nómina que cierra el mes. No entra al 409 `NOMINA_BAJO_MINIMO_MENSUAL`.
+> - **No genera avisos** (`COMPLEMENTO_SMLV_NO_APLICADO` y los de fin de mes son solo de PRODUCCION).
+>
+> Con el salario pactado en el mínimo o por encima `complemento_calculado` es `0` siempre —faltar baja los días y el piso baja con ellos—, así que el interruptor sale sin nada que completar. Ejemplo, fijo de medio tiempo con salario 900.000 y 15 días: apagado `salario_base: 450000`, `complemento_calculado: 425452.5`, `complemento_smlv: 0`; encendido `complemento_smlv: 425452.5` y `salario_base: 875452.5` (el complemento va dentro de `salario_base` y de `total_devengado`, igual que en PRODUCCION). Con ajuste manual de `dias_trabajados` el complemento se recalcula sobre los días ajustados. **Front:** no requiere cambios si ya pinta el interruptor cuando llega `garantia_smlv` y manda `aplicar_complemento_smlv` al liquidar; `POST liquidar` ya no responde 422 por mandarlo en una fila FIJO.
+
+#### 🆕 Deducciones legales excluidas — `exclusion_deducciones_legales` (2026-12-30)
+
+`GET /nomina-empleado/{id}/preview?excluir_deducciones_legales=SALUD,PENSION` simula liquidar **sin descontar** esas deducciones, **sin guardar**. También acepta la forma de arreglo (`excluir_deducciones_legales[]=SALUD&excluir_deducciones_legales[]=PENSION`). Regla y motivos: [§9.4](#94-salud-y-pensión).
+
+| Parámetro | Efecto |
+|---|---|
+| Ausente | Lo que la fila tiene guardado (nada, en una fila que nunca se liquidó con exclusión). |
+| `excluir_deducciones_legales=` (vacío) | Descontar todo lo de ley, aunque la fila tenga algo guardado. |
+| `excluir_deducciones_legales=SALUD` | Simular sin salud. Claves: `SALUD`, `PENSION`, `FSP` (cualquier tramo del fondo de solidaridad). |
+
+- **422 `EXCLUSION_DEDUCCIONES_INVALIDA`** con `admitidas[]` si llega una clave desconocida.
+- **403 `PERMISSION_DENIED`** con `permiso: "nomina.excluir_deducciones"` si la lista pedida es **distinta de la guardada** y el usuario no tiene ese permiso. Pedir la misma lista que ya está guardada, o no mandar el parámetro, no lo exige.
+- Para operarios de terceros el parámetro se ignora (no tienen deducciones legales).
+
+Cada elemento de `conceptos_legales[]` trae tres campos nuevos, y `total_deducciones_legales` y `total_neto_propuesto` ya reflejan la simulación:
+
+| Campo | Qué es |
+|---|---|
+| `clave` | La clave para mandar de vuelta: `SALUD`, `PENSION` o `FSP`. |
+| `excluido` | `true` = esta deducción no se descuenta. |
+| `valor` | Lo que **se descuenta**: `0` cuando está excluida. |
+| `valor_no_descontado` | Lo que la ley mandaba descontar y no se descontó. `0` si no está excluida. |
+
+`base` y `porcentaje` no cambian al excluir: la base de cotización es la misma.
+
+```json
+"conceptos_legales": [
+  { "concepto_id": 1, "codigo": "SALUD",   "porcentaje": 4, "base": 875452.5, "valor": 0,       "clave": "SALUD",   "excluido": true,  "valor_no_descontado": 35018.1 },
+  { "concepto_id": 2, "codigo": "PENSION", "porcentaje": 4, "base": 875452.5, "valor": 35018.1, "clave": "PENSION", "excluido": false, "valor_no_descontado": 0 }
+],
+"exclusion_deducciones_legales": {
+  "disponibles": ["SALUD", "PENSION"],
+  "excluidas": ["SALUD"],
+  "guardadas": [],
+  "cambia": true,
+  "total_no_descontado": 35018.1,
+  "motivo": null,
+  "puede_excluir": true,
+  "permiso": "nomina.excluir_deducciones"
+},
+"total_deducciones_legales": 35018.1
+```
+
+| Campo del bloque | Qué es |
+|---|---|
+| `disponibles` | Deducciones que este cálculo trae y que se pueden quitar. `FSP` solo aparece si el colaborador supera 4 salarios mínimos. |
+| `excluidas` | Las que este preview no descuenta (lo pedido o, sin parámetro, lo guardado). |
+| `guardadas` | Las que la fila tiene guardadas de su última liquidación. |
+| `cambia` | `true` = lo que se ve es una simulación distinta de lo guardado; para dejarla hay que liquidar. |
+| `total_no_descontado` | Suma de `valor_no_descontado`. |
+| `motivo` | El motivo guardado, solo cuando `cambia = false` y hay algo excluido. `null` si la decisión se guardó sin motivo. |
+| `decidido_por` / `decidido_at` | Nombre de quien tomó la decisión guardada y cuándo. `null` si no hay nada excluido o si se está viendo una simulación. |
+| `puede_excluir` | El usuario tiene `nomina.excluir_deducciones`. El front muestra u oculta el control con esto. |
+
+Con algo excluido, `advertencias[]` trae **`DEDUCCIONES_LEGALES_EXCLUIDAS`** (`mensaje`, `excluidas[]`, `total_no_descontado`). No bloquea.
 
 `complemento_smlv` es **lo que se paga** (0 con el interruptor apagado) y ya está dentro de `salario_base` y `total_devengado`. El bloque dice todo lo demás:
 
@@ -2063,6 +2163,14 @@ Verificación a ojo con la fila del ejemplo: `415 / 2 = 207,5` → `207,5 × 10.
 Reglas:
 - `dias_trabajados` es opcional; si no llega, el backend usa el calculado en el preview.
 - 🆕 **`aplicar_complemento_smlv`** (boolean, opcional, 2026-12-01): interruptor del complemento de salario mínimo, **solo PRODUCCION** (422 en `aplicar_complemento_smlv` para FIJO y operarios). `false` = no se paga el complemento (`complemento_smlv = 0`); `true` = se paga. Ausente = lo que la fila ya tenía guardado o la regla de la empresa (§5.1 `garantia_smlv`). No requiere permiso adicional a `nomina.liquidar`. Se persiste en `nomina_empleado.aplica_complemento_smlv` junto con `complemento_smlv_calculado` (lo que habría pagado) y `complemento_smlv_base` (`PERIODO` \| `MES`); las tres vuelven en `data` de la respuesta. Apagarlo en la nómina que cierra el mes no impide liquidar, pero el cierre automático se detiene con `cierre_automatico.code = "NOMINA_BAJO_MINIMO_MENSUAL"` (§6.1).
+- 🆕 **`excluir_deducciones_legales`** (arreglo de `SALUD` \| `PENSION` \| `FSP`, opcional, 2026-12-30) y **`motivo_exclusion_deducciones`** (texto, opcional, hasta 500 caracteres): liquida la fila **sin descontar** esas deducciones legales (§5.1, [§9.4](#94-salud-y-pensión)). Ejemplo: `{ "excluir_deducciones_legales": ["SALUD"], "motivo_exclusion_deducciones": "Pensionado: ya no cotiza a salud por la finca" }`.
+  - **Ausente** = se conserva lo que la fila tenía guardado (reliquidar no deshace la decisión). **`[]`** = volver a descontar todo lo de ley.
+  - **Cambiar la lista —en cualquier sentido— exige el permiso `nomina.excluir_deducciones`**: sin él, **403 `PERMISSION_DENIED`** con `permiso`. También lo exige mandar un motivo distinto del guardado sobre una fila que ya tiene algo excluido (la decisión pasa a nombre de quien lo escribe). Mandar la misma lista guardada sin motivo, o no mandar nada, solo necesita `nomina.liquidar`.
+  - **El motivo es opcional** (decisión de la finca). Si llega, queda en la fila y en la bitácora; si no, la decisión se guarda igual con su autor y su fecha, y la bitácora dice "sin motivo registrado". Al cambiar la lista sin escribir motivo, el de la lista anterior **no** se arrastra.
+  - Una clave desconocida responde **422** en `excluir_deducciones_legales.N`. En una fila de operario, **422** si la lista no viene vacía.
+  - Una clave pedida que la fila no trae (por ejemplo `FSP` de alguien bajo 4 salarios mínimos) no hace nada y no se guarda.
+  - Se persiste en `nomina_empleado.deducciones_legales_excluidas` (una línea por deducción con `valor_no_descontado`), `deducciones_excluidas_motivo`, `deducciones_excluidas_por` y `deducciones_excluidas_at`; las cuatro vuelven en `data`. La deducción excluida **no** se escribe en `nomina_empleado_concepto`. `total_deducciones` y `total_neto` ya vienen sin ella.
+  - Deja una entrada propia en la bitácora: `EXCLUIR_DEDUCCION_LEGAL` en **cada** liquidación que deje algo excluido (también al reliquidar sin cambiar la lista) y `RESTABLECER_DEDUCCION_LEGAL` cuando se vuelve a descontar.
 - ⚠ **`dias_trabajados` SOLO se acepta para colaboradores FIJO. Para VARIABLE se rechaza con 422.** Es un cambio de contrato deliberado: con el módulo de dominicales, `dias_trabajados` de un destajero dejó de ser *"días en que apareció"* y pasó a ser *"días que se le pagan"* — la unión de días productivos con los descansos efectivamente pagados (§9.1). Un override rompería a la vez el piso del IBC, el prorrateo del auxilio de transporte y la coherencia con el devengado. Además se valida que no exceda los días calendario reales del rango de la nómina (que puede ser de 15 días o un corte a la medida).
 - Para **operarios** (`salario_tipo === null`): `bonificaciones` y `deducciones_voluntarias` son rechazadas con **422**. Solo se acepta `dias_trabajados` opcional.
 - `bonificaciones[]`: cada fila se persiste como `nomina_empleado_concepto` con `operacion = SUMA`. Hay dos formas, y se pueden mezclar en la misma liquidación:
@@ -3062,6 +3170,7 @@ Los días trabajados se calculan **validando la presencia en las Operaciones (pl
 
 ```
 dias_trabajados = dias_periodo
+                - dias_fuera_contrato                         ← 🆕 2026-12-30: antes del ingreso o después del retiro
                 - dias_operativos_sin_presencia_ni_novedad    ← "injustificados"
                 - dias_ausencia_no_remunerada
                 - dias_descanso_perdidos                      ← CST art. 173 num. 1
@@ -3072,6 +3181,7 @@ sin registro alguno en el período  ⇒  dias_trabajados = 0    ← 2026-09-24
    la vacación no prueba presencia en los demás días)         ← 2026-10-08
 ```
 
+- 🆕 **`dias_fuera_contrato` (2026-12-30)**: días **comerciales** del período que no cubre ningún contrato activo del colaborador (`Dias360`: el 31 no existe y el último día de febrero vale también el 29 y el 30). No son faltas —no era trabajador— pero tampoco se pagan. Antes se quedaban dentro del `/30`: un FIJO que se retiraba el día 5 cobraba la quincena completa (tenant 1, nómina 149: contrato terminado el 5-ene-2026, 14 días de sueldo + 1 novedad). Al bajar `dias_trabajados` bajan con él el auxilio de transporte y el piso del IBC. Se expone en el preview como `dias_fuera_contrato` (aditivo; siempre `0` en PRODUCCION) y con el aviso `DIAS_FUERA_DE_CONTRATO` (`mensaje`, `dias`) cuando es mayor que 0. Sin contratos registrados no se descuenta nada. **Front:** basta con pintar el `mensaje` del aviso como los demás; ningún campo existente cambia de forma. Regla en `NominaCalculationService::diasFueraDeContrato()`.
 - `dias_operativos_sin_presencia_ni_novedad`: días con Operacion APROBADA en el período donde el empleado no tiene **jornal ni cuadrilla de cosecha** ni ausencia/vacación registrada. **Es la "ausencia implícita"**, y se expone en `dias_injustificados` + `detalle_faltas_injustificadas[]` (§5.1) en vez de restarse en silencio.
 - **`dias_vacaciones`**: días del período cubiertos por vacaciones liquidadas por el módulo de Liquidaciones (§9.10). Se restan porque **esos días se pagan como vacaciones y no como salario** —fuera de esta nómina en `DIRECTO`, en la línea `total_vacaciones` de esta misma nómina en `NOMINA` (PR-L15)—, con el domingo incluido (CST art. 192); dejarlos dentro del `/30` los pagaría dos veces. No se solapan con `dias_descanso_perdidos`: un domingo dentro de vacaciones sale `SUSPENDIDO_VACACIONES`, nunca `PERDIDO`.
 - **Los domingos y festivos se restan del conjunto de días operativos.** Si la cuadrilla cosecha un domingo, el FIJO que legítimamente descansó no pierde ese día.
@@ -3138,6 +3248,9 @@ dias_trabajados  = |dias_productivos  ∪  fechas de descanso PAGADAS|     ← u
 salario_base (respuesta) = empleado.salario_base × (dias_trabajados / 30)
                            ← proporcional al período; base siempre 30 días (norma colombiana)
                            ← NO es el salario mensual del contrato
+                         + complemento_smlv   ← 🆕 2026-12-30: solo si el liquidador lo enciende
+                                                (apagado por defecto; 0 con el salario en el mínimo
+                                                o por encima). Ver `garantia_smlv` en §5.1.
 
 devengado = salario_base   ← ya proporcional (ver arriba)
           + total_recargo_dominical      ← art. 179, solo si trabajó un domingo/festivo
@@ -3218,14 +3331,32 @@ devengado = salario_base
 
 ### 9.3 Subsidio de transporte
 
-Aplica si el **ingreso mensual efectivo** ≤ 2 × SMLV. El ingreso se mensualiza antes de comparar para que la comparación sea justa en períodos quincenales:
+Se paga solo si se cumplen **cuatro condiciones**. El preview dice cuál falló en `subsidio_transporte_estado` (la primera, en este orden) y lo explica en `subsidio_transporte_mensaje` (`null` cuando se paga):
+
+| # | Condición | Si falla: `subsidio_transporte_estado` |
+|---|---|---|
+| 1 | La finca paga auxilio: `tenant_config.auxilio_transporte > 0` | `NO_APLICA_FINCA` |
+| 2 | 🆕 La ficha del colaborador lo tiene encendido: `empleados.subsidio_transporte = true` ([API_COLABORADORES.md](API_COLABORADORES.md)) | `NO_APLICA_COLABORADOR` |
+| 3 | Su ingreso mensual efectivo ≤ 2 × SMLV | `NO_APLICA_TOPE` |
+| 4 | Tiene días con derecho en el período (`dias_auxilio_transporte > 0`) | `SIN_DIAS` |
+| — | Se cumplen las cuatro | `APLICA` |
+
+> 🆕 **2026-12-30 — la nómina respeta el interruptor de la ficha.** Hasta esta fecha la condición 2 no existía: el campo "Subsidio de transporte" del colaborador se guardaba pero la nómina lo ignoraba y pagaba a todo el que estuviera bajo el tope. Ahora "No" significa que **no se le paga** (el caso legal es quien vive en la finca o recibe el transporte de la empresa; Ley 15/1959, Dec. 1258/1959). Regla: `NominaCalculationService::resolverSubsidioTransporte()`.
+>
+> - **Solo cambia el neto.** El subsidio no es salario ni entra al IBC: `total_devengado`, la cotización y el complemento de salario mínimo quedan iguales. `dias_auxilio_transporte` se sigue informando (son los días que *tendrían* derecho); lo que manda es el estado.
+> - **Nada guardado cambia.** Una fila `LIQUIDADO` conserva lo que pagó; el interruptor rige para las filas `PENDIENTE` y para lo que se liquide o reliquide después. Cambiar la ficha **no** reliquida nada por sí solo.
+> - **Prestaciones.** Con `liq_auxilio_modo = DEVENGADO_REAL` (default) la base de cesantías, intereses y prima suma el auxilio efectivamente pagado, así que sigue al interruptor sin más cambios; `MENSUAL_COMPLETO` ya lo consultaba.
+> - **El listado** (`GET /nominas`, [§2.2](#22-listado-tabla-nóminas-creadas)) proyecta las filas pendientes con la misma regla.
+> - **Antes del deploy** hay que revisar quién quedó en "No" sin querer: el formulario de alta nacía con el campo en "No". Consultas en `verificacion_subsidio_transporte_colaboradores.sql`; ajustes del front en [ENTREGA_FRONT_SUBSIDIO_TRANSPORTE.md](ENTREGA_FRONT_SUBSIDIO_TRANSPORTE.md).
+
+La condición 3 mensualiza el ingreso antes de comparar, para que la comparación sea justa en períodos quincenales:
 
 ```
 Elegibilidad (FIJO):   ingreso_mensual = empleado.salario_base   ← salario contractual mensual completo
 Elegibilidad (VARIABLE): ingreso_mensual = salario_base_respuesta × (30 / dias_periodo)
                          ← INCLUYE dominicales, festivos, recargo y complemento
 
-Si ingreso_mensual ≤ 2 × salario_minimo_vigente:
+Si empleado.subsidio_transporte  Y  ingreso_mensual ≤ 2 × salario_minimo_vigente:
   dias_auxilio = min(techo, max(0, dias_trabajados + dias_ausencia_remunerados_con_auxilio))
     techo = dias_periodo (15 | 30)            si FIJO        ← el mismo que acota dias_trabajados
           = días COMERCIALES del rango         si PRODUCCION  ← 2026-11-11/12 (Dias360): 16→31 = 15 y 16→28-feb = 15;
@@ -3295,6 +3426,39 @@ pension = ibc × (porcentaje_pension / 100)
 > ibc = max(piso, min(tope_25_smlv, total_devengado − ajuste_mes))
 > ```
 > Así el IBC del mes queda en `max(piso del mes, devengado del mes)` y no se cotiza dos veces sobre la misma plata. Con el ejemplo de §9.2: Q1 cotiza 758.725,50; Q2 devenga 950.000 + 38.147,81 y cotiza 988.147,81 − 112.695,31 = 875.452,50; mes = 1.634.178,00, exactamente el piso. Sin complemento omitido en el mes, `ajuste_mes = 0` y nada cambia.
+
+#### 🆕 Liquidar sin descontar salud, pensión o FSP (2026-12-30)
+
+> ⚠ **Va contra la norma, y el sistema lo sabe.** El descuento de salud y pensión es obligatorio (Ley 100/1993 arts. 18, 20 y 204) y el empleador responde por el aporte completo ante la PILA y la UGPP aunque no se lo descuente al trabajador. La finca pidió poder no descontarlo, una deducción a la vez. El sistema lo permite, pero **nunca en silencio**.
+
+Regla: `App\Services\Nomina\Reglas\ReglaExclusionDeducciones` (pura, con pruebas unitarias).
+
+| Garantía | Cómo |
+|---|---|
+| Es por fila | Se decide por colaborador y por nómina. No hay interruptor por finca ni en la ficha del colaborador: cada nómina vuelve a exigir la decisión explícita o conserva la guardada. |
+| Una a una | Claves `SALUD`, `PENSION` y `FSP`. Excluir pensión **no** arrastra el fondo de solidaridad: es otra decisión. |
+| Permiso propio | `nomina.excluir_deducciones`, aparte de `nomina.liquidar`. Lo exige **cambiar** la lista, en cualquier sentido. |
+| Motivo opcional | `motivo_exclusion_deducciones`, hasta 500 caracteres. El backend no lo exige: se dejó a criterio de quien liquida. |
+| Rastro en la fila | `deducciones_legales_excluidas` (qué y cuánto se dejó de descontar), `deducciones_excluidas_motivo`, `_por`, `_at` (§11). |
+| Rastro en la bitácora | `EXCLUIR_DEDUCCION_LEGAL` / `RESTABLECER_DEDUCCION_LEGAL`, módulo `NOMINA`, con el antes y el después. |
+| Visible | Aviso `DEDUCCIONES_LEGALES_EXCLUIDAS` en el preview; las columnas viajan en cada fila de `GET /nominas/{id}` junto con `decisor_exclusion_deducciones {id, name}`; `GET /desprendible` trae `deducciones_legales_excluidas {lineas[], total_no_descontado, motivo, decidido_por, decidido_at}`. |
+
+**Qué cambia y qué no:**
+
+```
+deducción excluida:  valor = 0 · valor_no_descontado = ibc × porcentaje / 100   ← se sigue calculando
+total_deducciones_legales = Σ valor de las NO excluidas
+total_neto                = sube exactamente en total_no_descontado
+```
+
+- **No cambian** `total_devengado`, la base de cotización (`base` de cada concepto, `garantia_smlv.ibc`), el subsidio de transporte, el complemento de salario mínimo ni la base de cesantías, intereses, prima y vacaciones (ninguna depende de las deducciones).
+- **`nomina_empleado_concepto` guarda solo lo que se descontó.** La deducción excluida no tiene fila ahí; por eso el desprendible, los reportes y los totales por concepto salen correctos sin tocarlos.
+- **Reliquidar conserva la decisión.** Sin `excluir_deducciones_legales` en el body, la fila mantiene lo guardado, con su motivo (si lo tenía), su autor y su fecha originales; solo se refresca el valor no descontado. La decisión se deshace mandando `[]`.
+- **El PDF del colaborador no menciona la exclusión**: simplemente no trae la línea de la deducción.
+- **No toca** las vacaciones liquidadas aparte ni la liquidación final: sus deducciones se calculan en sus propios módulos.
+- **El aporte del empleador y la PILA siguen siendo manuales**: el sistema no los liquida, así que no hay nada que ajustar ahí; la finca debe decidir cómo cubre el aporte que no descontó.
+
+> **Ejemplo.** FIJO al mínimo, quincena completa: devengado 875.452,50, auxilio 124.547,50, salud 35.018,10, pensión 35.018,10 → neto 929.963,80. Sin salud: deducciones 35.018,10, neto **964.981,90**. Sin salud ni pensión: deducciones 0, neto **1.000.000,00**.
 
 ### 9.5 Fondo de Solidaridad Pensional (FSP)
 
@@ -3425,6 +3589,8 @@ Su liquidación completa con tarifa por labor, acta y registro de pago al contra
 
 Aplica **solo a colaboradores propios**, en las dos modalidades. Lo calcula `App\Services\Nomina\DominicalFestivoService` a partir del calendario congelado en la nómina (§2.1).
 
+> 🆕 **[2026-12-30] Un domingo o festivo fuera del contrato no se liquida.** Los días de descanso anteriores al ingreso (o posteriores al retiro) ya no entran al cálculo: no salen en `detalle_dominicales_festivos`, no se pagan y no cuentan en `dias_trabajados`. Antes solo se recortaban por contrato los días laborables de la ventana; el festivo previo al ingreso bajaba por la escalera hasta el promedio del período y el variable lo cobraba. Caso que lo motivó (tenant 1, nómina 149): contrato desde el 7-ene-2026, Año Nuevo pagado a $53.363 y 10 días en vez de 9. Sin contratos registrados no se filtra nada. Regla en `DominicalFestivoService::descansosDentroDelContrato()`. **No cambia el contrato de ningún endpoint.**
+
 #### Las tres preguntas, que son independientes
 
 | # | Pregunta | Norma | Naturaleza |
@@ -3498,10 +3664,14 @@ derecho      = (faltas == 0)
 | **PRODUCCION** | el domingo no se suma → `total_dominicales = 0` |
 | **FIJO** | el domingo ya venía dentro del `/30` → `dias_trabajados` baja **2**, no 1 |
 
-**Una falta NO le es imputable al trabajador cuando se cumple cualquiera de estas dos:**
+**Una falta NO le es imputable al trabajador cuando se cumple cualquiera de estas tres:**
 
 1. **Por tipo** — `INCAPACIDAD_EPS`, `INCAPACIDAD_ARL`, `LICENCIA_MATERNIDAD`, `LICENCIA_PATERNIDAD`, `LICENCIA_LUTO`, `CALAMIDAD_DOMESTICA`, `PERMISO_REMUNERADO` (justa causa, num. 2) y `PERMISO_NO_REMUNERADO` (autorizada por el empleador). **`SUSPENSION_DISCIPLINARIA` sí cuenta como falta**: una sanción presupone una falta del trabajador ya establecida.
 2. **Por bandera** — la ausencia está **APROBADA** y tiene **`afecta_nomina = false`**. Que alguien con autoridad la aprobara y además decidiera no descontarla es, por acto propio del empleador, el reconocimiento de que no es una inasistencia sancionable.
+
+3. 🆕 **Por pago (2026-12-30)** — la ausencia tiene **`es_remunerada = true`**, sea del tipo que sea, salvo `AUSENCIA_INJUSTIFICADA` y `SUSPENSION_DISCIPLINARIA`. Si la nómina paga ese día como novedad, el empleador ya reconoció que no es una inasistencia: no puede pagarlo y a la vez cobrarle el domingo. Regla en `DominicalFestivoService::esNoImputable()`.
+
+> 🆕 **Caso que motivó la tercera regla (tenant 1, nómina 149, 1→15-ene-2026).** La finca registró el **"Día de la familia"** (Ley 1857 de 2017) del viernes 2-ene con un motivo propio de tipo base `OTRO`, remunerado y con `afecta_nomina = true`. La nómina pagaba el día como "Otra novedad" y al mismo tiempo lo contaba como falta de la semana: 17 colaboradores perdieron el dominical del 4-ene (los FIJO, un día de sueldo), mientras que el único que ese día tenía un permiso **no** remunerado lo conservó. **No cambia el contrato de ningún endpoint**: mismos campos, otro resultado. Las filas `LIQUIDADO` de nóminas abiertas que se reliquiden pueden subir un día; las `CERRADA` conservan lo pagado. Un `OTRO` **no** remunerado con `afecta_nomina = true` sigue siendo falta.
 
 > **La segunda regla es la que evita el error más caro.** El motivo **"Otro"** del catálogo base viene con `afecta_nomina = false`, y es al que echa mano el operario cuando no encuentra el motivo exacto. Sin esa rama, registrar "Otro" haría perder el dominical **en silencio**. Lo mismo con cualquier motivo que un tenant cree con esa bandera. Es una regla sobre un campo que el operario ya diligencia, no sobre una lista de tipos que hay que mantener sincronizada con el catálogo de cada tenant.
 
@@ -3713,6 +3883,7 @@ Una nómina CERRADA debe ser reproducible años después aunque la BD cambie. Lo
 | `nomina_empleado.total_recargo_nocturno` | decimal | PR-L8: el recargo nocturno de jornada ordinaria (RN) que ya está dentro de `total_recargos`, separado porque la base de vacaciones del art. 192 lo incluye y a HRD/RND no (§9.7). `null` = fila anterior a PR-L8. |
 | `nomina_empleado.total_vacaciones` / `.total_vacaciones_compensadas` | decimal, default 0 | PR-L15: disfrute de vacaciones `modo_pago = NOMINA` pagado por **esta** nómina (salario, dentro de `total_devengado` y del IBC) y compensación en dinero pagada aquí (fuera del devengado, dentro del neto). Se escriben **al liquidar**; el cierre paga leyendo los tramos `pagada_aqui` de `detalle_vacaciones` (§6.1). **Sin backfill:** 0 = fila anterior a PR-L15 o vacación `DIRECTO`. |
 | `nomina_empleado.dias_auxilio` | smallint, nullable | PR-N6: base del prorrateo de `subsidio_transporte` (`dias_trabajados` + días de ausencias remuneradas que conservan el auxilio, §9.3). Se escribe **al liquidar**, siempre, en filas nuevas; **sin backfill**: `NULL` = fila anterior a PR-N6, en la que la base fue `dias_trabajados`. El desprendible lo imprime como `SUBSIDIO TRANSPORTE (n DÍA(S))`. |
+| `nomina_empleado.deducciones_legales_excluidas` / `.deducciones_excluidas_motivo` / `.deducciones_excluidas_por` / `.deducciones_excluidas_at` | jsonb / string(500) / FK users / timestamp, todas nullable | 🆕 2026-12-30. Deducciones legales que **no** se descontaron por decisión manual (§9.4). El jsonb trae una línea por deducción: `{clave, codigo, concepto_id, nombre, porcentaje, base, valor_no_descontado}`. `_por` y `_at` son de quien **tomó la decisión**, que puede no ser quien liquidó la fila la última vez (`liquidado_por`): reliquidar sin cambiar la lista no los mueve. Se escriben **al liquidar**. Las cuatro en `NULL` = se descontó todo lo de ley (toda fila anterior al cambio). |
 | `nomina_empleado.salario_contractual_snapshot` | decimal, nullable | Salario contractual (`empleados.salario_base`) al **agregar** el colaborador a la nómina y de nuevo al **liquidar**. `salario_base` de esta tabla es el devengado proporcional, así que sin esta columna no queda rastro del salario del contrato en cada nómina. La consume el módulo Liquidaciones para el CST art. 253 ("último salario si no varió en los tres últimos meses"). **Sin backfill:** `NULL` = la nómina se liquidó antes de que existiera la columna. No participa en ningún cálculo de nómina. |
 | `ausencias.nomina_id` + `ausencias.estado=LIQUIDADA` | FK + flag | Bloquea la edición de ausencias ya liquidadas. |
 | `horas_extra.nomina_id` + `horas_extra.estado=LIQUIDADA` | FK + flag | Idem para horas extras. |

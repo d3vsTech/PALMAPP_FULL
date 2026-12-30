@@ -155,6 +155,7 @@ const MODULOS: Modulo[] = [
           { id: 'nomina.liquidar', nombre: 'Liquidar', descripcion: 'Liquidar empleados de la nómina' },
           { id: 'nomina.cerrar',   nombre: 'Cerrar',   descripcion: 'Cerrar y procesar nómina' },
           { id: 'nomina.pagar-tercero', nombre: 'Pagar a contratistas', descripcion: 'Registrar el pago del acta de un contratista' },
+          { id: 'nomina.excluir_deducciones', nombre: 'Liquidar sin descontar salud o pensión', descripcion: 'Quitar el descuento de salud, pensión o FSP en una liquidación' },
         ],
       },
       {

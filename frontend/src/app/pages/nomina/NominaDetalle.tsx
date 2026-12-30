@@ -55,6 +55,7 @@ import { toast } from 'sonner';
 import { BloqueosCierre } from '../../components/nomina/BloqueosCierre';
 import {
   nominaApi, Nomina, NominaEmpleado, NominaTercero, Periodicidad,
+  ProyeccionFilaPendiente,
   NominaErrorCodes, NominaTerceroActaDetalle, MetodoPagoTercero,
   DetalleLaboresOperario,
   type BloqueoCierre,
@@ -251,9 +252,26 @@ function desgloseProyectado(emp: NominaEmpleado): string | undefined {
     p.total_jornales > 0 ? `jornales ${fmtPesos(p.total_jornales)}` : null,
     p.total_cosecha > 0 ? `cosecha ${fmtPesos(p.total_cosecha)}` : null,
     descanso > 0 ? `descanso ${fmtPesos(descanso)}` : null,
+    (p.complemento_smlv ?? 0) > 0
+      ? `complemento al mínimo ${fmtPesos(p.complemento_smlv ?? 0)}`
+      : null,
   ].filter((x): x is string => x != null);
 
-  return partes.length > 1 ? partes.join(' + ') : undefined;
+  const dias = diasProyectados(p);
+  if (partes.length > 1) return `${partes.join(' + ')}${dias ? ` · ${dias}` : ''}`;
+  return dias;
+}
+
+/**
+ * "10 de 15 días" cuando el período no se pagó completo. Es lo único que
+ * explica por qué un FIJO trae menos que la quincena (2026-12-30); con el
+ * período entero no hay nada que aclarar.
+ */
+function diasProyectados(p: ProyeccionFilaPendiente): string | undefined {
+  const { dias_trabajados: trabajados, dias_periodo: periodo } = p;
+  if (trabajados == null || periodo == null) return undefined;
+  if (trabajados >= periodo) return undefined;
+  return `${trabajados} de ${periodo} días`;
 }
 
 /**
@@ -266,6 +284,59 @@ function CeldaSalarioBase({ emp }: { emp: NominaEmpleado }) {
       {fmtPesos(toNumber(emp.salario_base))}
     </span>
   );
+}
+
+/**
+ * Celda "Neto proyectado": lo que el colaborador va a cobrar.
+ *
+ * 2026-12-30 — La fila liquidada trae su neto congelado; la pendiente, el del
+ * preview que viaja en `proyeccion`. Con `origen = ESTIMADO` el backend no
+ * pudo calcularlo y manda `null`: ahí va un guion, no un cero.
+ */
+function CeldaNetoProyectado({ emp }: { emp: NominaEmpleado }) {
+  if (emp.estado === 'LIQUIDADO') {
+    return (
+      <span className="font-medium tabular-nums">
+        {fmtPesos(toNumber(emp.total_neto))}
+      </span>
+    );
+  }
+
+  const neto = emp.proyeccion?.total_neto_propuesto;
+  if (neto == null) {
+    return (
+      <span
+        className="text-muted-foreground"
+        title="No se pudo calcular el neto de esta fila"
+      >
+        —
+      </span>
+    );
+  }
+
+  return (
+    <span className="font-medium tabular-nums" title="Neto antes de préstamos y conceptos manuales">
+      {fmtPesos(neto)}
+    </span>
+  );
+}
+
+/**
+ * Borra los netos que esta pantalla guardaba en localStorage hasta el
+ * 2026-12-30. Ya no se leen, y a quien abrió una nómina grande le quedaron
+ * cientos de claves muertas ocupando su cuota de almacenamiento.
+ */
+function limpiarNetosEnCacheLegado() {
+  try {
+    const viejas: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const clave = localStorage.key(i);
+      if (clave?.startsWith('nomina_preview_neto_')) viejas.push(clave);
+    }
+    viejas.forEach((clave) => localStorage.removeItem(clave));
+  } catch {
+    // localStorage bloqueado por el navegador: no hay nada que limpiar.
+  }
 }
 
 function idDeTercero(emp: NominaEmpleado): number | null {
@@ -422,77 +493,16 @@ export default function NominaDetalle() {
   });
   const [registrandoPago, setRegistrandoPago] = useState(false);
 
-  // Cache de netos reales (recalculados vía preview) por empleado.
-  // Estrategia mixta:
-  //   1. Al montar hidratamos desde localStorage (TTL 1h) → 0 requests si el
-  //      usuario visitó la pantalla recientemente.
-  //   2. Los que no estén en cache se piden en batches de 6 en paralelo (mismo
-  //      límite HTTP del navegador). Cada fila cambia en cuanto llega.
-  //   3. AbortController cancela los pendientes al desmontar el componente
-  //      (por ejemplo al abrir "Liquidar") → libera conexiones para el editor.
-  const [previewsPorEmpleado, setPreviewsPorEmpleado] = useState<Map<number, number>>(new Map());
-
-  const PREVIEW_CACHE_TTL_MS = 60 * 60 * 1000; // 1 hora
-  const PREVIEW_BATCH_SIZE = 6;
-  const previewCacheKey = (empleadoId: number) => `nomina_preview_neto_${empleadoId}`;
+  // 2026-12-30 — El neto proyectado de cada fila pendiente viaja en
+  // `proyeccion.total_neto_propuesto` de `GET /nominas/{id}`. Antes esta
+  // pantalla pedía `GET /nomina-empleado/{id}/preview` fila por fila, en
+  // tandas de 6, y guardaba el resultado una hora en localStorage: el mismo
+  // cálculo que ahora llega en la respuesta del detalle, y con una cifra que
+  // envejecía cuando alguien aprobaba una planilla.
+  //
   // Controller compartido — se aborta en el cleanup del useEffect principal
-  // y se renueva al re-cargar. Marca todas las requests en vuelo como
-  // canceladas y libera las conexiones HTTP inmediatamente.
+  // y se renueva al re-cargar.
   const abortRef = useRef<AbortController | null>(null);
-
-  // Hidrata desde localStorage (persiste entre sesiones). Devuelve el set
-  // de ids con entrada válida — el caller lo usa para NO re-pedir preview.
-  const hidratarCacheLocal = (empleadoIds: number[]): Set<number> => {
-    const mapa = new Map<number, number>();
-    const yaCacheados = new Set<number>();
-    const ahora = Date.now();
-    for (const id of empleadoIds) {
-      try {
-        const raw = localStorage.getItem(previewCacheKey(id));
-        if (!raw) continue;
-        const parsed = JSON.parse(raw) as { total: number; at: number };
-        if (parsed.at && ahora - parsed.at < PREVIEW_CACHE_TTL_MS) {
-          mapa.set(id, Number(parsed.total ?? 0));
-          yaCacheados.add(id);
-        }
-      } catch { /* ignora entradas corruptas */ }
-    }
-    setPreviewsPorEmpleado(mapa);
-    return yaCacheados;
-  };
-
-  // Batch en tandas de PREVIEW_BATCH_SIZE en paralelo. Cada preview:
-  //   - Guarda el neto en state (fila se actualiza incremental).
-  //   - Persiste en localStorage con TTL 1h.
-  //   - Es cancelable vía AbortController.
-  const precargarNetosEnBatches = async (ids: number[], signal: AbortSignal) => {
-    for (let i = 0; i < ids.length; i += PREVIEW_BATCH_SIZE) {
-      if (signal.aborted) return;
-      const batch = ids.slice(i, i + PREVIEW_BATCH_SIZE);
-      await Promise.all(
-        batch.map((id) =>
-          nominaApi
-            .preview(id, { signal })
-            .then((r) => {
-              if (signal.aborted) return;
-              const total = Number(r.data.total_neto_propuesto ?? 0);
-              setPreviewsPorEmpleado((prev) => {
-                const nuevo = new Map(prev);
-                nuevo.set(id, total);
-                return nuevo;
-              });
-              try {
-                localStorage.setItem(
-                  previewCacheKey(id),
-                  JSON.stringify({ total, at: Date.now() }),
-                );
-              } catch { /* localStorage puede estar lleno */ }
-            })
-            .catch(() => { /* aborted o falló — no rompe */ }),
-        ),
-      );
-    }
-  };
 
   const cargar = () => {
     if (!nominaId) return;
@@ -508,20 +518,7 @@ export default function NominaDetalle() {
       .then((res) => {
         if (signal.aborted) return;
         setNomina(res.data);
-        const emps = res.data.empleados ?? [];
-        setEmpleados(emps);
-        // Paso 1: hidratar desde localStorage (0 requests). Los que abrieron
-        // el editor recientemente aparecen con su neto real al instante.
-        const yaCacheados = hidratarCacheLocal(emps.map((e) => e.id));
-        // Paso 2: disparar previews de los PENDIENTES que faltan, en batches
-        // de 6 para no saturar el navegador. Cancelables si el usuario navega
-        // (ej. abre "Liquidar" antes de que terminen).
-        if (res.data.estado !== 'CERRADA') {
-          const faltan = emps
-            .filter((e) => e.estado === 'PENDIENTE' && !yaCacheados.has(e.id))
-            .map((e) => e.id);
-          if (faltan.length > 0) precargarNetosEnBatches(faltan, signal);
-        }
+        setEmpleados(res.data.empleados ?? []);
       })
       .catch((err: ApiError) => {
         if (signal.aborted) return;
@@ -540,6 +537,7 @@ export default function NominaDetalle() {
   // pendientes para liberar las conexiones HTTP. Sin esto, el preview del
   // editor tenía que esperar a que se vaciara la cola de los 19 del listado.
   useEffect(() => {
+    limpiarNetosEnCacheLegado();
     return () => {
       if (abortRef.current) abortRef.current.abort();
     };
@@ -1809,7 +1807,9 @@ export default function NominaDetalle() {
                               <div className="flex items-center gap-3">
                                 <Avatar nombre={nombre} size="sm" className="hidden sm:inline-flex" />
                                 <div className="min-w-0">
-                                  <span className="font-semibold text-foreground">{nombre}</span>
+                                  <span className="block font-semibold text-foreground">
+                                    {nombre}
+                                  </span>
                                   {cargo && (
                                     <span className="block text-xs text-muted-foreground">{cargo}</span>
                                   )}
@@ -1836,45 +1836,11 @@ export default function NominaDetalle() {
                             </td>
                             {abierta && (
                             <td className={`${td} text-right`}>
-                              {/* Prioridad: LIQUIDADO usa total_devengado
-                                  congelado. Si el usuario abrió el editor de
-                                  este colaborador durante la sesión, mostramos
-                                  el valor real cacheado. En cualquier otro
-                                  caso mostramos el snapshot proyectado (rápido,
-                                  sin request). Al abrir el editor y volver, la
-                                  fila se actualiza sola con el valor real. */}
-                              {(() => {
-                                // Muestra siempre el TOTAL NETO real que cobra
-                                // el colaborador (mismo valor que "Total Neto"
-                                // del editor). Se calcula automáticamente al
-                                // abrir el detalle vía previews en batches de 6.
-                                if (emp.estado === 'LIQUIDADO') {
-                                  return (
-                                    <span className="font-medium tabular-nums">
-                                      ${toNumber(emp.total_neto).toLocaleString('es-CO')}
-                                    </span>
-                                  );
-                                }
-                                const enCache = previewsPorEmpleado.get(emp.id);
-                                if (enCache != null) {
-                                  return (
-                                    <span
-                                      className="font-medium tabular-nums"
-                                      title="Neto real que va a cobrar"
-                                    >
-                                      ${enCache.toLocaleString('es-CO')}
-                                    </span>
-                                  );
-                                }
-                                // Aún no llegó su preview — skeleton mientras
-                                // carga (no mostramos snapshot para no confundir).
-                                return (
-                                  <span
-                                    className="inline-block h-4 w-24 rounded bg-muted animate-pulse"
-                                    title="Calculando neto real..."
-                                  />
-                                );
-                              })()}
+                              {/* LIQUIDADO usa el neto congelado; PENDIENTE,
+                                  el del preview que trae `proyeccion`. Es el
+                                  mismo "Total Neto" del editor antes de
+                                  aplicar préstamos y conceptos manuales. */}
+                              <CeldaNetoProyectado emp={emp} />
                             </td>
                             )}
                             {!abierta && (

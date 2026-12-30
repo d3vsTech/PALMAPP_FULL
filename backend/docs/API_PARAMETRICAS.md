@@ -324,7 +324,7 @@ Los campos `categoria`, `tipo` y `es_sistema` son inmutables (silenciosamente de
 | `categoria` | Requerido en POST. `PALMA` o `FINCA`. Inmutable tras crear. |
 | `nombre` | Requerido en POST. Único por tenant. Max 100 chars. Las fijas tienen nombre canónico inmutable. |
 | `tipo_pago` | Requerido en POST si `categoria=PALMA`. FINCA fuerza `JORNAL_FIJO`. |
-| `precio_palma` | Opcional. POR_PALMA: precio por palma. JORNAL_FIJO: valor plano. `null` = aún no configurado → los jornales se guardan con `valor_total=null` y se hidratan al configurar precio. |
+| `precio_palma` | Opcional. POR_PALMA: precio por palma. JORNAL_FIJO: valor plano. `null` (o `0`) = aún no configurado. Qué pasa con los jornales mientras tanto depende de la labor — ver "Labor sin precio" abajo. |
 | `tipo` | Inmutable. Solo aplica a fijas (COSECHA, PLATEO, PODA, FERTILIZACION, SANIDAD, OTROS). Custom siempre `null`. |
 | `es_sistema` | Inmutable. POST siempre crea con `false`. |
 
@@ -336,6 +336,24 @@ Los campos `categoria`, `tipo` y `es_sistema` son inmutables (silenciosamente de
 | `JORNAL_FIJO` | Solo descripción (sin palmas) | `precio_palma` (valor plano) |
 
 > COSECHA POR_PALMA tiene su propio flujo en `/operaciones/{id}/cosechas` + `precios_cosecha` (ver [API_OPERACIONES.md §3.1](./API_OPERACIONES.md)). COSECHA JORNAL_FIJO usa `labor.precio_palma` como valor plano por cuadrilla.
+
+### Labor sin precio — piso del jornal mínimo (2026-12-30)
+
+Una labor con `precio_palma` en `null` o `0` no bloquea la planilla. Lo que vale el jornal de un **colaborador propio de PRODUCCION** depende de la labor:
+
+| Labor | `tipo_pago` | Jornal sin precio |
+|---|---|---|
+| FINCA, fijas SANIDAD y OTROS, custom de PALMA | `POR_PALMA` o `JORNAL_FIJO` | **Jornal mínimo** del año de la planilla: `salario_minimo / dias_mes_comercial` (58.363,50 en 2026). Valor plano por persona. |
+| PLATEO, PODA | `POR_PALMA` | `valor_total = null` (pendiente de precio) |
+| PLATEO, PODA, FERTILIZACION | `JORNAL_FIJO` | `0.00` |
+| FERTILIZACION | `POR_PALMA` | `null` si ningún rango de `precio_abono` cubre los gramos |
+
+- El salario mínimo sale de **Constantes legales** (`tenant_config.salario_minimo_vigente` para el `anio_vigente`; la tabla legal para los demás años). Si la finca lo tiene en 0, el piso no aplica.
+- El valor se fija **al registrar el jornal** y no se recalcula: ponerle precio a la labor después no cambia los jornales ya guardados (para eso está `php artisan jornales:recalcular-en-cero`).
+- Para pantallas de precios: una labor de este grupo con el precio vacío **no** paga cero. El texto de ayuda correcto es "Sin precio: se paga el jornal mínimo del día", no "$0".
+- No aplica a empleados FIJO (su jornal vale 0) ni a operarios de terceros (manda lo pactado en `tercero_labor_precios`).
+
+Detalle de la regla: [LABORES_JORNALES.md §4.3.1](./LABORES_JORNALES.md).
 
 ### Errores específicos
 
@@ -1988,7 +2006,7 @@ Es decir: todo lo que cae en las tabs Sanidad y Otros. Las demás fijas (COSECHA
 
 - `precio` es **opcional** (`numeric`, `min:0`, máx. 2 decimales, tope `99999999.99`).
 - Omitirlo en un `PUT` lo deja **intacto**; enviar `"precio": null` lo **borra** y restaura el fallback a `labores.precio_palma`.
-- **`0` se comporta igual que `null` al calcular**: el jornal hereda `labores.precio_palma`. Cero no es una tarifa de cero pesos — es lo que manda el formulario cuando el campo se deja vacío. Si querés que la sublabor no remunere, dejá sin precio a la **labor padre**.
+- **`0` se comporta igual que `null` al calcular**: el jornal hereda `labores.precio_palma`. Cero no es una tarifa de cero pesos — es lo que manda el formulario cuando el campo se deja vacío. Si la **labor padre** tampoco tiene precio, el jornal del colaborador propio se paga al jornal mínimo del día (ver "Labor sin precio — piso del jornal mínimo").
 - Solo se acepta en los endpoints bajo `configuracion.editar`. El quick-create del wizard lo ignora.
 
 ### Respuesta GET lista

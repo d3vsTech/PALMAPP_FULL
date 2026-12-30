@@ -34,6 +34,22 @@ import { ajustesCosechaApi } from '../../../api/ajustesCosecha';
 import { useAuth } from '../../contexts/AuthContext';
 import CargadorPlanilla from '../../components/viajes/conteo/CargadorPlanilla';
 import { imprimirFormatoConteo } from './formatoConteo';
+import { formatFecha } from '../../utils/fecha';
+
+/**
+ * Placa, conductor y fecha bajo el título: los tres datos con los que el
+ * operador reconoce el camión que tiene enfrente. Se omite lo que falte en
+ * vez de pintar un separador suelto.
+ */
+function subtituloViaje(viaje: Viaje | null): string | undefined {
+  if (!viaje) return undefined;
+  const partes = [
+    viaje.placa_vehiculo,
+    viaje.nombre_conductor,
+    viaje.fecha_viaje ? formatFecha(viaje.fecha_viaje) : null,
+  ].filter((p): p is string => !!p && p.trim() !== '');
+  return partes.length > 0 ? partes.join(' · ') : undefined;
+}
 
 const ETAPAS = [
   { numero: 1, nombre: 'Info. Viaje' },
@@ -885,8 +901,12 @@ export default function ConteoCosecha() {
     <div className="space-y-6">
       <PageHeader
         backTo="/viajes"
-        title="Conteo de cosecha"
-        description="Registra las cosechas que van en este viaje."
+        /* El operador llega acá desde una lista de viajes y con la planilla
+           de papel en la mano: lo primero que tiene que poder confirmar es
+           que está parado en el viaje correcto, no qué va a hacer. */
+        eyebrow="Conteo de cosecha"
+        title={viaje?.remision ? `Viaje ${viaje.remision}` : 'Conteo de cosecha'}
+        description={subtituloViaje(viaje)}
         actions={
           /* La hoja no depende del viaje: es la misma siempre y se llena a
              mano en el punto de cargue. Acá va "Imprimir" porque el operador

@@ -151,7 +151,7 @@ const FORM_INICIAL: FormData = {
   estado: true,
   primerApellido: '', segundoApellido: '', primerNombre: '', segundoNombre: '',
   tipoDocumento: 'CC', numeroDocumento: '', fechaExpedicion: '', fechaNacimiento: '', lugarExpedicion: '',
-  cargo: '', predioAsignado: '', modalidadPago: 'FIJO', salarioBase: 0, aplicaSubsidioTransporte: false, fechaContratacion: '', tipoContrato: 'INDEFINIDO', fechaFinPactada: '', fechaFinalizacion: '', motivoFinalizacion: '',
+  cargo: '', predioAsignado: '', modalidadPago: 'FIJO', salarioBase: 0, aplicaSubsidioTransporte: true, fechaContratacion: '', tipoContrato: 'INDEFINIDO', fechaFinPactada: '', fechaFinalizacion: '', motivoFinalizacion: '',
   eps: '', arl: '', fondoPension: '', fondoCesantias: '', cajaCompensacion: '',
   tallaCamisa: '', tallaPantalon: '', tallaCalzado: '',
   banco: '', tipoCuenta: 'AHORROS', numeroCuenta: '',
@@ -1376,6 +1376,13 @@ export default function NuevoColaboradorWizard() {
                         <SelectItem value="no">No</SelectItem>
                       </SelectContent>
                     </Select>
+                    {/* 2026-12-30 — El campo ya decide si la nómina lo paga.
+                        Sin esta nota, un "No" puesto sin pensar deja al
+                        colaborador sin auxilio y nadie lo nota. */}
+                    <p className="text-xs text-muted-foreground">
+                      Con "No", la nómina no le paga subsidio de transporte. Úselo
+                      solo si vive en la finca o la empresa le da el transporte.
+                    </p>
                   </div>
 
                   <div className="space-y-2">

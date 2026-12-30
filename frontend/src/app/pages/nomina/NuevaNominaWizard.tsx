@@ -333,32 +333,18 @@ export default function NuevaNominaWizard() {
     estado: string;
     empleados_count?: number;
   }>>([]);
-  // Preview de liquidacion por nomina_empleado_id — muestra el total que
-  // efectivamente ganaria cada colaborador en la quincena (jornales +
-  // cosecha + salario segun modalidad). Se carga en paso 4.
+  // Preview de liquidacion por nomina_empleado_id — lo que cada colaborador
+  // va a cobrar en la quincena. Se carga en paso 4.
   //
-  // Cacheado en sessionStorage por nominaId con TTL 10 min: sin caché una
-  // nómina de 100 colaboradores dispara 100 peticiones al backend cada vez
-  // que se entra al paso 4 (incluido volver desde AjustesCosecha). El caché
-  // se invalida al navegar a "Revisar" desde la alerta de cosechas (§4.4).
+  // 2026-12-30 — Vive solo en memoria. Antes se guardaba en sessionStorage
+  // con TTL de 10 minutos, y al volver al paso 4 la pantalla podía mostrar
+  // una cifra anterior a la aprobación de una planilla o al ajuste de un
+  // promedio. El caché valía cuando el paso 4 era la única fuente del
+  // número; hoy la cifra del detalle sale de `GET /nominas/{id}`.
   const [previewsPorEmpleado, setPreviewsPorEmpleado] = useState<Map<number, {
     total_devengado: number;
     total_neto_propuesto: number;
-  }>>(() => {
-    if (!idEditar) return new Map();
-    try {
-      const raw = sessionStorage.getItem(`wizard_previews_${idEditar}`);
-      if (!raw) return new Map();
-      const { data, timestamp } = JSON.parse(raw) as {
-        data: Array<[number, { total_devengado: number; total_neto_propuesto: number }]>;
-        timestamp: number;
-      };
-      if (Date.now() - timestamp > 10 * 60 * 1000) return new Map(); // 10 min TTL
-      return new Map(data);
-    } catch {
-      return new Map();
-    }
-  });
+  }>>(new Map());
   const [cargandoPreviews, setCargandoPreviews] = useState(false);
   const [empleadosSeleccionados, setEmpleadosSeleccionados] = useState<number[]>([]);
   const [operariosSeleccionados, setOperariosSeleccionados] = useState<number[]>([]);
@@ -753,19 +739,9 @@ export default function NuevaNominaWizard() {
           }
         });
         setPreviewsPorEmpleado(nuevo);
-        // Persistir en sessionStorage con TTL 10 min para no re-fetchear al
-        // volver desde AjustesCosecha o al re-montar el wizard.
-        if (idEditar) {
-          try {
-            sessionStorage.setItem(
-              `wizard_previews_${idEditar}`,
-              JSON.stringify({ data: Array.from(nuevo.entries()), timestamp: Date.now() }),
-            );
-          } catch { /* quota excedida — se re-fetchea */ }
-        }
       })
       .finally(() => setCargandoPreviews(false));
-  }, [pasoActual, colaboradoresAgregados, previewsPorEmpleado, idEditar]);
+  }, [pasoActual, colaboradoresAgregados, previewsPorEmpleado]);
 
   // Al abrir el modal, simplemente reseteamos las ediciones locales — los
   // promedios vienen del bundle de cosecha (`promedios_por_lote`), ya cargado.
@@ -1566,7 +1542,6 @@ export default function NuevaNominaWizard() {
                           <th className={`${th} text-left`}>Nombre</th>
                           <th className={`${th} hidden text-left md:table-cell`}>Documento</th>
                           <th className={`${th} hidden text-left sm:table-cell`}>Cargo</th>
-                          <th className={`${th} hidden text-right lg:table-cell`}>Salario base</th>
                           <th className={`${th} pr-5 text-left`}>Modalidad</th>
                         </tr>
                       </thead>
@@ -1600,10 +1575,6 @@ export default function NuevaNominaWizard() {
                               </td>
                               <td className={`${td} hidden text-muted-foreground md:table-cell`}>{empleado.documento || '—'}</td>
                               <td className={`${td} hidden text-muted-foreground sm:table-cell`}>{empleado.cargo || 'Sin cargo'}</td>
-                              {/* Salario base del maestro, como en el diseño. */}
-                              <td className={`${td} hidden text-right tabular-nums text-muted-foreground lg:table-cell`}>
-                                {empleado.salario_base > 0 ? cop(empleado.salario_base) : '—'}
-                              </td>
                               <td className={`${td} pr-5`}>
                                 <Badge variant="outline">
                                   {empleado.modalidad_pago === 'PRODUCCION'
@@ -1937,14 +1908,6 @@ export default function NuevaNominaWizard() {
                           variant="outline"
                           className="shrink-0 self-start"
                           onClick={() => {
-                            // Los ajustes de cosecha cambian los previews de los
-                            // colaboradores involucrados: se invalida el caché
-                            // para forzar refresh al volver al paso 4.
-                            if (idEditar) {
-                              try {
-                                sessionStorage.removeItem(`wizard_previews_${idEditar}`);
-                              } catch { /* noop */ }
-                            }
                             // Las dos fechas del período, no solo el fin
                             // (API_VIAJES §13.7): con solo `fecha_hasta` la
                             // lista traía quincenas anteriores y dejaba de
@@ -2501,8 +2464,12 @@ export default function NuevaNominaWizard() {
                   if (preview) {
                     return (
                       <div className="shrink-0 text-right">
-                        <p className="text-sm tabular-nums text-foreground">{cop(preview.total_devengado)}</p>
-                        <p className="text-xs text-muted-foreground">Total quincena</p>
+                        {/* El neto, no el devengado: `total_devengado` no
+                            trae auxilio de transporte ni resta salud y
+                            pensión, así que el rótulo "Total quincena"
+                            prometía algo que ese número no era. */}
+                        <p className="text-sm tabular-nums text-foreground">{cop(preview.total_neto_propuesto)}</p>
+                        <p className="text-xs text-muted-foreground">Neto a pagar</p>
                       </div>
                     );
                   }

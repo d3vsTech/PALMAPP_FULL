@@ -17,6 +17,7 @@ import { nombreArchivoDesprendible } from './DesprendiblePago';
 import type { ApiError } from '../../../api/client';
 import { imprimirPdf } from '../../lib/pdf/imprimirPdf';
 import { Eyebrow, FilaMonto } from '../../components/nomina/piezas';
+import { NotaDeduccionesExcluidas } from '../../components/nomina/DeduccionesLegales';
 import { lineasAusenciasRemuneradas, motivosRemunerados } from '../../components/nomina/ausenciasRemuneradas';
 import { cop } from '../../lib/formato';
 
@@ -295,6 +296,9 @@ export default function VerLiquidacion() {
                   : <FilaMonto label="Sin adelantos ni descuentos" value="$0" />}
                 <FilaMonto label="Total deducciones" value={fmt(liquidacion.total_deducciones)} strong />
               </div>
+              {/* 2026-12-30 — `deducciones[]` solo trae lo que sí se descontó:
+                  sin esta nota la exclusión no se ve en ninguna parte. */}
+              <NotaDeduccionesExcluidas datos={liquidacion.deducciones_legales_excluidas} />
             </CardContent>
           </Card>
 

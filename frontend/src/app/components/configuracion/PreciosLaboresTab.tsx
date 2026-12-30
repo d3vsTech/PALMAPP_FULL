@@ -14,6 +14,7 @@ import { Label } from '../ui/label';
 import { Plus, Trash2, Loader2, ChevronUp, ChevronDown, Save } from 'lucide-react';
 import { toast } from 'sonner';
 import { useConfirmDelete } from '../../hooks/useConfirmDelete';
+import { num } from '../../lib/formato';
 import {
   configuracionApi,
   ConfiguracionErrorCodes,
@@ -54,6 +55,72 @@ function palmaUnidad(p: Labor): string {
 
 function palmaLabelInput(p: Labor): string {
   return p.tipo_pago === 'JORNAL_FIJO' ? 'Valor por jornal' : 'Valor por palma';
+}
+
+/**
+ * 2026-12-30 (ENTREGA_FRONT_PISO_JORNAL_MINIMO) — Labores cuyo jornal, sin
+ * precio, no vale cero: el backend lo guarda con el salario mínimo diario del
+ * año de la planilla. Son Finca, las fijas Sanidad y Otros, y las custom de
+ * palma. Plateo, Poda, Fertilización y Cosecha quedan fuera.
+ */
+function tienePisoJornalMinimo(p: Labor): boolean {
+  if (p.categoria === 'FINCA') return true;
+  if (p.tipo === 'SANIDAD' || p.tipo === 'OTROS') return true;
+  return p.categoria === 'PALMA' && !p.es_sistema && p.tipo == null;
+}
+
+/** `true` cuando el campo de precio está vacío o en cero. */
+function sinPrecio(valor: string | undefined): boolean {
+  if (!valor || valor.trim() === '') return true;
+  return Number(valor.replace(/\./g, '').replace(',', '.')) === 0;
+}
+
+/**
+ * Jornal mínimo vigente de la finca: salario mínimo del año sobre los días del
+ * mes comercial, la misma cuenta que hace el backend. Acá no hay planilla ni
+ * fecha, así que va el vigente de Constantes legales.
+ */
+function useJornalMinimo(): number | null {
+  const [valor, setValor] = useState<number | null>(null);
+
+  useEffect(() => {
+    let cancelado = false;
+
+    const traer = async () => {
+      try {
+        const res = await configuracionApi.constantesLegales.obtener();
+        if (cancelado) return;
+        const smlv = Number(res.data.salario_minimo_vigente) || 0;
+        const dias = Number(res.data.dias_mes_comercial) || 30;
+        setValor(smlv > 0 ? smlv / dias : null);
+      } catch {
+        // Dato accesorio: si falla, los campos vuelven al texto sin cifra y la
+        // pantalla sigue funcionando. No vale un toast ni un bloqueo.
+        if (!cancelado) setValor(null);
+      }
+    };
+
+    void traer();
+    return () => {
+      cancelado = true;
+    };
+  }, []);
+
+  return valor;
+}
+
+/** La cifra del jornal mínimo para el campo vacío, o el texto si no llegó. */
+function placeholderJornal(jornalMinimo: number | null, sinDato: string): string {
+  return jornalMinimo ? num(jornalMinimo, 2) : sinDato;
+}
+
+/** La nota que reemplaza al "$0" que el campo vacío daba a entender. */
+function NotaJornalMinimo() {
+  return (
+    <p className="text-xs text-muted-foreground">
+      Sin precio: cada jornal se paga al salario mínimo del día.
+    </p>
+  );
 }
 
 
@@ -252,6 +319,8 @@ export function PreciosLaboresTab() {
 
   // Loading sólo cuando NO hay caché — primer arranque del día / nuevo tenant.
   const [loading, setLoading] = useState(!cached);
+
+  const jornalMinimo = useJornalMinimo();
 
   const { confirmDelete, ConfirmDeleteDialog } = useConfirmDelete();
 
@@ -1293,11 +1362,16 @@ export function PreciosLaboresTab() {
                     onChange={(e) =>
                       setPalmaInputs((prev) => ({ ...prev, [palma.id]: formatDecimalLive(e.target.value) }))
                     }
-                    placeholder="0"
+                    placeholder={
+                      tienePisoJornalMinimo(palma)
+                        ? placeholderJornal(jornalMinimo, 'Jornal mínimo')
+                        : '0'
+                    }
                     className="pl-7 pr-16 text-right tabular-nums"
                   />
                   <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">{palmaUnidad(palma)}</span>
                 </div>
+                {tienePisoJornalMinimo(palma) && sinPrecio(palmaInputs[palma.id]) && <NotaJornalMinimo />}
               </div>
 
               {/* Trabajos (sublabores) — solo Sanidad y Otros los admiten. */}
@@ -1342,11 +1416,12 @@ export function PreciosLaboresTab() {
                         [labor.id]: formatDecimalLive(e.target.value),
                       }))
                     }
-                    placeholder="0"
+                    placeholder={placeholderJornal(jornalMinimo, 'Jornal mínimo')}
                     className="pl-7 pr-16 text-right tabular-nums"
                   />
                   <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">{palmaUnidad(labor)}</span>
                 </div>
+                {sinPrecio(palmaCustomInputs[labor.id]) && <NotaJornalMinimo />}
               </div>
 
               <div className="space-y-3">
@@ -1404,7 +1479,7 @@ export function PreciosLaboresTab() {
                                   [labor.id]: formatDecimalLive(e.target.value),
                                 }))
                               }
-                              placeholder="0"
+                              placeholder={placeholderJornal(jornalMinimo, 'Mínimo')}
                               className="h-8 w-24 text-right tabular-nums"
                             />
                             <span className="text-muted-foreground text-sm">/jornal</span>
@@ -1414,6 +1489,9 @@ export function PreciosLaboresTab() {
                     ))}
                   </TableBody>
                 </Table>
+            {/* Una sola vez: el campo de la fila es muy angosto para la nota,
+                y la regla es la misma para todas las labores de finca. */}
+            <NotaJornalMinimo />
             <BotonGuardarSeccion onGuardar={guardarFinca} />
           </ConfigSection>
         )}

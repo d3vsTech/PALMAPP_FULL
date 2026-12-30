@@ -88,6 +88,7 @@ En modo creación no hay colaborador que cargar; `data.colaborador` viene `null`
 ### Notas para el frontend
 
 - **Reemplaza estas 9 peticiones individuales** (ver `consultas-editar-colaborador.md`): `predios?per_page=100`, `documento-categorias`, `eps/select`, `arl/select`, `fondos-pension/select`, `fondos-cesantias/select`, `entidades-bancarias/select`, `auth/departamentos` y `colaboradores/{id}`.
+- **`parametricas.predios` trae todos los predios, activos e inactivos**; cada ítem lleva `estado`. Para el selector "Predio asignado" conviene ofrecer solo los de `estado: true`, más el que el colaborador ya tenga asignado aunque esté inactivo. Crear, editar o eliminar un predio refresca esta lista de inmediato (2026-12-14; antes podía tardar hasta 15 minutos). No hay parámetro para filtrarla en el servidor.
 - **NO incluye** municipios (se cargan condicionalmente cuando cambia el departamento) ni documentos del colaborador (se cargan al llegar al paso 7). Esos endpoints siguen igual.
 - Los selects de paramétricas pueden recibir valores legacy que ya no existen en el catálogo (ej. una EPS retirada). El frontend debe seguir el patrón actual: mostrar el valor pre-cargado aunque no esté en la lista.
 - El header `Cache-Control: private, max-age=0, must-revalidate` indica al navegador que NO cachee la respuesta — el caché vive en el servidor a nivel de paramétricas, no en el cliente, para no servir datos del colaborador desactualizados.
@@ -386,7 +387,7 @@ POST /api/v1/tenant/colaboradores
 | `fondo_pension` | string | Máx. 50 |
 | `fondo_cesantias` | string | Máx. 50 |
 | `arl` | string | Máx. 50 |
-| `subsidio_transporte` | boolean | Default `true`. Indica si el colaborador recibe subsidio de transporte. |
+| `subsidio_transporte` | boolean | Default `true`. **Interruptor de la nómina**: con `false` la nómina **no le paga** el auxilio de transporte, aunque gane menos de 2 salarios mínimos (🆕 2026-12-30; antes el campo se guardaba y la nómina lo ignoraba). `false` es para quien la ley exceptúa: vive en la finca o la empresa le da el transporte. Con `true` se paga si además está bajo el tope y tiene días con derecho ([API_NOMINA.md §9.3](API_NOMINA.md#93-subsidio-de-transporte)). Cambiarlo rige para lo que se liquide después; no toca nóminas ya liquidadas. Un `null` explícito se trata como "no enviado" (alta: queda `true`; edición: conserva el valor). |
 | `caja_compensacion` | string | Máx. 50 |
 | `talla_camisa` | string | Máx. 10 |
 | `talla_pantalon` | string | Máx. 10 |

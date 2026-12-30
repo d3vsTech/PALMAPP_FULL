@@ -602,8 +602,12 @@ export interface LaborWizardItem {
   id: number;
   nombre: string;
   categoria: CategoriaJornal;
-  /** `null` para custom de palma (las que el admin crea sin tipo fijo). */
-  tipo: 'COSECHA' | 'PLATEO' | 'PODA' | 'FERTILIZACION' | 'SANIDAD' | null;
+  /**
+   * `null` para custom de palma (las que el admin crea sin tipo fijo).
+   * 2026-12-30 — `OTROS` es una fija del catálogo desde agosto 2026 y el
+   * backend la manda; sin ella en la unión no se puede comparar.
+   */
+  tipo: 'COSECHA' | 'PLATEO' | 'PODA' | 'FERTILIZACION' | 'SANIDAD' | 'OTROS' | null;
   tipo_pago: 'POR_PALMA' | 'JORNAL_FIJO';
   precio_palma: string | number | null;
   es_sistema: boolean;
@@ -757,6 +761,19 @@ export interface WizardInitBundle {
    * Ausente en backends anteriores a PR-N3.
    */
   novedades_vigentes?: NovedadVigente[];
+  /**
+   * 2026-12-30 (API_OPERACIONES §1.1) — Lo que vale el jornal de una labor
+   * **sin precio** de FINCA, SANIDAD, OTROS o custom de palma para un
+   * colaborador propio de PRODUCCION. `valor` es `salario_minimo` del año de
+   * la planilla dividido por `dias_mes_comercial`; `"0.00"` = la finca no
+   * tiene salario mínimo y el piso no aplica. `anio` es el de la planilla,
+   * `null` en creación sin `?fecha=`.
+   *
+   * Vive en `data`, no en `parametricas`: depende de la fecha, no del
+   * catálogo. Es solo para el preview; el valor que vale es el `valor_total`
+   * que devuelve el guardado. Ausente en backends anteriores al cambio.
+   */
+  jornal_minimo?: { valor: string; anio: number | null };
   parametricas: {
     colaboradores: ColaboradorWizardItem[];
     /** Nuevo en §1.1: operarios de terceros. Se unifican con colaboradores en el dropdown. */

@@ -15,7 +15,7 @@ const MENSAJES: Record<string, string> = {
   SIN_RANGO_ABONO:
     'No hay un rango de abono configurado para los gramos indicados. El registro queda sin valor calculado.',
   JORNAL_MINIMO_APLICADO:
-    'La labor no tiene tarifa configurada. Se aplicó el jornal mínimo del tenant.',
+    'La labor no tiene precio configurado. Se pagó el jornal mínimo del día.',
   SIN_TARIFA_TERCERO:
     'El tercero no tiene tarifa pactada para esta labor. El registro queda en $0.',
   SIN_PRECIO_COSECHA:

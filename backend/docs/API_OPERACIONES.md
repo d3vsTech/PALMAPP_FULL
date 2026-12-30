@@ -153,6 +153,7 @@ Cada "Agregar X" del UI dispara un POST inmediato. El backend devuelve el id cre
       { "vacacion_id": 1, "numero_comprobante": "VAC-1", "empleado_id": 7, "origen": "SISTEMA", "estado": "APROBADA",
         "fecha_inicio": "2026-10-05", "fecha_fin": "2026-10-22", "dias_habiles": 15 }
     ],
+    "jornal_minimo": { "valor": "58363.50", "anio": 2026 },
     "novedades_vigentes": [
       { "fuente": "AUSENCIA", "id": 88, "empleado_id": 10, "categoria": "INCAPACIDADES",
         "tipo": { "codigo": "INCAPACIDAD_EPS", "nombre": "Incapacidad EPS - General", "color": "#FF6B6B" },
@@ -209,6 +210,7 @@ Cada "Agregar X" del UI dispara un POST inmediato. El backend devuelve el id cre
   `resumen` es el mismo shape de [§6 `GET /operaciones/{id}/resumen`](#6-resumen-panel-derecho-del-wizard).
 - Los **11 catálogos** se cachean en backend por tenant durante **15 min** (`WizardCache::TTL_PARAMETRICA`) y se invalidan automáticamente cuando se crea/edita/elimina cualquier colaborador, operario, lote, sublote, insumo, labor, actividad de labor, motivo de ausencia, tipo de hora extra o configuración de precios de un tercero. El cliente percibe los cambios al primer refresh siguiente del bundle.
 - 🆕 **`en_vacaciones[]`** (PR-L8) vive en `data`, **nunca dentro de `parametricas`**: no se cachea. Una vacación liquidada hace cinco minutos tiene que verse en el wizard de ahora, y 15 minutos de caché bastarían para que el capataz le registrara una falta a alguien que está descansando. Trae las vacaciones vivas (`PENDIENTE`, `APROBADA` o `PAGADA`, cualquier origen; cada ítem lleva **`estado`** desde PR-N3, y una solicitud `PENDIENTE` —PR-N4— se marca igual pero no es una vacación concedida: no bloquear el jornal por ella) con disfrute que cumplan **cualquiera** de las dos: (a) cubren la **fecha de la planilla** —`operacion.fecha` en modo edición, o el query `?fecha=YYYY-MM-DD` en modo creación (la fecha elegida en el paso 1)—, sin importar hace cuánto fue; (b) su `fecha_fin` es de hoy − 45 días en adelante, **futuras incluidas**. Ordenadas por `fecha_inicio`. La condición (a) es la que importa: una planilla de enero cargada en septiembre trae igual al colaborador que estaba de vacaciones ese día. La (b) cubre el wizard abierto sin fecha. Un `?fecha` ausente o inválido no falla: solo aplica (b). El frontend debe comparar el rango con la fecha del tab que esté editando, no asumir que todas aplican al día de hoy. Úsalo para marcar al colaborador en el selector y evitar que se le registre jornal o falta.
+- 🆕 **`jornal_minimo`** (2026-12-30) — `{ valor, anio }`: lo que vale el jornal de una labor **sin precio** de FINCA, SANIDAD, OTROS o custom de palma para un colaborador propio de PRODUCCION ([§3.2](#32-jornal-de-palma-plateo--poda--fertilización--sanidad--custom), "Piso del jornal mínimo"). `valor` = salario mínimo del año de la planilla / `dias_mes_comercial`; `anio` es el de la planilla (`null` en creación sin `?fecha=`: va el del año vigente de la finca). `"0.00"` = la finca no tiene salario mínimo configurado y el piso no aplica. Vive en `data`, no en `parametricas`: depende de la fecha. Es **solo para el preview** — el valor que vale es el `valor_total` que devuelve el guardado.
 - 🆕 **`novedades_vigentes[]`** (PR-N3, [API_NOVEDADES.md](./API_NOVEDADES.md)) — **toda** novedad que el wizard debe conocer, con el mismo molde y la **misma ventana** que `en_vacaciones[]`: cubre la fecha de la planilla (`operacion.fecha` en edición, `?fecha=` en creación) **o** su `fecha_fin` es de hoy − 45 días en adelante. Vive en `data`, nunca en `parametricas`. Une tres cosas que antes el wizard no veía: (a) **ausencias de cualquier origen** —registradas en el módulo Novedades sin planilla, importadas, o reportadas en **otra** planilla con "Hasta" (una incapacidad del 1 al 10 registrada el día 1 aparece en el wizard del 2 al 10)—, (b) las **parciales** (`parcial: true`, `horario: "07:00-09:00"`) y (c) las vacaciones vivas (`fuente: "VACACION"`). Campos: `fuente` (`AUSENCIA` \| `VACACION`), `id`, `empleado_id`, `categoria` (pestaña de Novedades), `tipo{codigo, nombre, color}`, `fecha_inicio`, `fecha_fin`, `estado`, `origen`, `parcial`, `horario`, `operacion_id`, `de_esta_planilla` (es una ausencia reportada en la planilla que se está editando), `enlaces.detalle`. Ordenadas por `fecha_inicio`. **El front filtra por la fecha del tab**, igual que con `en_vacaciones[]`, y marca al colaborador en el selector; **no bloquea registrar un jornal** (una parcial no cubre el día, y un PENDIENTE es una solicitud). `planilla.ausencias[]` sigue siendo solo lo reportado **en** esta planilla. En `GET /operaciones/{id}` (§2.4) la lista va por la fecha exacta.
 - 🆕 **`colaboradores[].vinculacion[]`** (2026-09-23) — ventanas de contrato del colaborador: contratos con `estado = true`, ordenadas por `desde`; `hasta: null` = indefinido; `[]` = sin contratos registrados. **El wizard no filtra en el servidor**: el catálogo se cachea 15 min sin fecha (salvo la ventana de retirados, abajo) y en modo creación se pide antes de elegirla. El front aplica la regla con la fecha de la planilla del tab, igual que hace con `en_vacaciones[]`:
 
@@ -641,11 +643,15 @@ Una tarjeta de cosecha = un sublote + varios colaboradores (cuadrilla).
 
 **Reglas de cálculo cuando la labor COSECHA está en `tipo_pago = JORNAL_FIJO`:**
 
-- `valor_total` = tarifa plana de la labor. NO usa `precio_cosecha`.
+> **Cambio del 2026-12-21** ([ENTREGA_FRONT_COSECHA_JORNAL_FIJO.md §3.1](./ENTREGA_FRONT_COSECHA_JORNAL_FIJO.md)): la modalidad se resuelve **por miembro** de la cuadrilla y se devuelve en `cuadrilla[].tipo_pago` (`POR_PALMA` | `JORNAL_FIJO`; `null` en lo registrado antes = por kilo). Un miembro por jornal recibe la tarifa **completa** en `valor_calculado` — ya no se reparte — y ese valor es el que paga la nómina.
+
+- `valor_total` = **suma de las tarifas** de los miembros que van por jornal (tarifa 60.000 y cuadrilla de 3 = 180.000). NO usa `precio_cosecha`.
+- `cuadrilla[].valor_calculado` = la tarifa completa del miembro; `0.00` si es un colaborador de salario fijo.
 - El `peso_confirmado`, si llega, se persiste como tracking agronómico pero NO afecta el cálculo.
 - Si la cosecha es de un operario de tercero, el monto sale de `tercero_labor_precios.tarifa_jornal` (NO de `precio_palma`, que en este modo es una columna residual). Si el tercero no tiene override, cae a `labor.precio_palma` del tenant.
 - Si no hay tarifa por ningún lado, **se guarda con `valor_total = "0.00"`** más una advertencia `SIN_TARIFA_COSECHA`. El frontend no debe bloquear el POST por este motivo.
-- La distribución en cuadrilla sigue siendo por partes iguales: `valor_calculado_empleado = valor_total / N`.
+- El peso sí se sigue repartiendo por partes iguales (`peso_calculado_empleado = peso / N`): es dato agronómico.
+- En una cuadrilla mixta (colaboradores propios y operarios de un contratista con otra modalidad) cada miembro queda con la suya.
 
 **Crear:** `POST /operaciones/{id}/cosechas`
 
@@ -760,6 +766,7 @@ El frontend **no envía** `modalidad_pago`. El backend la resuelve consultando e
 | `FIJO` | cualquiera | `0.00` — la nómina paga por `salario_base`, no por jornales |
 | `PRODUCCION` | `JORNAL_FIJO` | `labor.precio_palma` (valor plano) |
 | `PRODUCCION` | `POR_PALMA` | `cantidad_palmas × precio` |
+| `PRODUCCION` | cualquiera, **labor sin precio** de FINCA / SANIDAD / OTROS / custom de palma | 🆕 jornal mínimo del año de la planilla (valor plano por persona) |
 | operario (tercero) | cualquiera | igual que `PRODUCCION`, pero el precio sale de `tercero_labor_precios` |
 
 **Qué pasa cuando el precio no está configurado — ningún caso bloquea el guardado:**
@@ -768,14 +775,21 @@ Los 422 `CALC_ERROR` se reservan para payload inválido (falta `cantidad_palmas`
 
 | Caso | `valor_total` | Advertencia |
 |---|---|---|
-| `POR_PALMA` sin precio en la labor | `null` — limbo, se hidrata al configurarlo | `SIN_PRECIO_LABOR` |
+| 🆕 FINCA, SANIDAD, OTROS o custom de palma **sin precio** (`null` o `0`), `POR_PALMA` **o** `JORNAL_FIJO`, **colaborador propio** | jornal mínimo del año de la planilla (`salario_minimo / dias_mes_comercial`) — plano por persona | `JORNAL_MINIMO_APLICADO` |
+| La misma labor sin precio, **operario de tercero** | `"0.00"` (`JORNAL_FIJO`) o `null` (`POR_PALMA`) — con un contratista manda lo pactado, el piso no aplica | `SIN_TARIFA_TERCERO` / `SIN_PRECIO_LABOR` |
+| PLATEO / PODA `POR_PALMA` sin precio en la labor | `null` — limbo, a la espera del precio | `SIN_PRECIO_LABOR` |
+| PLATEO / PODA `JORNAL_FIJO` sin tarifa | `"0.00"` | — |
 | FERTILIZACION `POR_PALMA` sin rango en `precio_abono` que cubra los gramos | `null` — limbo | `SIN_RANGO_ABONO` |
-| `JORNAL_FIJO` de PALMA sin tarifa | `"0.00"` — puede ser una labor no remunerada | — |
-| `JORNAL_FIJO` de FINCA sin tarifa, **colaborador propio** | jornal mínimo del tenant (`salario_minimo_vigente / dias_mes_comercial`) | `JORNAL_MINIMO_APLICADO` |
-| `JORNAL_FIJO` de FINCA sin tarifa, **operario de tercero** | `"0.00"` — con un contratista manda lo pactado, el piso legal no aplica | `SIN_TARIFA_TERCERO` |
 | Empleado `FIJO`, cualquier labor | `"0.00"` — gana sobre todo lo anterior | — |
 
-Un día de trabajo en la finca nunca vale cero para un colaborador propio: por eso las labores de FINCA sin tarifa caen al jornal mínimo. Las de PALMA sí pueden valer cero (la fija OTROS y las custom pueden ser no remuneradas), así que ahí el `0.00` es el resultado correcto y no genera aviso.
+🆕 **Piso del jornal mínimo (2026-12-30).** Un día de trabajo en la finca, en sanidad o en "otros" nunca vale cero para un colaborador propio de PRODUCCION. Antes el piso cubría solo FINCA; SANIDAD, OTROS y las custom de palma quedaban en `"0.00"` o `null` hasta que alguien les ponía precio. Ahora:
+
+- Aplica a toda labor de FINCA, a las fijas SANIDAD y OTROS y a las custom de palma (las tabs "Sanidad" y "Otros" del wizard), pague la labor `POR_PALMA` o `JORNAL_FIJO`. Incluye el caso del trabajo (sublabor) creado desde el wizard: sin precio propio y con la labor sin precio, cae al mínimo.
+- **Se fija al guardar el jornal**, no al liquidar: queda en `valor_total` y la nómina lo suma tal cual.
+- En `POR_PALMA` es un valor **plano**: no se multiplica por `cantidad_palmas` (que sigue siendo obligatoria) ni se divide entre los miembros del grupo, y el jornal vuelve con `tipo_pago: "JORNAL_FIJO"`.
+- El mínimo es el del **año de la planilla** — viene en `data.jornal_minimo` del `wizard-init`.
+- Con precio configurado, por bajo que sea, manda el precio.
+- PLATEO, PODA y FERTILIZACION no cambian.
 
 🆕 **Aviso `COLABORADOR_CON_AUSENCIA_ESE_DIA` (2026-12-01).** Va en el mismo `advertencias[]` y tampoco bloquea. Sale cuando el colaborador al que se le registra trabajo tiene **ese mismo día una ausencia de día completo no rechazada**, venga de donde venga (otra planilla, esta, Novedades o una importación). El caso típico desde que hay una planilla por predio: la Finca A registró faltantes antes de que la Finca B digitara su planilla, y ahora B registra el jornal. El trabajo **se guarda** y la ausencia **no se toca**: alguien debe anularla en Novedades si no corresponde.
 
@@ -1199,7 +1213,7 @@ Cuando el operador elige **"Otro"** en el dropdown de Labor (Paso 3) y escribe u
 Reglas:
 - `nombre` obligatorio, string, máx. 100 caracteres.
 - El backend fuerza `categoria=FINCA`, `tipo_pago=JORNAL_FIJO`, `tipo=null`, `es_sistema=false` — no se envían.
-- El `precio_palma` queda `null`; el admin puede ajustarlo después desde Configuración → Labores.
+- El `precio_palma` queda `null`; el admin puede ajustarlo después desde Configuración → Labores. **Mientras esté en `null` la labor no vale cero:** cada jornal de un colaborador propio se guarda con el jornal mínimo del año de la planilla (`data.jornal_minimo` del `wizard-init`). No se copia el mínimo a `precio_palma` a propósito: quedaría congelado y el año siguiente la labor pagaría por debajo del mínimo nuevo.
 
 **Respuesta 201:**
 ```json
@@ -1258,7 +1272,7 @@ Cálculo (centralizado en `JornalCalculationService::calcular()`):
 - Las labores de FINCA siempre tienen `tipo_pago=JORNAL_FIJO` (forzado por el modelo).
 - `valor_unitario = valor_total` = tarifa de la labor.
 - Si `precio_palma` no está configurado (o es `0`), el backend **no bloquea el registro**:
-  - **Colaborador propio** → se liquida al **jornal mínimo** del tenant (`tenant_config.salario_minimo_vigente / dias_mes_comercial`) y la respuesta trae `JORNAL_MINIMO_APLICADO`. Un día de trabajo en la finca nunca vale cero.
+  - **Colaborador propio** → se liquida al **jornal mínimo** (salario mínimo del año de la planilla / `dias_mes_comercial`) y la respuesta trae `JORNAL_MINIMO_APLICADO`. Un día de trabajo en la finca nunca vale cero. Desde el 2026-12-30 la misma regla cubre SANIDAD, OTROS y las custom de palma (§3.2).
   - **Operario de tercero** → `"0.00"` con advertencia `SIN_TARIFA_TERCERO`. Con un contratista manda la tarifa pactada en `tercero_labor_precios`; el piso legal es una figura laboral que no le aplica.
   - **Empleado `FIJO`** → `"0.00"`, gana sobre el piso: ya cobra por `salario_base`.
 - El piso solo cubre el hueco de configuración: si la labor tiene tarifa, se usa la tarifa aunque sea menor al mínimo. La garantía SMLV del período la sigue aplicando la nómina al cerrar (CST Art. 145-146).
@@ -1295,7 +1309,7 @@ Cálculo (centralizado en `JornalCalculationService::calcular()`):
 | Nombre (colaborador) | `GET /colaboradores/select` | `empleado_id` |
 | Labor | `GET /labores/select?categoria=FINCA` | `labor_id` |
 | Lugar | input texto libre | `ubicacion` |
-| Total | front lo precalcula con `precio_palma` del select; el backend lo confirma en la respuesta | `valor_total` |
+| Total | front lo precalcula con `precio_palma` del select — 🆕 y con `data.jornal_minimo.valor` si `precio_palma` es `null` o `0` y la persona es un colaborador propio de PRODUCCION —; el backend lo confirma en la respuesta | `valor_total` |
 
 ---
 
@@ -2010,7 +2024,7 @@ curl -X POST "$BASE/operaciones/12/aprobar" "${H[@]}"
   - `tipo='OTROS'` o `tipo=null` (custom de palma) → mismo select de actividades, pero **sin exigir** ninguno de los dos campos. Si la labor no tiene actividades configuradas, mostrar solo el texto libre.
   - `categoria='FINCA'` → mostrar `ubicacion` (texto libre, opcional).
 - **No envíes `categoria` ni `tipo` en el POST:** el backend los deriva de `labor_id`. Si los mandas, son silenciosamente descartados, pero conviene omitirlos.
-- **`labor.precio_palma === null` en labores `JORNAL_FIJO`:** el backend guarda con `valor_total = "0.00"` — **no bloquear el POST**. Aplica a: labores custom de palma (OTROS), labores de finca y SANIDAD sin precio configurado. Si `precio_palma === null` en una labor `POR_PALMA` (PLATEO, PODA, etc.), el backend sí guarda con `valor_total = null` ("en limbo"); en ese caso muestra un aviso visual en la tarjeta ("Pendiente de precio"). En ningún caso el frontend debe impedir el envío al API — deja que el backend decida y re-renderiza con el `valor_total` que llega en la respuesta.
+- **Labor sin precio (`precio_palma` `null` o `0`, y sublabor sin precio propio) — no bloquear el POST.** 🆕 En labores de finca, SANIDAD, OTROS y custom de palma el backend guarda el jornal del colaborador propio de PRODUCCION con el **jornal mínimo** (`data.jornal_minimo.valor` del `wizard-init`), sea la labor `POR_PALMA` o `JORNAL_FIJO`, y responde `JORNAL_MINIMO_APLICADO`: el preview debe mostrar ese valor plano por persona (sin multiplicar por palmas ni dividir entre el grupo) en vez de `$0`. Para un FIJO sigue siendo `$0`, y para un operario manda lo pactado con su tercero. En PLATEO / PODA `POR_PALMA` sin precio el backend sigue guardando `valor_total = null` ("en limbo"); en ese caso muestra un aviso visual en la tarjeta ("Pendiente de precio"). En ningún caso el frontend debe impedir el envío al API — deja que el backend decida y re-renderiza con el `valor_total` que llega en la respuesta.
 - **Validar cobertura en el Paso 5 (antes de aprobar):** llamar `GET /operaciones/{id}/cobertura` al montar el Paso 5. Si `tiene_faltantes = true`, mostrar un panel de advertencia con los nombres de `colaboradores_faltantes` y `operarios_faltantes`. El usuario puede corregir (volver al Paso 2/3/5 y agregar la labor o novedad) o aprobar de todas formas. El endpoint de aprobación no bloquea por cobertura — la validación es informativa.
 - **Manejo de 409 `OPERACION_APROBADA`:** si aparece, desactiva todos los botones de edición y muestra un banner "Planilla aprobada (solo lectura)". 🆕 Si `permisos` incluye `operaciones.desaprobar`, el banner ofrece "Devolver a borrador" (§7.3): llamar `GET …/desaprobar/verificar` para habilitar o deshabilitar el botón con el motivo, pedir `motivo`, y tras el 200 recargar `wizard-init`.
 - **Fecha única por tenant:** si `fecha.unique` devuelve 422, el usuario está intentando crear una planilla que ya existe — redirígelo a abrir la existente.

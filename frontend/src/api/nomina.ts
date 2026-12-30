@@ -22,6 +22,25 @@ function toQuery(params?: Record<string, unknown>): string {
   return s ? `?${s}` : '';
 }
 
+/**
+ * Query del preview de liquidación. Se arma a mano y no con `toQuery` porque
+ * `excluir_deducciones_legales` tiene que viajar presente y vacío cuando el
+ * usuario restablece la última deducción, y `toQuery` descarta los vacíos.
+ */
+function queryPreview(opciones?: {
+  aplicarComplementoSmlv?: boolean;
+  excluirDeduccionesLegales?: ClaveDeduccionLegal[];
+}): string {
+  const partes: string[] = [];
+  if (opciones?.aplicarComplementoSmlv !== undefined) {
+    partes.push(`aplicar_complemento_smlv=${opciones.aplicarComplementoSmlv ? 1 : 0}`);
+  }
+  if (opciones?.excluirDeduccionesLegales !== undefined) {
+    partes.push(`excluir_deducciones_legales=${opciones.excluirDeduccionesLegales.join(',')}`);
+  }
+  return partes.length ? `?${partes.join('&')}` : '';
+}
+
 // ─── Tipos ────────────────────────────────────────────────────────────────────
 
 /**
@@ -297,7 +316,19 @@ export interface EmpleadoDisponible {
   documento: string;
   cargo: string;
   modalidad_pago: ModalidadPago;
+  /**
+   * Lo ganado en el rango de la nómina, no el salario del contrato.
+   *
+   * 2026-12-30 (§3.1) — Es el `salario_base` del preview de la fila que se
+   * crearía al agregarlo: el mismo número del detalle y del editor. Un FIJO
+   * que no aparece en ninguna planilla ni novedad del período llega en `0`.
+   */
   salario_base: number;
+  /** "13 de 15 días". `null` con `origen = ESTIMADO`. */
+  dias_trabajados?: number | null;
+  dias_periodo?: number | null;
+  /** `PREVIEW` normal; `ESTIMADO` si el preview no se pudo calcular. */
+  origen?: 'PREVIEW' | 'ESTIMADO' | string;
   predio: { id: number; nombre: string } | null;
   /**
    * §3.1 (2026-09-23) — Quién aparece ya no depende de `estado` sino del
@@ -408,10 +439,13 @@ export interface NominaEmpleadoConcepto {
 }
 
 /**
- * Desglose de `salario_base` de una fila PENDIENTE (§2.4, 2026-12-02). Llega
- * en números, no en strings como el resto de la fila. No incluye el
- * complemento SMLV, ausencias, vacaciones, horas extra ni auxilio de
- * transporte: eso sigue saliendo del preview (§5.1).
+ * Lo que la fila PENDIENTE va a liquidar (§2.4). Llega en números, no en
+ * strings como el resto de la fila.
+ *
+ * 2026-12-30 — Dejó de ser una estimación aparte: sale del mismo
+ * `previewLiquidacion()` que usa el editor, así que el detalle, el wizard y
+ * la pantalla de liquidar dicen la misma cifra. Un FIJO con días descontados
+ * ya no muestra la quincena completa y el de PRODUCCION trae el complemento.
  */
 export interface ProyeccionFilaPendiente {
   total_jornales: number;
@@ -421,8 +455,27 @@ export interface ProyeccionFilaPendiente {
   total_festivos: number;
   /** Recargo por haber trabajado un domingo o un festivo. */
   total_recargo_dominical: number;
-  /** Suma de los cinco anteriores: el mismo valor de `salario_base`. */
+  /** Complemento a salario mínimo, ya dentro de `total_ganado`. */
+  complemento_smlv?: number;
+  /** El mismo valor de `salario_base`: el `salario_base` del preview. */
   total_ganado: number;
+  /** "10 de 15 días". `null` con `origen = ESTIMADO`. */
+  dias_trabajados?: number | null;
+  dias_periodo?: number | null;
+  /** Ganado + incapacidades + horas extra + recargos + vacaciones pagadas. */
+  total_devengado?: number | null;
+  /** `0` si la ficha lo tiene en "No", supera el tope o no hay días. */
+  subsidio_transporte?: number | null;
+  /** Salud + pensión + FSP. */
+  total_deducciones_legales?: number | null;
+  /** Devengado + auxilio − deducciones. NO resta préstamos ni conceptos. */
+  total_neto_propuesto?: number | null;
+  /**
+   * `PREVIEW` en el caso normal. `ESTIMADO` cuando el preview de esa fila no
+   * se pudo calcular (finca sin salario mínimo configurado): `total_ganado`
+   * es la estimación anterior y los demás campos llegan en `null`.
+   */
+  origen?: 'PREVIEW' | 'ESTIMADO' | string;
 }
 
 export interface NominaEmpleado {
@@ -499,6 +552,15 @@ export interface NominaEmpleado {
   liquidado_por?: number | null;
   liquidado_at?: string | null;
   /**
+   * 2026-12-30 (§5.3) — Deducciones de ley que esta fila no descontó.
+   * `null` o ausente = se descontó todo.
+   */
+  deducciones_legales_excluidas?: DeduccionLegalExcluidaLinea[] | null;
+  deducciones_excluidas_motivo?: string | null;
+  deducciones_excluidas_por?: number | null;
+  deducciones_excluidas_at?: string | null;
+  decisor_exclusion_deducciones?: { id: number; name: string } | null;
+  /**
    * §9.9 — Columnas congeladas al LIQUIDAR (no al cerrar). Snapshot del
    * descanso por día calculado con `festivos_snapshot` + asistencia.
    * Todas opcionales: si el backend responde en versión antigua o la
@@ -574,13 +636,71 @@ export interface NominaEmpleado {
   conceptos?: NominaEmpleadoConcepto[];
 }
 
+/**
+ * 2026-12-30 — Claves de las deducciones de ley que se pueden dejar de
+ * descontar con el permiso `nomina.excluir_deducciones`.
+ */
+export type ClaveDeduccionLegal = 'SALUD' | 'PENSION' | 'FSP';
+
 export interface ConceptoLegalPreview {
   concepto_id: number;
   codigo: string;
   nombre: string;
   porcentaje: number;
   base: number;
+  /** Lo que se descuenta. Es 0 cuando la deduccion esta excluida. */
   valor: number;
+  /** 2026-12-30 — Clave que hay que mandar de vuelta al liquidar. */
+  clave?: ClaveDeduccionLegal | null;
+  /** 2026-12-30 — `true` si esa deduccion no se esta descontando. */
+  excluido?: boolean;
+  /** 2026-12-30 — Lo que se dejo de descontar. */
+  valor_no_descontado?: number;
+}
+
+/**
+ * 2026-12-30 (ENTREGA_FRONT_EXCLUIR_DEDUCCIONES_LEGALES) — Estado del control
+ * de exclusion en el preview. Aditivo: un backend anterior no lo manda y la
+ * tarjeta de deducciones se pinta como siempre.
+ */
+export interface ExclusionDeduccionesLegales {
+  /** Claves que el periodo tiene disponibles para excluir. */
+  disponibles: ClaveDeduccionLegal[];
+  /** Claves excluidas en este preview. */
+  excluidas: ClaveDeduccionLegal[];
+  /** Claves que la fila ya tiene guardadas. */
+  guardadas: ClaveDeduccionLegal[];
+  /** `true` cuando `excluidas` difiere de `guardadas`. */
+  cambia: boolean;
+  total_no_descontado: number;
+  motivo: string | null;
+  decidido_por: string | null;
+  decidido_at: string | null;
+  puede_excluir: boolean;
+  permiso: string;
+}
+
+/**
+ * 2026-12-30 — Linea de lo que no se descuento, tal como la devuelven el
+ * desprendible y la fila del detalle de nomina.
+ */
+export interface DeduccionLegalExcluidaLinea {
+  clave: ClaveDeduccionLegal;
+  nombre: string;
+  porcentaje: number;
+  base: number;
+  valor_no_descontado: number;
+  codigo?: string;
+  concepto_id?: number;
+}
+
+/** 2026-12-30 — Bloque del desprendible. `null` si no se excluyo nada. */
+export interface DeduccionesLegalesExcluidas {
+  lineas: DeduccionLegalExcluidaLinea[];
+  total_no_descontado: number;
+  motivo: string | null;
+  decidido_por: string | null;
+  decidido_at: string | null;
 }
 
 /**
@@ -1328,8 +1448,31 @@ export interface PreviewLiquidacion {
   dias_auxilio_transporte?: number;
   /** Días de novedad que conservaron el auxilio y entraron al cálculo. */
   dias_ausencia_remunerados_con_auxilio?: number;
+  /**
+   * 2026-12-30 (ENTREGA_FRONT_SUBSIDIO_TRANSPORTE §3) — Por qué el auxilio
+   * sale en 0. Aditivo: un backend anterior no lo manda.
+   */
+  subsidio_transporte_estado?:
+    | 'APLICA'
+    | 'NO_APLICA_COLABORADOR'
+    | 'NO_APLICA_TOPE'
+    | 'NO_APLICA_FINCA'
+    | 'SIN_DIAS';
+  /** Texto listo en español. `null` cuando el auxilio sí se paga. */
+  subsidio_transporte_mensaje?: string | null;
+  /**
+   * 2026-12-30 (API_NOMINA §9.1) — Días comerciales del período que no cubre
+   * ningún contrato activo. Siempre 0 en PRODUCCION. Viene con el aviso
+   * `DIAS_FUERA_DE_CONTRATO` en `advertencias[]` cuando es mayor que 0.
+   */
+  dias_fuera_contrato?: number;
   conceptos_legales?: ConceptoLegalPreview[];
   total_deducciones_legales?: number;
+  /**
+   * 2026-12-30 — Estado del control de "liquidar sin descontar salud o
+   * pensión". Aditivo: sin él la tarjeta se pinta como siempre.
+   */
+  exclusion_deducciones_legales?: ExclusionDeduccionesLegales;
   total_neto_propuesto: number;
   /**
    * Cuotas de préstamos VIGENTES cuyo período coincide con el de la nómina
@@ -2052,6 +2195,15 @@ export interface LiquidarPayload {
    * guardado en la fila o la regla de la empresa.
    */
   aplicar_complemento_smlv?: boolean;
+  /**
+   * 2026-12-30 (ENTREGA_FRONT_EXCLUIR_DEDUCCIONES_LEGALES §4) — Deducciones
+   * de ley que no se descuentan. Mandar **solo si el usuario tocó el
+   * control**: ausente conserva lo guardado en la fila, `[]` restablece
+   * todas. Exige el permiso `nomina.excluir_deducciones`.
+   */
+  excluir_deducciones_legales?: ClaveDeduccionLegal[];
+  /** Opcional, hasta 500 caracteres. Solo si el usuario escribió algo. */
+  motivo_exclusion_deducciones?: string;
 }
 
 export interface DesprendibleData {
@@ -2162,6 +2314,12 @@ export interface DesprendibleData {
      * Array vacío `[]` si el empleado no tuvo horas extras en el período.
      */
     detalle_horas_extra?: DetalleHoraExtraPreview[];
+    /**
+     * 2026-12-30 (§6.2) — Lo que no se descontó por decisión de quien
+     * liquidó. `null` o ausente = se descontó todo. `deducciones[]` sigue
+     * trayendo solo lo que sí se descontó.
+     */
+    deducciones_legales_excluidas?: DeduccionesLegalesExcluidas | null;
     /**
      * Detalle de ausencias en el desprendible (§6.2). En este endpoint el
      * campo `dias_calendario` reemplaza a `dias_en_rango` — son los días
@@ -3556,16 +3714,21 @@ export const nominaApi = {
    * mínimo (2026-12-01): el backend devuelve todos los totales recalculados,
    * así que el front no recalcula nada. Sin el parámetro manda lo que la fila
    * guardó o la regla de la empresa.
+   *
+   * `excluirDeduccionesLegales` simula quitar salud, pensión o FSP
+   * (2026-12-30). Mandar solo después de que el usuario toque el control; el
+   * array vacío es la decisión válida de descontar todo.
    */
   preview: (
     nominaEmpleadoId: number,
-    opciones?: { signal?: AbortSignal; aplicarComplementoSmlv?: boolean },
+    opciones?: {
+      signal?: AbortSignal;
+      aplicarComplementoSmlv?: boolean;
+      excluirDeduccionesLegales?: ClaveDeduccionLegal[];
+    },
   ) =>
     apiClient.get<{ data: PreviewLiquidacion }>(
-      `/v1/tenant/nomina-empleado/${nominaEmpleadoId}/preview`
-      + toQuery(opciones?.aplicarComplementoSmlv === undefined
-        ? undefined
-        : { aplicar_complemento_smlv: opciones.aplicarComplementoSmlv ? 1 : 0 }),
+      `/v1/tenant/nomina-empleado/${nominaEmpleadoId}/preview${queryPreview(opciones)}`,
       T,
       opciones?.signal,
     ),
@@ -3886,6 +4049,11 @@ export const NominaErrorCodes = {
   PRESTAMO_SOLO_COLABORADORES: 'PRESTAMO_SOLO_COLABORADORES',
   /** Usuario sin permiso para la acción. */
   PERMISSION_DENIED: 'PERMISSION_DENIED',
+  /**
+   * 2026-12-30 — Clave desconocida en `excluir_deducciones_legales`. No
+   * debería ocurrir si se mandan las `clave` que trajo el preview.
+   */
+  EXCLUSION_DEDUCCIONES_INVALIDA: 'EXCLUSION_DEDUCCIONES_INVALIDA',
 } as const;
 
 export type NominaErrorCode =
